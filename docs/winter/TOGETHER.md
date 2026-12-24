@@ -171,7 +171,27 @@ The game works without this: with an empty `pair.config.json` nothing of the sha
 
 **If it stops half way** (an error, a closed window, no network): `pair.config.json` and `wrangler.toml` are as they were, and the message says what to do. Running it again is safe. If a run with `--new-keys` was cut off, the next plain run notices that the two keys no longer belong together and says to run `--new-keys` again.
 
-**Before the first publish with it:** two real phones have not been tried yet, nor Cloudflare's real sleep and wake, nor a real notification. Pair the two phones once and send a letter each way with one of them closed.
+**Before the first publish with it:** two real phones have not been tried yet, nor Cloudflare's real sleep and wake, nor a real notification. That is what the rehearsal is for.
+
+### The rehearsal
+
+A phone needs a page with https, and the real room listens to the published game only. `node scripts/pair/rehearse.mjs` (after step 2 above) puts a second Worker, `secret-garden-rehearsal`, in the same free account: the same room code and the same built game on one temporary address, with its own keys, code and storage. It touches neither the published game nor the real room nor any file of the project. It is for trying, not for sending to anybody else, and the pair made there ends with it.
+
+| On the two phones | Expected |
+|---|---|
+| Ryan: the winter → «إحنا», types the code, «ادعو أنجي», sends the link | One link, 30 minutes |
+| Anji: opens it, accepts, reads the six digits. Ryan types a wrong number first, then the right one | The wrong one is refused. «أنجي قبلت دعوتك» appears only after the right one |
+| Open the same link on a third device | «الرابط انتهى أو انستعمل» |
+| A letter each way; then one with the other phone locked, and one in flight mode | Each arrives once, with honest marks |
+| Both enter the world, walk, one shared activity; one phone loses its network and comes back | Both are there again |
+| Notifications: allow, close the page, send a letter. iPhone: add to the home screen first | One knock, without the words |
+| Location: allow it, look at the other phone | Nothing is shared until «شارك موقعي» |
+| Ryan: «اقفل تلفونها» | Her phone is out at once |
+| Both: the seasons and the saves of the story | As before |
+
+**On an iPhone, choose the place first.** The game on the home screen and the game in Safari keep separate storage, so a pair made in one is not there in the other, and only the one on the home screen gets notifications. Add the game to the home screen, open it from there, and paste the link: «إحنا» → «عندي رابط دعوة». Pressing the link in a chat opens the browser instead.
+
+Afterwards, in `server/pair`: `npx wrangler delete secret-garden-rehearsal`.
 
 **Going back:** empty `server` and `push` in `pair.config.json` and publish: the shared world disappears and the rest of the game stays. The Worker's last version comes back with `npx wrangler rollback`.
 
@@ -191,7 +211,7 @@ To take it all away: `npx wrangler delete`, and empty `pair.config.json`. New st
 | The door, a new phone, a lost phone, the sealed copy (no browser) | `npx vitest run tests/winter/door.test.js` |
 | Two browsers: his page of the door, a stranger's request, a lost phone, her game back on a new one | `npx vitest run tests/browser/duo-door.browser.test.js` |
 | Two browsers: forty unread letters, no network, taking back, questions of the browser left unanswered, Back, focus, nine screen sizes | `npx vitest run tests/browser/duo-pocket.browser.test.js` |
-| The setup script, with a pretended Cloudflare: success, failure, interruption, recovery | `npx vitest run tests/winter/setup.test.js` |
+| The setup script and the rehearsal, with a pretended Cloudflare: success, failure, interruption, recovery | `npx vitest run tests/winter/setup.test.js` |
 | Two browsers: each one's own save after every way out | `npx vitest run tests/browser/duo-save.browser.test.js` |
 | Frame rate, traffic and memory, alone and together | `node scripts/pair/measure.mjs` |
 | Any of the suites for two browsers in WebKit, the engine of every iPhone | set `PAIR_BROWSER=webkit` first |

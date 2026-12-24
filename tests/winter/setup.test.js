@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { NAME, rehearsalConfig, rehearse, siteOf } from '../../scripts/pair/rehearse.mjs';
 import { addressOf, publicKeyOf, setup, Stop, withPublicKey, writeBoth } from '../../scripts/pair/setup.mjs';
 import { samePair } from '../../server/pair/room.mjs';
 
@@ -125,6 +126,41 @@ await setup({ root, args: ['--new-keys'], get: async () => { writeFileSync(root 
     const end = Date.now() + 15000; while (!existsSync(at('here')) && Date.now() < end) await new Promise((r) => setTimeout(r, 25)); expect(existsSync(at('here')), out).toBe(true); expect(read('here')).toBe(step);
     p.kill('SIGKILL'); await over; expect(files()).toEqual(was); expect(left()).toEqual([]); expect(out).not.toMatch(/OWNER'S CODE/);
   }, 25000);
+});
+
+describe('the rehearsal for two phones', () => {
+  const RHOST = `${NAME}.some-name.workers.dev`;
+  /** Remembers each configuration as it was when Cloudflare was given it: the script takes its folder away afterwards. */
+  const stage = (o = {}) => {
+    const C = { configs: [], sites: [], calls: [], secrets: null, ...o };
+    C.run = (args, input) => {
+      C.calls.push(args.filter((a) => !a.includes('sg-rehearsal-')).join(' ')); if (C.fail === args[0]) return { ok: false, out: `✘ failed ${input ?? ''}` };
+      if (args[0] === 'whoami') return { ok: true, out: C.out ? 'You are not authenticated.' : 'You are logged in with an OAuth Token.' };
+      if (args[0] === 'deploy') { const t = readFileSync(args[2], 'utf8'), site = JSON.parse(/^directory = (".*")$/m.exec(t)[1]); C.dir = join(site, '..'); C.configs.push(t); C.sites.push(readFileSync(join(site, 'anji/index.html'), 'utf8')); return { ok: true, out: C.noAddress ? 'done' : `https://${RHOST}` }; }
+      C.secrets = JSON.parse(input); return { ok: true, out: '' };
+    };
+    C.build = (out, server, push) => { C.built = { server, push }; mkdirSync(out, { recursive: true }); writeFileSync(join(out, 'index.html'), 'the game'); };
+    C.get = async (url) => { C.asked = url; if (C.dead) throw new Error('no such address'); return { ok: true, ready: C.secrets.OWNER_CODE.length >= 20, push: await samePair(publicKeyOf(C.configs.at(-1)), C.secrets.VAPID_PRIVATE) }; };
+    return C;
+  };
+  const play = (C) => rehearse({ root, run: C.run, build: C.build, get: C.get, print: (t) => printed.push(t), pause: async () => {}, tries: 2 });
+
+  it('is a Worker of its own that listens to its own page only; the real room and both files are left alone', async () => {
+    const was = files(), C = stage(), r = await play(C); expect(r.page).toBe(`https://${RHOST}/anji/`); expect(C.calls).toEqual(['whoami', 'deploy --config', 'secret bulk --config', 'deploy --config']);
+    expect(C.configs[0]).toMatch(/^ORIGINS = ""$/m); expect(C.configs[1]).toMatch(new RegExp(`^ORIGINS = "https://${RHOST}"$`, 'm')); // to nobody, until the page is there
+    for (const t of C.configs) { expect(t).toMatch(/^name = "secret-garden-rehearsal"$/m); expect(t).not.toContain('secret-garden-pair"'); expect(t).not.toContain('github.io"\nVAPID_PUBLIC'); }
+    expect(C.built).toEqual({ server: `wss://${RHOST}/room`, push: r.key }); expect(C.sites[1]).toBe('the game'); expect(files()).toEqual(was); expect(existsSync(C.dir)).toBe(false);
+  });
+  it('shows its code once, and no secret stands anywhere else', async () => {
+    const C = stage(); await play(C); expect(said().split(C.secrets.OWNER_CODE)).toHaveLength(2); const kept = C.calls.join() + C.configs.join(); for (const v of Object.values(C.secrets)) expect(kept).not.toContain(v); expect(said()).not.toContain(C.secrets.VAPID_PRIVATE);
+  });
+  it.each([['not signed in', { out: true }, 'wrangler login'], ['refused', { fail: 'deploy' }, 'did not take it'], ['no address', { noAddress: true }, 'no workers.dev address'], ['secrets refused', { fail: 'secret' }, 'not stored'], ['no answer', { dead: true }, 'does not answer yet']])('%s: it stops, says why without a secret, and leaves nothing behind', async (_, o, text) => {
+    const was = files(), C = stage(o); let input = ''; const run = C.run; C.run = (a, i) => { input += i ?? ''; return run(a, i); };
+    const e = await play(C).catch((x) => x); expect(e).toBeInstanceOf(Stop); expect(e.message).toContain(text); for (const v of Object.values(input ? JSON.parse(input) : {})) expect(e.message + said()).not.toContain(v); expect(files()).toEqual(was); if (C.dir) expect(existsSync(C.dir)).toBe(false);
+  });
+  it('a wrangler.toml it cannot understand stops it; the page is served as the published one is', () => {
+    expect(() => rehearsalConfig('VAPID_PUBLIC = ""\n', { worker: 'w', site: 's' })).toThrow(Stop); const d = siteOf(mkdtempSync(join(tmpdir(), 'sg-site-'))); expect(readFileSync(join(d, '_redirects'), 'utf8')).toBe('/anji/ /anji/index.html 200\n');
+  });
 });
 
 it('two keys that do not belong together are not called ready', async () => {
