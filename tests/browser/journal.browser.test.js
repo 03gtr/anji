@@ -8,6 +8,10 @@
  * REGRESSION (seen on a real phone): with a long journal the tab row (a flex child of the panel,
  * which scrolls sideways) shrank to a 2 px strip — the tabs were there but could not be seen or tapped.
  *
+ * REGRESSION (2026-12-24): the "new places" card, when it was up, stayed above the journal and covered
+ * its tabs. The first test only met it when the card happened to appear just before the journal opened;
+ * the second one waits for the card.
+ *
  * Starts the Vite dev server in-process (mode "test" → no private art) and drives an installed
  * Microsoft Edge or Google Chrome through playwright-core. If neither can be launched the suite
  * is skipped and the reason is printed in the skipped test's name.
@@ -153,6 +157,28 @@ describe.skipIf(!browser)(`Anji's journal in a real browser${browser ? '' : ` (s
       const again = await measure(page);
       for (const t of again.tabs) expect(t.h >= 40 && t.onTop && inside(t, again.panel)).toBe(true);
       expect(errors).toEqual([]);
+    }, 120000);
+
+    it(`${name} ${w}×${h}: opened while the "new places" card is up: no tab under it; the card is back after`, async () => {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
+      contexts.push(ctx);
+      await ctx.addInitScript(() => localStorage.setItem('snooki-game:settings', JSON.stringify({ tips: false })));
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(20000);
+      await page.goto(`${base}?timer=1&scene=final&flags=${FLAGS}`, { waitUntil: 'load' });
+      await page.waitForFunction(() => window.__game?.screen?.world?.mode === 'play');
+      await page.evaluate(`import('/src/game/data/items.js').then(({ JOURNAL }) => { for (const id of Object.keys(JOURNAL)) window.__game.game.addJournal(id); })`);
+      await page.waitForSelector('.pack-notice');
+      const at = await page.evaluate(() => { const r = document.querySelector('[data-act="journal"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      if (touch) await page.touchscreen.tap(at.x, at.y);
+      else await page.mouse.click(at.x, at.y);
+      await page.waitForSelector('.overlay .panel.journal .tabs [data-tab]');
+      await page.waitForTimeout(400); // the panel's pop-in
+      const m = await measure(page);
+      expect(m.tabs.filter((t) => !t.onTop).map((t) => t.label)).toEqual([]);
+      await page.evaluate(() => document.querySelector('.overlay .panel.journal [data-close]').click());
+      await page.waitForSelector('.pack-notice'); // it was not answered
+      expect(await page.locator('.pack-notice').count()).toBe(1);
     }, 120000);
   }
 });
