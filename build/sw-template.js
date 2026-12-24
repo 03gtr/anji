@@ -55,6 +55,29 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'version?') event.source?.postMessage({ type: 'version', version: VERSION, total: PRECACHE.length });
 });
 
+// A knock from the room of the two paired devices (docs/winter/TOGETHER.md). It carries one word, the kind; the
+// sentence is here, and it never says what was written: anybody may be looking at the screen. One of them names her, because
+// the owner asked to be told so: that she accepted his invitation.
+const KNOCKS = {
+  letter: 'عندك رسالة.', world: 'أكو أحد بالعالم المشترك.', plan: 'وصلتك دعوة.', mission: 'مهمة جديدة بالقرية.',
+  story: 'فصل جديد من الحچاية.', season: 'الموسم بدا بالقرية.', update: 'أكو تحديث للعبة.', system: 'الإشعارات شغّالة على هذا الجهاز.',
+  claim: 'أكو جواب على دعوتك.', joined: 'أنجي قبلت دعوتك.', activity: 'نشاط مشترك ينتظرك.', door: 'أكو طلب ربط تلفون جديد.',
+};
+self.addEventListener('push', (event) => {
+  let kind = 'system';
+  try { const k = event.data?.json()?.k; if (Object.hasOwn(KNOCKS, k)) kind = k; } catch { /* the plain sentence, then */ }
+  event.waitUntil(self.registration.showNotification('الحديقة السرّية', { body: KNOCKS[kind], tag: `sg-${kind}`, lang: 'ar', dir: 'rtl', data: { kind } }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const kind = event.notification.data?.kind, to = Object.hasOwn(KNOCKS, kind ?? '') ? kind : 'system';
+    const open = (await self.clients.matchAll({ includeUncontrolled: true, type: 'window' })).find((c) => c.url.startsWith(BASE));
+    if (open) { open.postMessage({ type: 'knock', kind: to }); return open.focus(); }
+    return self.clients.openWindow(`${BASE}#sg-open-${to}`);
+  })());
+});
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;

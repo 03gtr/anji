@@ -12,9 +12,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { openEngines } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null;
@@ -27,22 +27,7 @@ const M1 = Array.from({ length: 11 }, (_, i) => `mission:s2-${String(i + 1).padS
 // the board, by taps: each cell cycles its options from empty (who: ريان, صبري, لمى · to: صبري, لمى, برا · said: سكوت, عيادة, يخبي)
 const ANSWER = { sun: { who: 1, to: 1, said: 1 }, mon: { who: 2, to: 2, said: 2 }, tue: { who: 3, to: 3, said: 3 } };
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch {
-        // next channel
-      }
-    }
-    return { reason: 'no chromium channel' };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 let server;
 let base;
 beforeAll(async () => {
@@ -132,6 +117,14 @@ const actor = (t, id) => t.page.evaluate((i) => { const a = window.__game.screen
 const playing = (page) => page.waitForFunction(() => window.__game.screen?.world?.mode === 'play' && !document.querySelector('.overlay'), null, { timeout: 30000 });
 const flag = (t, id) => t.page.evaluate((i) => window.__game.game.flag(i), id);
 const has = (t, id) => t.page.evaluate((i) => window.__game.game.has(i), id);
+/** Walk to about a place with the arrow keys, touching nothing. */
+async function walkNear(t, x) {
+  const dir = await t.page.evaluate((ox) => Math.sign(ox - window.__game.screen.world.player.x), x);
+  if (dir === 0) return;
+  const key = dir > 0 ? 'ArrowRight' : 'ArrowLeft';
+  await t.page.keyboard.down(key);
+  await t.page.waitForFunction(([ox, d]) => { const w = window.__game.screen.world; return d > 0 ? w.player.x >= ox - 30 : w.player.x <= ox + 30; }, [x, dir], { timeout: 30000, polling: 50 }).finally(() => t.page.keyboard.up(key));
+}
 /** Walk close (arrow keys), wait for the camera to settle, then a real tap on it — the world under the finger. */
 async function tapObject(t, x, { wait = true, walk = true } = {}) {
   const dir = await t.page.evaluate((ox) => Math.sign(ox - window.__game.screen.world.player.x), x);
@@ -199,9 +192,10 @@ for (const [name, engine] of Object.entries(engines)) {
         // the sticky note while he watches: caught — every time, even walking past him to it (REGRESSION: his
         // look lagged 0.4 s behind her, and the note could be read without Lama's help)
         for (const from of [780, 1100]) {
-          // (empty floor on each side of him: nothing there to examine)
+          // (on the keys, not by a tap: Lama walks behind her and may be standing on that floor. A tap there is a tap on
+          // Lama, who then goes to keep him talking, and the note may rightly be read)
           await playing(t.page);
-          await tapObject(t, from, { wait: false });
+          await walkNear(t, from);
           await t.page.waitForFunction((x) => Math.abs(window.__game.screen.world.player.x - x) < 60, from, { timeout: 15000 });
           await readAll(t);
           await playing(t.page);
@@ -263,6 +257,7 @@ for (const [name, engine] of Object.entries(engines)) {
         await tapObject(t, 600);
         await read(t); // Lama's line, then the board opens (a panel, not a line)
         await t.page.waitForSelector('.panel.puzzle .lg-cell');
+        await t.page.waitForFunction(() => document.querySelector('.panel.puzzle').getAnimations().every((a) => a.playState === 'finished')); // it opens at 97 % of its size
         expect(await t.page.evaluate(() => document.querySelectorAll('[data-act="hint"], [data-act="solution"], [data-act="skip"], [data-hint]').length)).toBe(0); // absent, not hidden
         for (const b of await t.page.evaluate(() => [...document.querySelectorAll('.panel.puzzle .lg-cell, .panel.puzzle [data-check]')].map((x) => Math.round(x.getBoundingClientRect().height)))) expect(b).toBeGreaterThanOrEqual(44);
         for (const [row, cols] of Object.entries(ANSWER)) for (const [col, n] of Object.entries(cols)) for (let i = 0; i < n; i++) await press(t, `.lg-cell[data-row="${row}"][data-col="${col}"]`);

@@ -14,9 +14,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { openEngines } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null; // where to keep screenshots (the playtest report), if set
@@ -41,22 +41,7 @@ const ORDER = ['words', 'note', 'clock', 'lanterns', 'card', 'page'];
 const D = [['لمى', 'd-timeline'], ['صبري', 'e-versions'], ['جوجو', 'e-logbook'], [null, 'e-page'], ['أختي', 'd-chain'], ['ريان', 'e-surprise']];
 const STRICT = ['ما ركبت. ارجعي للي لگيتيه وفكري مرة ثانية.', 'مو هيچ. خذي وقتچ.', 'بعد ما ركبت. اللي ضبطتيه بقى مثل ما هو.'];
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch {
-        // next channel
-      }
-    }
-    return { reason: 'no chromium channel' };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 
 let server;
 let base;
@@ -243,7 +228,8 @@ for (const [name, engine] of Object.entries(engines)) {
         const ryan0 = await actor(t, 'ryan');
         await press(t, '.tm-defend [data-concede]');
         await t.page.waitForFunction(() => /يرجع خطوة/.test(document.querySelector('.overlay-dialogue')?.textContent || ''), null, { timeout: 20000 });
-        await t.page.waitForTimeout(1300);
+        // (once he has finished stepping back, however slowly this machine draws it: he goes quiet only then)
+        await t.page.waitForFunction(() => Boolean(window.__game.screen.world.actor('ryan').emote), null, { timeout: 20000, polling: 50 });
         const ryan1 = await actor(t, 'ryan');
         expect(ryan1.x).toBeGreaterThan(ryan0.x); // he stepped back
         expect(ryan1.emote).toBe(true);

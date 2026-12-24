@@ -1,0 +1,187 @@
+/** Every page over the world: the opening menu, pause, settings, the journal and the big map. */
+import { FINDS } from '../play/events.js';
+import { h, esc, ICONS } from '../../ui/dom.js';
+import { openSheet } from './papers.js';
+import { num } from './hud.js';
+import { roads } from '../world/map.js';
+import { REGION_NAMES, SITES } from '../world/places.js';
+import { local } from '../world/buildings.js';
+import { CHAPTERS, CLUES, MEMORIES } from '../story/index.js';
+import { TALKS } from '../play/talks.js';
+import { TRIPS } from '../play/trips.js';
+import { TRIALS, MEDAL } from '../play/games.js';
+import { RECIPES } from '../play/kitchen.js';
+import { HUNT } from '../play/hunt.js';
+import { MAX_SHOTS, SUBJECTS } from '../play/photo.js';
+import { GIFTS, ORNAMENTS, SEASON } from '../play/free.js';
+
+import { FLEET, INFO, VEHICLES } from '../vehicles/fleet.js';
+import { CARS } from '../vehicles/drive.js';
+
+const TABS = [['story', 'الحچاية'], ['clues', 'أدلة'], ['season', 'العيد'], ['do', 'نشاطات'], ['photos', 'صور'], ['places', 'أماكن'], ['notes', 'ملاحظات']];
+
+export function addMenu(g) {
+  const { hud, controls, settings, sound } = g;
+  let menuEl = null, orbit = null, free = null;
+  const ask = (text, yes, no = 'لا') => new Promise((ok) => { const s = openSheet(g, `<div class="w-paperwrap"><div class="w-cook"><h3>${esc(text)}</h3><div class="w-row"><button type="button" class="w-b is-main" data-y>${yes}</button><button type="button" class="w-b" data-n>${no}</button></div></div></div>`, { cls: 'w-dim', title: text, onClose: (v) => ok(Boolean(v)) }); s.el.addEventListener('click', (e) => { if (e.target.closest('[data-y]')) s.close(true); if (e.target.closest('[data-n]')) s.close(false); }); });
+
+  const M = (g.menu = {
+    /** The opening menu, over the living village. */
+    open() {
+      M.close();
+      g.inMenu = true; g.leaveFree(); g.stopStory(); g.reset(); g.halt();
+      hud.visible(false); hud.fade(false, 600);
+      g.keepsake = false;
+      g.home(); g.time2(17.7, 'after'); g.cells.decorate(true); g.redress();
+      // he holds the picture here; who was being played stays as it was saved
+      const played = g.w.who; g.setWho('ryan'); g.w.who = played; g.actors.anji.follow = null;
+      g.putAt('ryan', 'garden', -9.6, 9.3, -0.5); g.putAt('anji', 'garden', -8.7, 9.7, -0.7); g.putAt('snooki', 'garden', -10.5, 9.8, -0.4); g.putAt('husky', 'garden', -7.8, 10.3, -0.9); g.facing('ryan', 'anji').catch(() => {}); g.actors.ryan.h.lookAt(g.headOf('anji')); g.actors.anji.h.lookAt(g.headOf('ryan')); g.dogStay('snooki', 'sit'); g.dogStay('husky', 'sit');
+      g.settle(g.me.x, g.me.z);
+      free = g.hold();
+      let a = 0;
+      const [cx, cz] = g.spot('garden', 0, 5), y = g.space.height(cx, cz);
+      const P = () => { const t = Math.sin(a) * 0.5, [x, z] = g.spot('garden', -12.4 + t * 2.4, 14.6 + t * 0.8); return [x, y + 1.65, z]; };
+      const [lx, lz] = g.spot('garden', -6.6, 4);
+      const tall = g.stage.height > g.stage.width; // upright phones: the words take the lower half, so the two of them stand in the upper one
+      g.cam.shot({ from: P, look: [lx, y + (tall ? 0.35 : 1.7), lz], fov: tall ? 58 : 44 }, { ease: 0 }); g.cam.cut();
+      orbit = g.each((dt) => { a += dt * 0.05; });
+      sound.song('still');
+      const w = g.w, n = g.story.next(), has = g.progress.started && (w.done.length > 0 || w.scene || w.free), bad = g.progress.problem;
+      menuEl = h(`<div class="w-menu" data-keys><h1>الشتاء اللي ما نسيناه</h1><p>حكاية من الحديقة السرّية</p><nav>
+        ${has ? `<button type="button" class="w-mi" data-m="continue">كمّل<small>${esc(n && !n.manual ? n.title : 'القرية بالعيد')}</small></button>` : ''}
+        <button type="button" class="w-mi" data-m="new">بداية جديدة</button><button type="button" class="w-mi" data-m="explore">تجوّل بالقرية</button>
+        ${g.duo ? '<button type="button" class="w-mi" data-m="duo">إحنا<small>عالم مشترك لجهازين</small></button>' : ''}<button type="button" class="w-mi" data-m="journal">دفتر الحچاية</button><button type="button" class="w-mi" data-m="memories">ذكريات</button><button type="button" class="w-mi" data-m="settings">إعدادات</button><button type="button" class="w-mi" data-m="exit">رجوع للعبة</button></nav>
+        ${bad ? `<p class="w-warn">${bad === 'future' ? 'هذا التقدّم انحفظ بنسخة أحدث. تگدر تتجول، بس ما ينحفظ شي.' : 'الحفظ ما يشتغل على هذا المتصفح. تگدر تلعب، بس التقدّم ما يبقى.'}</p>` : g.progress.status === 'recovered' ? '<p class="w-warn">ملف الحفظ چان بيه خلل، ورجّعنا آخر نسخة سليمة.</p>' : ''}
+        <footer>طرق القرية من خرائط © مساهمي OpenStreetMap. البيوت وأماكن الشغل من الخيال.</footer></div>`);
+      hud.el.append(menuEl);
+      menuEl.addEventListener('click', (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (m) (sound.play('click'), act(m)); });
+      menuEl.addEventListener('keydown', (e) => { const l = [...menuEl.querySelectorAll('.w-mi')], i = l.indexOf(document.activeElement); if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); l[(i + (e.code === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus(); } });
+      menuEl.querySelector('.w-mi').focus({ preventScroll: true });
+    },
+    close() { if (!menuEl) return; menuEl.remove(); menuEl = null; orbit?.(); orbit = null; free?.(); free = null; g.inMenu = false; hud.visible(true); },
+    pause() {
+      if (menuEl || hud.sheets.childElementCount || g.photoing) { if (g.photoing) g.photo(false); return; }
+      const dream = g.dreams.on, free = g.freeOn && !dream, name = g.running ? g.story.by(g.running)?.title : null, act2 = !free && !dream && !name && g.running;
+      const s = openSheet(g, `<div class="w-page w-pause"><div class="w-head"><h2>${name ? esc(name) : dream ? 'حلم' : 'وقفة'}</h2></div><nav class="w-pnav">
+        <button type="button" class="w-b is-main" data-p="go" data-first>كمّل</button>
+        ${dream ? '<button type="button" class="w-b" data-p="wake">اصحي من الحلم</button>' : free && g.duo?.on ? `<button type="button" class="w-b" data-p="duo">إحنا</button><button type="button" class="w-b" data-p="alone">ارجع لعالمي وحدي</button><button type="button" class="w-b" data-p="photo">كاميرا</button>` : free ? `${g.duo ? '<button type="button" class="w-b" data-p="duo">إحنا: العب ويا جهاز ثاني</button>' : ''}<button type="button" class="w-b" data-p="who">العب بدور ${g.who === 'ryan' ? 'أنجي' : 'ريان'}</button><button type="button" class="w-b" data-p="with">${g.together ? `كل واحد لدربه` : 'امشوا سوة'}</button>${g.who === 'anji' ? `<button type="button" class="w-b" data-p="phone">التلفون</button>${g.together ? '' : '<button type="button" class="w-b" data-p="ring">دگ على ريان</button>'}` : `<button type="button" class="w-b" data-p="ring">دگ على أنجي</button>`}${g.car ? '' : `<button type="button" class="w-b" data-p="rest">${g.who === 'anji' ? 'ارجعي للبيت وارتاحي' : 'ارجع للبيت وارتاح'}</button>`}<button type="button" class="w-b" data-p="photo">كاميرا</button><button type="button" class="w-b" data-p="garage">الكراج</button><button type="button" class="w-b" data-p="paint">لون السيارات</button><button type="button" class="w-b" data-p="sky">الوقت والجو</button><button type="button" class="w-b" data-p="home">ارجع لبيت الحديقة</button>${g.story.next() && !g.story.next().manual ? '<button type="button" class="w-b" data-p="story">كمّل الحچاية</button>' : ''}` : `${g.duo?.leads?.() || g.duo?.watch ? '' : `<button type="button" class="w-b" data-p="again">${act2 ? 'وگّف النشاط' : 'عيد المشهد من البداية'}</button>`}${act2 ? '' : '<button type="button" class="w-b" data-p="free">اطلع من المشهد وتجوّل</button>'}`}
+        <button type="button" class="w-b" data-p="journal">الدفتر</button><button type="button" class="w-b" data-p="map">الخريطة</button><button type="button" class="w-b" data-p="real">خريطة القوش الحقيقية (GPS)</button><button type="button" class="w-b" data-p="settings">الإعدادات</button><button type="button" class="w-b" data-p="save">احفظ</button><button type="button" class="w-b" data-p="menu">القائمة الرئيسية</button></nav>
+        <div class="w-keys">${hud.el.classList.contains('is-touch') ? 'العصا للمشي والستيرن. اسحب الشاشة تباوع. قرّب وبعّد بإصبعين.' : 'WASD حركة · Shift ركض · E تفاعل · الماوس تباوع · V كاميرا · H أضوية · Space هاندبريك · Q نداء الكلاب · B تلفون · M خريطة · J دفتر · P صورة · T مساعدة · R رجّع الكاميرا'}${g.duo ? ' · N إحنا · G ثلج' : ''}</div></div>`, { title: 'وقفة' });
+      s.el.addEventListener('click', async (e) => {
+        const p = e.target.closest('[data-p]')?.dataset.p;
+        if (!p) return;
+        sound.play('click');
+        if (p === 'journal') return M.journal(); if (p === 'map') return M.map(); if (p === 'settings') return M.settings();
+        if (p === 'save') return void g.save({ loud: true });
+        if (p === 'paint') return M.paint(); if (p === 'sky') return M.sky();
+        s.close();
+        if (p === 'duo') g.duo.open(); if (p === 'alone') g.duo.leave(); if (p === 'real') g.realMap();
+        if (p === 'garage') { if (g.garage.open) g.garage.exit(); else if (!g.indoors && g.dist(g.who, 'garden') < 45) g.garage.enter(); else if (!g.indoors) { g.way = { name: 'الكراج يم بيت الحديقة', at: g.spot('garden', 13, 8) }; g.freeGoal(); hud.toast('الكراج يم بيت الحديقة. صارت علامة.', '', 2600); } else hud.toast('اطلعوا من البيت أول.', 'hint', 2000); }
+        if (p === 'wake') g.dreams.wake(); if (p === 'phone') g.phone.open(); if (p === 'ring') g.phone.call(); if (p === 'rest') g.rest('home');
+        if (p === 'who') g.switchTo(g.mate()); if (p === 'with') g.toggleTogether(); if (p === 'photo') g.photo(true);
+        if (p === 'home') { g.w.at = {}; g.w.cars = {}; for (const id of FLEET) if (g.cars[id]) g.park(id, 'garden', { shift: 9 }); if (g.indoors) g.setSpace(null); g.leaveFree(); await g.free({ from: 'menu' }); }
+        if (p === 'story') g.story.from(g.story.next().id);
+        if (p === 'again') { if (act2) { const r = g.running; void r; g.stopStory(); if (!g.freeOn) await 0; } else { const id = g.running; if (id) g.story.from(id); } }
+        if (p === 'free') { g.stopStory(); await g.free({ from: 'exit' }); }
+        if (p === 'menu') { g.save(); M.open(); }
+      });
+    },
+    settings() {
+      const v = settings.get(), R = (k, t, a, b, st = 0.05) => `<label><span>${t}</span><input type="range" min="${a}" max="${b}" step="${st}" value="${v[k]}" data-k="${k}"></label>`, C = (k, t) => `<label><span>${t}</span><input type="checkbox" ${v[k] ? 'checked' : ''} data-k="${k}"></label>`, S = (k, t, o) => `<label><span>${t}</span><select data-k="${k}">${o.map(([x, n]) => `<option value="${x}" ${v[k] === x ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+      const s = openSheet(g, `<div class="w-page"><div class="w-head"><h2>الإعدادات</h2><button type="button" class="w-b is-main" data-x>تمام</button></div><div class="w-set">
+        <h3 class="w-h">الصوت</h3>${C('sound', 'الصوت')}${R('master', 'المستوى العام', 0, 1)}${R('music', 'الموسيقى', 0, 1)}${R('fx', 'المؤثرات والماطور', 0, 1)}${R('ambient', 'أصوات القرية', 0, 1)}
+        <h3 class="w-h">الصورة</h3>${S('quality', 'الجودة (تتغير من المرة الجاية)', [['auto', 'تلقائي'], ['low', 'خفيفة'], ['balanced', 'متوازنة'], ['high', 'عالية']])}${S('motion', 'حركة الكاميرا', [['system', 'مثل الجهاز'], ['full', 'كاملة'], ['reduce', 'أقل حركة']])}
+        <h3 class="w-h">التحكم</h3>${R('look', 'حساسية الكاميرا', 0.4, 2.2)}${R('steer', 'حساسية الستيرن', 0.5, 1.6)}${C('invert', 'اقلب فوگ وتحت')}${S('assist', 'الصعوبة', [['easy', 'هادئة: بلا وقت'], ['normal', 'عادية'], ['hard', 'صعبة']])}${C('needs', 'الجوع والنعاس')}
+        <h3 class="w-h">القراءة</h3>${R('text', 'حجم الخط', 0.85, 1.5)}${C('subtitles', 'كلام الطريق مكتوب')}${C('map', 'الخريطة الصغيرة')}
+      </div></div>`, { title: 'الإعدادات' });
+      s.el.addEventListener('input', (e) => { const t = e.target, k = t.dataset.k; if (k) settings.set({ [k]: t.type === 'checkbox' ? t.checked : t.type === 'range' ? Number(t.value) : t.value }); });
+      s.el.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) s.close(); });
+    },
+    paint() {
+      const w = g.w, body = () => `<div class="w-page"><div class="w-head"><h2>لون السيارات</h2><button type="button" class="w-b is-main" data-x>تمام</button></div>${[g.out, 'hers'].map((c) => `<h3 class="w-h">${esc(CARS[c].name)}</h3><div class="w-row">${INFO[c].paint.map(([hex, n]) => `<button type="button" class="w-b ${w.colour[c] === hex ? 'is-on' : ''}" data-c="${c}" data-h="${hex}"><i class="w-dot" style="background:${hex}"></i>${n}</button>`).join('')}</div>`).join('')}</div>`;
+      const s = openSheet(g, body(), { title: 'لون السيارات' });
+      s.el.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) return s.close(); const b = e.target.closest('[data-c]'); if (!b) return; w.colour[b.dataset.c] = b.dataset.h; g.cars[b.dataset.c].m.setColour(b.dataset.h); s.el.innerHTML = body(); g.save(); s.el.querySelector(`[data-h="${b.dataset.h}"]`)?.focus(); });
+    },
+    sky() {
+      const st = g.sky.state;
+      const s = openSheet(g, `<div class="w-page"><div class="w-head"><h2>الوقت والجو</h2><button type="button" class="w-b is-main" data-x>تمام</button></div><h3 class="w-h">الساعة</h3><div class="w-row">${[[6.2, 'شروگ'], [10, 'صبح'], [14, 'ظهر'], [17.2, 'غروب'], [21, 'ليل']].map(([t, n]) => `<button type="button" class="w-b" data-t="${t}">${n}</button>`).join('')}</div><h3 class="w-h">الجو</h3><div class="w-row">${[['clear', 'صافي'], ['cloudy', 'غيم'], ['rain', 'مطر'], ['snow', 'ثلج خفيف'], ['heavy', 'عاصفة'], ['after', 'بعد الثلج']].map(([k, n]) => `<button type="button" class="w-b ${st.name === k ? 'is-on' : ''}" data-w="${k}">${n}</button>`).join('')}</div><div class="w-set"><label><span>خلّي الوقت واگف</span><input type="checkbox" ${g.clockHeld ? 'checked' : ''} data-hold></label></div></div>`, { title: 'الوقت والجو' });
+      s.el.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) return s.close(); const t = e.target.closest('[data-t]'), w = e.target.closest('[data-w]'); if (t) { const at = Number(t.dataset.t); if (at < g.sky.state.hour) g.w.day++; g.sky.setHour(at); } if (w) { g.sky.setWeather(w.dataset.w, { now: true }); s.el.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('is-on', b === w)); } if (e.target.matches('[data-hold]')) g.clockHeld = e.target.checked; });
+    },
+    journal(tab = 'story') {
+      const w = g.w, playing = Boolean(g.running), open = (id) => w.done.includes(id);
+      const it = (t, p, o = {}) => `<${o.v ? 'button type="button"' : 'div'} class="w-it ${o.off ? 'is-off' : ''}" ${o.v ? `data-j="${o.v}"` : ''}><h3>${esc(t)}</h3><p>${esc(p)}</p>${o.n ? `<small>${esc(o.n)}</small>` : ''}</${o.v ? 'button' : 'div'}>`;
+      const PAGES = {
+        story: () => `<div class="w-grid">${CHAPTERS.map((c) => { const l = g.story.SCENES.filter((s) => s.chapter === c.id), n = l.filter((s) => open(s.id)).length; return it(n ? c.title : '…', n ? c.note : 'بعدها ما صارت.', { off: !n, n: n ? `${num(n)} من ${num(l.length)}` : '' }); }).join('')}</div>${w.done.length && !playing ? `<h3 class="w-h">عيش المشهد مرة ثانية</h3><div class="w-row">${g.story.SCENES.filter((s) => open(s.id)).map((s) => `<button type="button" class="w-b" data-j="replay:${s.id}">${esc(s.title)}</button>`).join('')}</div>` : ''}<h3 class="w-h">ذكريات</h3>${memories()}`,
+        clues: () => (w.clues.length ? `<div class="w-grid">${w.clues.filter((c) => CLUES[c]).map((c, i) => it(`دليل ${num(i + 1)}`, CLUES[c])).join('')}</div>` : '<p class="w-empty">الأدلة تنكتب هنا لمن تلگيها.</p>'),
+        season: () => `<div class="w-grid">${SEASON.map((s) => it(s.title, s.ok(w) ? 'خلصت' : 'بعدها', { off: !s.ok(w) })).join('')}</div><h3 class="w-h">ضيف ليلة العيد</h3><div class="w-grid">${HUNT.map((x, i) => (i <= (w.hunt.step || 0) ? it(`لغز ${num(i + 1)}`, i < (w.hunt.step || 0) ? 'انحل' : x.goal, { n: i < (w.hunt.step || 0) ? '' : 'اضغط لتلميح', v: i < (w.hunt.step || 0) ? '' : 'hunt' }) : '')).join('')}</div><h3 class="w-h">زينة ضايعة</h3><p>${num(w.items.filter((k) => k.startsWith('orn')).length)} من ${num(ORNAMENTS.length)}. متفرقة يم الأماكن المعروفة بالقرى الثلاث.</p>${Object.keys(w.gifts).length ? `<h3 class="w-h">الهدايا</h3><div class="w-grid">${Object.keys(GIFTS).filter((k) => w.gifts[k]).map((k) => it(g.names(k), GIFTS[k][String(w.gifts[k]).split('|')[0]] ?? '')).join('')}</div>` : ''}`,
+        do: () => `<h3 class="w-h">حچايات الطريق</h3><div class="w-grid">${TRIPS.map((t) => it(t.title, t.text, { v: g.freeOn && !g.indoors ? `trip:${t.id}` : '', n: w.trips[t.id] ? `صارت ${num(w.trips[t.id])} مرة` : '' })).join('')}</div><h3 class="w-h">سواقة</h3><div class="w-grid">${TRIALS.map((t) => it(t.title, t.text, { v: g.freeOn && !g.indoors ? `trial:${t.id}` : '', n: w.best[`medal-${t.id}`] ? MEDAL[w.best[`medal-${t.id}`]] : '' })).join('')}${it('قهوة بلا ما تنچب', 'توصيلة من السوگ لبيت الحديقة.', { v: g.freeOn && !g.indoors ? 'trial:coffee' : '', n: w.best.coffee ? `${num(w.best.coffee)}٪` : '' })}</div><h3 class="w-h">الكلاب</h3><div class="w-grid">${it('الكرة', 'سلة الكرات بنص الحديقة.', { n: w.best.fetch ? `أحسن جولة: ${num(w.best.fetch)} لگفة` : '' })}${['snooki', 'husky'].map((d) => it(`تدريب ${g.names(d)}`, 'يم العريشة.', { n: w.best[`train-${d}`] ? `${num(w.best[`train-${d}`])} حركات بالترتيب` : '' })).join('')}</div><h3 class="w-h">المطبخ</h3><div class="w-grid">${RECIPES.map((r) => it(r.name, r.line, { n: w.meals[r.id] ? '★'.repeat(w.meals[r.id]) : '' })).join('')}</div>${g.freeOn ? '' : '<p class="w-empty">النشاطات تبدي من التجوّل بالقرية.</p>'}`,
+        photos: () => { const l = g.album(); return `<div class="w-grid">${l.map((s, i) => `<figure class="w-photo"><img src="${esc(s.src)}" alt="${esc(s.t)}"><p>${esc(s.t)} <button type="button" class="w-del" data-j="shot:${i}" aria-label="احذف صورة ${esc(s.t)}">${ICONS.close}</button></p></figure>`).join('') || '<p class="w-empty">الألبوم فارغ. زر P أو «كاميرا» من القائمة.</p>'}</div><h3 class="w-h">لقطات تنتظر (${num(w.shots.length)} من ${num(SUBJECTS.length)})</h3><div class="w-row">${SUBJECTS.map((s) => `<span class="w-chip ${w.shots.includes(s.id) ? 'is-on' : ''}">${esc(s.title)}</span>`).join('')}</div><p>الألبوم يشيل آخر ${num(MAX_SHOTS)} صورة، وعلى هذا الجهاز بس.</p>`; },
+        places: () => `<div class="w-grid">${Object.values(SITES).map((s) => (w.places.includes(s.id) ? it(s.name, REGION_NAMES[s.town], { v: g.freeOn ? `way:${s.id}` : '', n: g.freeOn ? 'حطه علامة' : '' }) : it('؟', REGION_NAMES[s.town], { off: true }))).join('')}</div><h3 class="w-h">حچي الأماكن</h3><div class="w-grid">${TALKS.map((t) => (w.seen.includes(t.id) ? it(t.title, t.lines.map((l) => `${g.names(l.s)}: ${l.t}`).join(' ')) : '')).join('') || '<p class="w-empty">اگعدوا على دچة سوة، وشوفوا شنو يصير.</p>'}</div>`,
+        notes: () => `<div class="w-set"><textarea class="w-in" maxlength="400" aria-label="ملاحظة جديدة" placeholder="اكتب شي تريد تتذكره"></textarea><div><button type="button" class="w-b is-main" data-j="note">اكتبها</button></div></div><div class="w-grid" style="margin-top:14px">${w.notes.map((n, i) => `<div class="w-it"><p>${esc(n)}</p><button type="button" class="w-del" data-j="unnote:${i}" aria-label="احذف الملاحظة">${ICONS.close}</button></div>`).join('')}</div>`,
+      };
+      const memories = () => `<div class="w-grid">${Object.entries(MEMORIES).map(([k, m]) => (w.memories.includes(k) ? it(m.title, m.text, { v: m.replay && !playing ? `memory:${k}` : '', n: m.replay && !playing ? 'عيشها مرة ثانية' : '' }) : it('…', 'بعدها ما صارت.', { off: true }))).join('')}</div>${w.seen.some((x) => x.startsWith('find-')) ? `<h3 class="w-h">لگيات الكلاب</h3><div class="w-grid">${FINDS.filter((f) => w.seen.includes(`find-${f.id}`)).map((f) => it(f.name, f.t)).join('')}</div>` : ''}`;
+      const s = openSheet(g, `<div class="w-page"><div class="w-head"><h2>دفتر الشتا</h2><button type="button" class="w-b" data-x>سد الدفتر</button></div><div class="w-tabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" class="w-tab" data-tab="${k}">${t}</button>`).join('')}</div><div class="w-body" role="tabpanel"></div></div>`, { title: 'دفتر الشتا' });
+      const show = (k) => { tab = k; s.el.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === k)); s.el.querySelector('.w-body').innerHTML = PAGES[k](); };
+      show(tab);
+      s.el.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-x]')) return s.close();
+        const t = e.target.closest('[data-tab]'); if (t) return show(t.dataset.tab);
+        const j = e.target.closest('[data-j]')?.dataset.j; if (!j) return;
+        const [k, v] = j.split(':');
+        if (k === 'note') { const a = s.el.querySelector('textarea'), x = a.value.trim(); if (x) { w.notes.unshift(x.slice(0, 400)); g.saveNow(); show('notes'); } return; }
+        if (k === 'unnote') { w.notes.splice(Number(v), 1); g.saveNow(); return show('notes'); }
+        if (k === 'shot') { if (await ask('تحذف هالصورة؟', 'احذفها')) (g.dropShot(Number(v)), show('photos')); return; }
+        if (k === 'hunt') { const x = g.hunt.step, n = (w.hunt.hint || 0) % x.hints.length; w.hunt.hint = n + 1; hud.toast(x.hints[n], 'hint', 6500); return; }
+        closeAll();
+        if (k === 'replay' || k === 'memory') { M.close(); return k === 'replay' ? g.story.replay(v) : g.story.memory(v); }
+        if (k === 'trip') g.safe(g.playTrip(v)); if (k === 'trial') g.safe(g.playTrial(v));
+        if (k === 'way') { g.way = { name: SITES[v].name, at: SITES[v].gate }; g.freeGoal(); }
+      });
+    },
+    map() {
+      const st = { x: 0, z: 0, k: 0.16 }, [px, pz] = g.indoors ? [SITES.garden.x, SITES.garden.z] : g.pos(g.who); st.x = px; st.z = pz;
+      const s = openSheet(g, `<div class="w-page"><div class="w-head"><h2>الخريطة</h2><div class="w-row"><button type="button" class="w-b" data-z="1.5" aria-label="قرّب">+</button><button type="button" class="w-b" data-z="0.66" aria-label="بعّد">−</button><button type="button" class="w-b" data-x>رجوع</button></div></div><canvas class="w-big" tabindex="0" aria-label="خريطة القرى الثلاث"></canvas><p>${g.freeOn ? 'اضغط على مكان تعرفه حتى يصير علامة. ' : ''}طرق القرية © مساهمو OpenStreetMap، والمسافة بين القرى مقصّرة.</p><div class="w-row">${g.way ? '<button type="button" class="w-b" data-clear>شيل العلامة</button>' : ''}</div></div>`, { title: 'الخريطة' });
+      const c = s.el.querySelector('canvas'), ctx = c.getContext('2d'), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+      const draw = () => {
+        const r = c.getBoundingClientRect(); c.width = r.width * dpr; c.height = r.height * dpr;
+        if (!ctx) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#131a30'; ctx.fillRect(0, 0, r.width, r.height);
+        ctx.save(); ctx.translate(r.width / 2, r.height / 2); ctx.scale(st.k, st.k); ctx.translate(-st.x, -st.z); ctx.lineCap = ctx.lineJoin = 'round';
+        for (const [k, col, w2] of [[0, '#4a5678', 1.1], [1, '#7b89ab', 1.6], [2, '#d8c8a6', 2.4], [3, '#f3d9a4', 3.2]]) { ctx.strokeStyle = col; ctx.lineWidth = w2 / st.k; ctx.beginPath(); for (const q of roads) if (q.k === k) q.p.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); }
+        ctx.restore();
+        const P = (x, z) => [(x - st.x) * st.k + r.width / 2, (z - st.z) * st.k + r.height / 2];
+        ctx.textAlign = 'center'; ctx.font = '500 14px "Baloo Bhaijaan 2", Tahoma, sans-serif'; ctx.direction = 'rtl';
+        const taken = [];
+        for (const q of Object.values(SITES)) { const [x, y] = P(q.x, q.z), kn = g.w.places.includes(q.id); ctx.fillStyle = kn ? '#ffb454' : '#5d6a8d'; ctx.beginPath(); ctx.arc(x, y, kn ? 6 : 4, 0, 7); ctx.fill(); if (kn && !taken.some(([a, b]) => Math.abs(a - x) < 78 && Math.abs(b - y) < 18)) { taken.push([x, y]); ctx.fillStyle = '#f6f1e7'; ctx.strokeStyle = '#131a30'; ctx.lineWidth = 4; ctx.strokeText(q.name, x, y - 11); ctx.fillText(q.name, x, y - 11); } }
+        for (const id of VEHICLES) { if (!g.cars[id]?.root.visible) continue; const d = g.cars[id].d, [x, y] = P(d.x, d.z); ctx.fillStyle = g.w.colour[id]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect?.(x - 5, y - 8, 10, 16, 3); ctx.fill(); ctx.stroke(); }
+        if (g.way) { const [x, y] = P(...g.way.at); ctx.strokeStyle = '#ffb454'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.stroke(); }
+        const [mx, my] = P(px, pz); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#131a30'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(mx, my, 7, 0, 7); ctx.stroke(); ctx.fill();
+      };
+      draw();
+      let drag = null, moved = 0;
+      const zoom = (f) => { st.k = Math.max(0.06, Math.min(1.4, st.k * f)); draw(); };
+      c.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; moved = 0; c.setPointerCapture?.(e.pointerId); });
+      c.addEventListener('pointermove', (e) => { if (!drag) return; st.x -= (e.clientX - drag[0]) / st.k; st.z -= (e.clientY - drag[1]) / st.k; moved += Math.abs(e.clientX - drag[0]) + Math.abs(e.clientY - drag[1]); drag = [e.clientX, e.clientY]; draw(); });
+      c.addEventListener('pointerup', (e) => { drag = null; if (moved > 8 || !g.freeOn) return; const r = c.getBoundingClientRect(), x = (e.clientX - r.left - r.width / 2) / st.k + st.x, z = (e.clientY - r.top - r.height / 2) / st.k + st.z; const q = Object.values(SITES).filter((o) => g.w.places.includes(o.id)).map((o) => [Math.hypot(o.x - x, o.z - z) * st.k, o]).sort((a, b) => a[0] - b[0])[0]; if (q && q[0] < 26) { g.way = { name: q[1].name, at: q[1].gate }; g.freeGoal(); sound.play('pick'); hud.toast(`العلامة: ${q[1].name}`, 'good', 1600); draw(); } });
+      c.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 0.85 : 1.18); }, { passive: false });
+      c.addEventListener('keydown', (e) => { const m = { ArrowLeft: [-60, 0], ArrowRight: [60, 0], ArrowUp: [0, -60], ArrowDown: [0, 60] }[e.key]; if (m) { e.preventDefault(); st.x += m[0] / st.k; st.z += m[1] / st.k; draw(); } });
+      s.el.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) s.close(); const z = e.target.closest('[data-z]'); if (z) zoom(Number(z.dataset.z)); if (e.target.closest('[data-clear]')) { g.way = null; g.freeGoal(); s.close(); } });
+    },
+  });
+  const closeAll = () => { for (let i = 0; i < 6 && hud.sheets.lastElementChild; i++) hud.sheets.lastElementChild.querySelector('[data-x], [data-p="go"]')?.click(); };
+  async function act(m) {
+    if (m === 'exit') return g.exit(); if (m === 'duo') return g.duo.open();
+    if (m === 'journal') return M.journal('story'); if (m === 'memories') return M.journal('story'); if (m === 'settings') return M.settings();
+    if (m === 'new') { if (g.progress.started && (g.w.done.length || g.w.free) && !(await ask('تبدي من جديد؟ التقدّم الحالي ينحفظ نسخة منه.', 'ابدي من جديد'))) return; const c = g.w.colour; g.progress.restart(); g.w.colour = c; M.close(); return g.story.from('dawn'); }
+    M.close();
+    if (m === 'explore') return g.free({ from: 'menu' });
+    const n = g.w.scene ? g.story.by(g.w.scene) : g.story.next();
+    if (n && !n.manual && !(g.w.free && !g.w.scene)) g.story.from(n.id); else g.free({ from: 'menu' });
+  }
+  g.saveNow = () => { if (g.inMenu) return g.progress.save(); const k = g.keepsake; g.keepsake = true; const r = g.save(); g.keepsake = k; return r; };
+  controls.on('pause', () => M.pause());
+  controls.on('map', () => { if (!menuEl && !g.busy && !hud.sheets.childElementCount) M.map(); });
+  controls.on('journal', () => { if (!menuEl && !g.busy && !hud.sheets.childElementCount) M.journal(); });
+  g.opened = async () => { M.open(); };
+  void local;
+}

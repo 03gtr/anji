@@ -13,10 +13,10 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import { careful } from '../game/s2-stealth-bot.js';
+import { openEngines } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null;
@@ -34,22 +34,7 @@ const EVIDENCE = ['e-register', 'e-copy', 'e-blank', 'e-note', 'e-whisper', 't-l
 const ANSWER_WORDS = ['لمى لأختي', 'ووصلتلچ إنتِ', 'أختي كتبت', 'آني كتبتها', 'آخر حلقة'];
 const ORDER = ['quiet', 'clinic', 'hides', 'heard', 'note'];
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch {
-        // next channel
-      }
-    }
-    return { reason: 'no chromium channel' };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 
 let server;
 let base;

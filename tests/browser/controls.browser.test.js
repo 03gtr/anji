@@ -124,6 +124,10 @@ describe.skipIf(!browser)(`moving and jumping in a real browser${browser ? '' : 
 
   it('phone: walking to a tapped spot, «قفزة» jumps on the way and she still arrives (REGRESSION: the walk used to stop)', async () => {
     const { page, cdp, errors } = await open(true, 'garden', START);
+    // the camera eases in when the scene opens: aim only once it has stopped moving (REGRESSION: on a slow disk a fixed
+    // pause ended while it was still gliding, and the point aimed at was off the screen)
+    await page.evaluate(() => { window.__cam = { x: NaN, still: 0 }; });
+    await until(page, () => { const w = window.__game.screen.world; const c = window.__cam; const { x } = w.toScreen(w.player.x, w.player.y); c.still = Math.abs(x - c.x) < 0.05 ? c.still + 1 : 0; c.x = x; return c.still >= 10; });
     const goal = (await me(page)).x + 75; // on screen (a phone shows ~180 world units)
     const p = await page.evaluate(([x]) => { const w = window.__game.screen.world; return w.toScreen(x, w.player.y - 10); }, [goal]);
     expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.classList.contains('world-canvas'), [p.x, p.y])).toBe(true);

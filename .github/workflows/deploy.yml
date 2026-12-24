@@ -36,6 +36,8 @@ jobs:
           path: dist
 
   deploy:
+    # From any other branch this job is left out: the tests and the build are then judged by themselves.
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:

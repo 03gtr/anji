@@ -103,6 +103,12 @@ See `docs/STORY_PACK_02.md`. `data/missions-sp2.js` (`SP2_GATE` guards Act VII),
 `progression/journal-index.js` builds the numbered, filterable mission list;
 `ui/menus.js` renders it and `openMap(app, { focus })` + `mapPath()`.
 
+## The winter (3D)
+
+`src/game/winter/` is a separate module, loaded by `app.winter()` only when its title button is pressed. It has its own
+renderer (three.js), save (`snooki-game:w1`) and settings, and gives everything back when it is left. Nothing else in the
+game imports it. Structure and decisions: `docs/winter/`.
+
 ## Content flow
 
 ```

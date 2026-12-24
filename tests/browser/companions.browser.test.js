@@ -82,6 +82,13 @@ async function goTo(page, scene, x) {
   }, [scene, x]);
   await page.waitForFunction(() => window.__game.screen.world !== window.__old && window.__game.screen.world.mode === 'play', null, { timeout: 15000 });
   await page.waitForTimeout(1500); // the camera eases onto her after a scene change
+  // on a loaded machine frames come slowly and 1.5 s is not enough: wait until it has really stopped
+  await page.waitForFunction(() => {
+    const w = window.__game.screen.world, x = w.toScreen(0, 0).x, c = (window.__cam ??= { x: NaN, n: 0 });
+    c.n = Math.abs(x - c.x) < 0.5 ? c.n + 1 : 0;
+    c.x = x;
+    return c.n >= 5;
+  }, null, { timeout: 20000, polling: 100 });
 }
 /** A REAL tap through the canvas at a world point: touch on the phone, a mouse click on desktop. */
 async function tapWorld(page, view, x, y) {

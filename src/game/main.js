@@ -15,6 +15,27 @@ import { createGameApp } from './app.js';
 
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('timer')) globalThis.__timerLoop = true;
 
+// The page was reloaded inside the winter: its entries in the history lead nowhere now, so Back does not have to go through them.
+if (history.state?.winter) history.go(-history.state.winter);
+
+// An invitation to the shared winter (docs/winter/TOGETHER.md). The secret leaves the address bar at once and is written nowhere.
+const takeInvite = () => {
+  const m = /^#sg-[A-Za-z0-9_-]{43}\.[0-9a-f]{32}$/.exec(location.hash);
+  if (m) history.replaceState(history.state, '', location.pathname + location.search);
+  return m?.[0] ?? null;
+};
+// Without a room to meet in, such a link opens nothing: the game starts as always.
+const PAIRED = typeof __PAIR__ !== 'undefined' && Boolean(__PAIR__.server);
+const invite = PAIRED ? takeInvite() : (takeInvite(), null);
+// A notification that was pressed says which of the winter's shared pages it is about; news of the game only opens the game.
+const SHARED = ['letter', 'world', 'plan', 'activity', 'claim', 'joined', 'door'];
+const takeKnock = () => {
+  const m = /^#sg-open-([a-z]{4,8})$/.exec(location.hash);
+  if (m) history.replaceState(history.state, '', location.pathname + location.search);
+  return PAIRED && SHARED.includes(m?.[1]) ? m[1] : null;
+};
+const knock = takeKnock();
+
 const app = createGameApp(document.getElementById('app'), {
   // the offline worker only exists in production builds
   swEnabled: import.meta.env.PROD,
@@ -36,7 +57,10 @@ if (import.meta.env.DEV) {
   if (q.get('scene')) app.go(q.get('scene')).then(open);
   else app.toTitle().then(open);
 } else {
-  app.toTitle();
+  app.toTitle().then(() => { if (invite) app.winter({ invite }); else if (knock) app.winter({ knock }); });
+  // the page was open already: inside the winter it hears this itself (ui/duo.js)
+  navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'knock' && PAIRED && SHARED.includes(e.data.kind) && !document.querySelector('.winter')) app.winter({ knock: e.data.kind }); });
 }
+if (typeof addEventListener === 'function') addEventListener('hashchange', () => { const link = takeInvite(); if (link && PAIRED) app.winter({ invite: link }); });
 
 app.offline.start();

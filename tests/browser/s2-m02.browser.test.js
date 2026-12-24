@@ -17,11 +17,11 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { openEngines } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null;
@@ -51,22 +51,7 @@ const STRICT_WRONG = ['ما ركبت. ارجعي للي لگيتيه وفكري 
 const FORK_1 = { a: 'came', b: 'back', c: 'other', d: 'went', e: 'old', f: 'other' };
 const FORK_2 = { a: 'came', b: 'other', c: 'old', d: 'back', e: 'other', f: 'went' };
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch {
-        // next channel
-      }
-    }
-    return { reason: 'no chromium channel' };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 
 let server;
 let base;
@@ -310,7 +295,10 @@ async function runLeg(t, { high = false, fallAfter = null, tag = '' } = {}) {
   let fell = false;
   let shots = 0;
   const began = Date.now();
-  const until = began + 300000;
+  // a leg is over when it is done, or when nothing has moved for a while. Never because the clock on the wall ran out: a
+  // machine that draws slowly plays the same leg in more seconds, and she was still running at 300 s
+  let until = began + 120000;
+  let far = 0;
   let last = null;
   let polls = 0;
   let noted = began;
@@ -350,6 +338,7 @@ async function runLeg(t, { high = false, fallAfter = null, tag = '' } = {}) {
     );
     last = st;
     if (st.done) break;
+    if (st.x > far + 40) (far = st.x), (until = Date.now() + 120000);
     if (fallAfter !== null && !fell && st.falls > 0) {
       fell = true;
       out.cpAtFall = st.cp;

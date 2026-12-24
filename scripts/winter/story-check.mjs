@@ -1,0 +1,100 @@
+/**
+ * Development only: plays every story scene from its start to its end by itself, through the same hands a player has
+ * (prompts, dialogue, puzzles), moving straight to each goal. Reports where a scene stops, and keeps photographs.
+ * node scripts/winter/story-check.mjs <outDir> [scene,scene…]   SPEED=4 JOBS=5
+ */
+import { chromium } from 'playwright-core';
+const [out, which] = process.argv.slice(2);
+const url = 'http://localhost:5391/';
+const SPEED = +(process.env.SPEED || 4), JOBS = +(process.env.JOBS || 5), W = +(process.env.W || 640), H = +(process.env.H || 360), LIMIT = +(process.env.LIMIT || 75);
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+const ORDER = ['dawn', 'back', 'lanterns', 'boot', 'market', 'dark', 'storm', 'count', 'jojo', 'weight', 'prints', 'here', 'feast', 'newyear', 'boxes', 'chain', 'calm'];
+const list = which ? which.split(',') : ORDER;
+const bot = (speed) => {
+  const g = window.__w.game, up = g.update.bind(g);
+  g.update = (dt) => { for (let i = 0; i < speed; i++) up(dt); };
+  const log = (window.__log = []);
+  const say = (t) => { if (log.at(-1) !== t) log.push(t); };
+  const shown = (window.__shown = {});
+  /** Is anybody in the picture while words are spoken? */
+  const seen = () => { const c = g.stage.camera; c.updateMatrixWorld(); return Object.keys(g.actors).some((id) => { const h = g.headOf(id).clone(); if (h.distanceTo(c.position) > 30) return false; h.project(c); return h.z < 1 && Math.abs(h.x) < 1 && Math.abs(h.y) < 1; }); };
+  let last = '', same = 0, held = 0, lastK = '';
+  const near = (x, z, r = 0.7) => { const a = Math.random() * 6.28; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; };
+  window.__bot = setInterval(() => {
+    if (window.__done) return clearInterval(window.__bot);
+    const ui = g.hud.el, q = (s) => ui.querySelector(s);
+    const sheet = g.hud.sheets.lastElementChild;
+    if (sheet) {
+      const v = sheet.querySelector('[data-v]');
+      if (v) { say(`paper: ${sheet.querySelector('h3')?.textContent}`); return v.click(); }
+      if (sheet.querySelector('.w-prow[data-i]')) { say('ledger puzzle'); sheet.querySelector('.w-prow[data-i="0"]').click(); return sheet.querySelector('.w-prow[data-i="3"]').click(); }
+      const d = sheet.querySelector('[data-done]'); if (d) return d.click();
+      if (sheet.querySelector('[data-c]')) { say('order puzzle'); const go = (l) => l.forEach((k) => sheet.querySelector(`[data-c="${k}"]`).click()); go(['hanna', 'jojo', 'sarkis', 'salam', 'three']); if (sheet.querySelector('[data-done]')) say('a wrong order passed'); return go(['jojo', 'hanna', 'sarkis', 'salam', 'three']); }
+      const s = [...sheet.querySelectorAll('[data-s]')].find((b) => !b.disabled);
+      if (s) { say('clue table'); s.click(); return sheet.querySelector(`[data-f="${{ none: 'paid', absent: 'cold', given: 'wick' }[s.dataset.s]}"]`).click(); }
+      return;
+    }
+    const talk = q('.w-talk');
+    if (!talk.hidden) { const o = talk.querySelector('.w-opt'); if (talk.classList.contains('is-choice') && o) { say(`choice: ${o.textContent}`); return o.click(); } if (!talk.querySelector('.w-line').hidden) { const words = talk.querySelector('p').textContent; const k = words.slice(0, 14), told = !talk.querySelector('b').hidden; if (words.length > 3 && told) { shown[k] ||= seen(); held = k === lastK ? held + 1 : 0; lastK = k; if (!shown[k] && held < 7) return; } say(`${talk.querySelector('b').textContent}: ${talk.querySelector('p').textContent.slice(0, 24)}`); return talk.querySelector('.w-line').click(); } }
+    const card = q('.w-card'); if (!card.hidden && card.classList.contains('is-on')) return card.click();
+    if (g.busy) return;
+    const goal = g.hud.goal, p = q('.w-prompt');
+    const key = `${goal?.text}|${p.hidden ? '' : p.textContent}`;
+    if (key === last) same++; else (same = 0), (last = key), say(`goal: ${key}`);
+    if (!p.hidden && !/انزلي? من السيارة|اركب|مو هسه/.test(p.textContent)) return g.act();
+    if (!p.hidden && /اركبي? زفيرو/.test(p.textContent) && /اركب|اسحب/.test(goal?.text ?? '')) return g.act();
+    const roped = goal?.text === 'اسحب الجذع عن الطريق';
+    if (roped) { const z = g.cars.zefiro; if (!g.car) return g.put('ryan', z.d.x + 2, z.d.z, 0); z.d.v = -4; return; }
+    let at = goal?.at; if (typeof at === 'function') at = at(); if (typeof at === 'string') at = g.SITES[at].gate;
+    if (!at) { // lanterns, boxes, papers: go to the nearest thing the scene put out
+      const t = [...g.things.values()].filter((x) => !/^car/.test(x.id) && x.space === g.space.name).map((x) => [x, typeof x.at === 'function' ? x.at() : x.at]).filter((x) => x[1]);
+      const pick = window.__pick?.(t) ?? t[0];
+      if (pick) return g.put(g.who, pick[1][0], pick[1][1], 0);
+      if (window.__hide) { const h = g.pos('husky'); return g.put(g.who, h[0] + 4, h[1] + 3, 0); }
+      return;
+    }
+    if (goal.text === 'قرّب زفيرو من الجذع') { const c = g.car ?? g.cars.zefiro, y = c.d.yaw; if (!window.__near) { window.__near = 1; g.putCar('zefiro', at[0] - Math.sin(y) * 6.5, at[1] - Math.cos(y) * 6.5, y); } else if (g.car) g.leave(); else { const t = g.things.get('rope'), q = typeof t?.at === 'function' ? t.at() : t?.at; if (q) g.put('ryan', q[0], q[1], 0); } return; }
+    if (g.car) {
+      const van = g.cars.van;
+      if (van?.ai && !van.ai.done && goal.text.startsWith('الحگ')) { const y = van.d.yaw; if (g.dist(g.who, [van.d.x, van.d.z]) > 40) g.putCar('zefiro', van.d.x - Math.sin(y) * 26, van.d.z - Math.cos(y) * 26, y); return; }
+      if (same % 6 === 0) { const d = Math.hypot(g.car.d.x - at[0], g.car.d.z - at[1]); if (d > 14) { const s = Object.values(g.SITES).find((k) => k.gate === at || k.id === goal.at); if (s) g.park(g.car.id, s.id); else { const c = Math.cos(g.car.d.yaw), n = Math.sin(g.car.d.yaw); g.putCar(g.car.id, at[0] + c * 4 - n * 6, at[1] - n * 4 - c * 6, g.car.d.yaw); } } else g.leave(); }
+      return;
+    }
+    const [x, z] = near(...at, same > 8 ? 0.1 : 1.1); const step = Math.min(1, 1); void step;
+    if (goal.text.startsWith('اصعد') && g.running === 'dawn') return g.put(g.who, x, z, 0);
+    g.put(g.who, x, z, Math.atan2(at[0] - x, at[1] - z));
+    if (g.running === 'here') { const a = g.actors.anji; if (a.follow) g.put('anji', x + 0.9, z, 0), (a.follow = { of: 'ryan', side: -0.75, back: 0, gap: 0.7 }); }
+  }, 170);
+};
+const results = {};
+const one = async (id) => {
+  const page = await browser.newPage({ viewport: { width: W, height: H } });
+  const errs = [], t0 = Date.now();
+  page.on('pageerror', (e) => errs.push(`${e.message} ${(e.stack || '').split('\n').slice(1, 3).join('|')}`));
+  page.on('console', (m) => { if (['error'].includes(m.type()) && !/404/.test(m.text())) errs.push(m.text().slice(0, 500)); });
+  try {
+    await page.goto(`${url}dev/winter.html?tier=${process.env.TIER || 'balanced'}`);
+    await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
+    await page.evaluate(({ id, ORDER }) => {
+      const g = window.__w.game; g.menu.close(); g.w.done = ORDER.slice(0, ORDER.indexOf(id)); window.__hide = id === 'prints';
+      if (id === 'dark') window.__pick = (t) => t.filter((x) => /^box/.test(x[0].id)).sort((a, b) => b[0].id.localeCompare(a[0].id))[0];
+      const s = g.story.by(id); g.keepsake = true; window.__done = null;
+      g.run(s.play, id).then((ok) => { window.__done = ok ? 'finished' : 'stopped'; }, (e) => { window.__done = `error ${e.message} ${(e.stack || '').split('\n').slice(1, 4).join('|')}`; });
+    }, { id, ORDER });
+    await page.evaluate(`(${bot})(${SPEED})`);
+    let n = 0, end = null;
+    while (!end && Date.now() - t0 < LIMIT * 1000) { await page.waitForTimeout(+(process.env.EVERY || 1500)); end = await page.evaluate(() => window.__done); if (n < 14 && !end) await page.screenshot({ path: `${out}/st-${id}-${n++}.png` }); }
+    const log = await page.evaluate(() => window.__log);
+    const lost = await page.evaluate(() => { const l = Object.entries(window.__shown); return l.filter(([k, ok]) => !ok && !l.some(([o, v]) => v && (o.startsWith(k) || k.startsWith(o)))).map(([k]) => k); });
+    if (lost.length) errs.push(`nobody in the picture for ${lost.length} line(s): ${lost.slice(0, 6).join(' / ')}`);
+    results[id] = { end: end ?? 'TIMEOUT', s: Math.round((Date.now() - t0) / 1000), errs, log };
+  } catch (e) { results[id] = { end: `script ${e.message.split('\n')[0]}`, errs, log: [] }; }
+  await page.close();
+};
+const queue = [...list];
+await Promise.all(Array.from({ length: JOBS }, async () => { while (queue.length) await one(queue.shift()); }));
+let bad = 0;
+for (const id of list) { const r = results[id]; const ok = r.end === 'finished' && !r.errs.length; if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${id} ${r.end} ${r.s ?? ''}s, ${r.log.length} steps${r.errs.length ? `\n     ${[...new Set(r.errs)].slice(0, 3).join('\n     ')}` : ''}${ok ? '' : `\n     last: ${r.log.slice(-5).join('\n           ')}`}`); }
+console.log(bad ? `${bad} scene(s) did not finish cleanly` : 'all scenes finished');
+await browser.close();
+process.exit(bad ? 1 : 0);

@@ -1,0 +1,119 @@
+name: Tests and build
+
+# Tests a change before it reaches main. It can only read: it publishes nothing and has no right to.
+# What needs a graphics card is played on the owner's computer (`npm test`); here it is listed as skipped.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node scripts/test-gate.mjs unit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: count-unit, path: test-results/*.count.json, retention-days: 7 }
+
+  build:
+    name: Build, offline list, privacy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_LAUNCH_AT: ''
+
+  edge:
+    name: Edge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suites:
+          - s2-m02
+          - s2-m04,s2-m06,s3-m01,s3-season,final-arc
+          - s2-m1,s2-living,s2-m03,s2-m05,scroll,controls,companions,ending,journal,husky,workshop,sprite-memory
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node scripts/test-gate.mjs edge --must edge --only ${{ matrix.suites }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'count-edge-${{ strategy.job-index }}', path: test-results/*.count.json, retention-days: 7 }
+
+  # Windows: there Playwright's WebKit is the same build the suites are written and played with on the owner's computer.
+  webkit:
+    name: WebKit
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        suites:
+          - s2-m02
+          - s2-m04,s2-m06,s3-m01,s3-season,final-arc
+          - s2-m1,s2-living,s2-m03,s2-m05,sprite-memory
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright-core install webkit
+      - run: node scripts/test-gate.mjs webkit --must webkit --only "${{ matrix.suites }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'count-webkit-${{ strategy.job-index }}', path: test-results/*.count.json, retention-days: 7 }
+
+  gpu:
+    name: 3D (skipped without a graphics card)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node scripts/test-gate.mjs gpu gpu-webkit --must none
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: count-gpu, path: test-results/*.count.json, retention-days: 7 }
+
+  # One table of passed, failed and skipped. Red when a group failed, was not played in full, or the build broke.
+  gate:
+    name: Gate
+    needs: [unit, build, edge, webkit, gpu]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { path: test-results, merge-multiple: true }
+      - run: node scripts/test-gate.mjs unit edge webkit gpu gpu-webkit --report --must unit,edge,webkit
+      - name: The build, the offline list and the privacy check
+        if: always() && needs.build.result != 'success'
+        run: echo "The build job ended with ${{ needs.build.result }}" && exit 1
