@@ -1,0 +1,23 @@
+# «الحديقة لاثنين»: one Worker and one Durable Object, on Cloudflare's free plan. See docs/winter/TOGETHER.md.
+name = "secret-garden-pair"
+main = "worker.mjs"
+compatibility_date = "2026-06-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+ORIGINS = "https://03gtr.github.io"
+VAPID_SUBJECT = "https://03gtr.github.io/anji/"
+VAPID_PUBLIC = ""
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+# nothing about anybody is written down
+[observability]
+enabled = false

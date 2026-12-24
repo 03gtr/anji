@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,8 +6,16 @@ import { offlinePlugin } from './build/offline-plugin.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
+// Where the two paired devices meet (docs/winter/TOGETHER.md). Both values are public; empty means no shared world.
+const PAIR = (() => {
+  const c = JSON.parse(readFileSync(resolve(ROOT, 'pair.config.json'), 'utf8')), server = process.env.PAIR_SERVER ?? c.server, push = process.env.PAIR_PUSH ?? c.push;
+  if (server && !/^(wss:\/\/[a-z0-9.-]+|ws:\/\/127\.0\.0\.1:\d+)\/room$/.test(server)) throw new Error('pair.config.json: server must be wss://<host>/room');
+  if (push && !/^[A-Za-z0-9_-]{87}$/.test(push)) throw new Error('pair.config.json: push must be a VAPID public key');
+  return { server, push };
+})();
+
 // Strict CSP for the published site: everything is local, and connect-src
-// 'none' guarantees the page cannot send anything anywhere. Added only to the
+// allows the one pairing server and nothing else ('none' without one). Added only to the
 // production build so the dev server's live-reload socket keeps working.
 const CSP = [
   "default-src 'self'",
@@ -16,7 +25,7 @@ const CSP = [
   "script-src 'self'",
   "worker-src 'self'",
   "manifest-src 'self'",
-  "connect-src 'none'",
+  `connect-src ${PAIR.server ? new URL(PAIR.server).origin : "'none'"}`,
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -40,6 +49,7 @@ export default defineConfig(({ command, mode }) => ({
   // Relative base: the built site works from any sub-path, e.g.
   // https://<user>.github.io/anji/ or a renamed repository, without rebuilding.
   base: './',
+  define: { __PAIR__: JSON.stringify(PAIR) },
   resolve: { alias: { '@private-sources': privateSources(command, mode) } },
   plugins: [cspPlugin, offlinePlugin()],
   build: {

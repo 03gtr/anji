@@ -190,13 +190,17 @@ for (const [name, engine] of Object.entries(engines)) {
         // Lama's photograph, in her hand (and Sabri's memory, on the "truth" route: he walks to where Ryan stood)
         await tapObject(t, (await actor(t, 'lama')).x);
         const sabriAt = (await actor(t, 'sabri')).x;
-        if (route.truth) {
-          await t.page.waitForFunction(() => /ريان وگف هنا/.test(document.querySelector('.overlay-dialogue')?.textContent || ''), null, { timeout: 20000 }).catch(() => {});
-        }
         let sabriWalked = false;
         for (let i = 0; i < 80; i++) {
           const open2 = await t.page.evaluate(() => Boolean(document.querySelector('.overlay-dialogue')));
           if (!open2) break;
+          // at «ريان وگف هنا» he must really get there. How long that takes follows the frames (each counts for 0.05 s at most), and
+          // tapping on sends him back to his ladder: so she lets him arrive before the next line.
+          if (await t.page.evaluate(() => (document.querySelector('.overlay-dialogue')?.textContent || '').includes('ريان وگف هنا'))) {
+            const spot = await t.page.evaluate(`import(${JSON.stringify(`${base}src/game/data/m2/m05-night.js`)}).then((m) => m.RYAN_SPOT)`); // (text: the test runner rewrites import() in code)
+            expect(Math.abs(spot - sabriAt)).toBeGreaterThan(40);
+            await t.page.waitForFunction((x) => Math.abs(window.__game.screen.world.actor('sabri').x - x) < 6, spot, { timeout: 30000 });
+          }
           if (Math.abs((await actor(t, 'sabri')).x - sabriAt) > 40) sabriWalked = true;
           await press(t, '.overlay-dialogue .dlg-nextbtn').catch(() => {});
         }

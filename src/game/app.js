@@ -41,6 +41,8 @@ import { askName } from './ui/name-picker.js';
 import { showGuide } from './ui/guide.js';
 import { COLLECTIBLES } from './data/items.js';
 import { groupOf } from './core/game.js';
+import { huskyName } from './core/names.js';
+import { carColor } from './data/s3/art.js';
 import { h } from './ui/dom.js';
 
 const systemReduced = () => {
@@ -218,6 +220,7 @@ export function createGameApp(root, opts = {}) {
     go,
     toTitle,
     newGame,
+    winter,
   };
 
   async function show(make, id) {
@@ -257,6 +260,30 @@ export function createGameApp(root, opts = {}) {
     return show((a) => createTitle(a, { message }), 'title');
   }
 
+  /**
+   * «الشتاء اللي ما نسيناه»: the 3D winter. Its code is fetched only when she opens that door, it keeps its own save
+   * (`snooki-game:w1`), and it hands everything back when she leaves. It belongs to this device, not to one
+   * playthrough of the garden: a new game never touches it.
+   */
+  let opening = false;
+  async function winter({ invite = null, knock = null } = {}) {
+    if (opening) return;
+    opening = true;
+    try {
+      const { createWinter } = await import('./winter/index.js');
+      audio.stopBed();
+      await show(() => createWinter({
+        storage: opts.storage, owner: 1, husky: huskyName(game), carColour: carColor(game),
+        reduced: () => app.reduced(), onExit: (message) => toTitle({ message }), invite, knock,
+      }), 'winter');
+    } catch (e) {
+      console.error('[winter]', e);
+      await toTitle({ message: 'ما گدرنا نفتح الشتا هالمرة. لعبتچ ما تأثرت؛ جربي مرة ثانية.' });
+    } finally {
+      opening = false;
+    }
+  }
+
   function newGame({ wipe = false } = {}) {
     if (wipe) saves.clear();
     game.replace(defaultState(opts.now?.() ?? Date.now()));
@@ -265,7 +292,7 @@ export function createGameApp(root, opts = {}) {
 
   // play-time bookkeeping (only while visible and exploring)
   const tick = setInterval(() => {
-    if (!document.hidden && sceneId && sceneId !== 'title') game.addPlayTime(30000);
+    if (!document.hidden && sceneId && sceneId !== 'title' && sceneId !== 'winter') game.addPlayTime(30000);
   }, 30000);
   // achievements are checked after any progress change (not on their own flags)
   let syncing = false;

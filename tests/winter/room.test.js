@@ -1,0 +1,370 @@
+// @vitest-environment node
+/** The room of two (server/pair/room.mjs) with real keys and real signatures, a memory store and a clock we hold. */
+import { beforeEach, describe, expect, it } from 'vitest';
+import { b64, createRoom, LIMITS, quietNow, said, sha, PREFS } from '../../server/pair/room.mjs';
+import { MISSIONS, act, cleanBody, freshDoc, openSteps, secrets } from '../../src/game/winter/duo/rules.js';
+
+const OWNER = 'a-long-owner-code-for-tests';
+let T, room, store, list, pushed, pushAnswer;
+const memory = () => { const m = new Map(); return { m, get: (k) => structuredClone(m.get(k)), put: (k, v) => void m.set(k, structuredClone(v)), del: (ks) => ks.forEach((k) => m.delete(k)), list: (p) => new Map([...m].filter(([k]) => k.startsWith(p)).sort(([a], [b]) => (a < b ? -1 : 1))) }; };
+const make = () => createRoom({ store, conns: () => list.filter((c) => !c.gone), now: () => T, owner: OWNER, push: async (sub, m) => { pushed.push([sub.endpoint, m]); return pushAnswer; } });
+beforeEach(() => { T = 1.8e12; store = memory(); list = []; pushed = []; pushAnswer = 'ok'; room = make(); });
+
+async function device() {
+  const s = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']), b = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  const raw = async (k) => b64(await crypto.subtle.exportKey('raw', k.publicKey));
+  const sign = await raw(s), box = await raw(b);
+  return { sign, box, id: await sha(sign), by: async (...p) => b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, s.privateKey, said(...p))) };
+}
+async function connect(ip = '1.1.1.1') {
+  const c = { meta: { ip }, got: [], closed: null, gone: false, keep() {}, send(m) { this.got.push(structuredClone(m)); }, close(code, why) { this.closed = [code, why]; this.gone = true; } };
+  list.push(c); await room.open(c);
+  // a letter names the phone it is sealed for and a taking back is signed, as the game's own page does it
+  const whole = (m) => { const o = store.m.get('state')?.devices?.[c.meta.who === 'ryan' ? 'anji' : 'ryan']; return m.t === 'letter' && !('to' in m) ? { ...m, to: o?.id } : m.t === 'unsend' && !('sig' in m) ? { ...m, sig: 'QUJD' } : m; };
+  c.say = async (m) => { await room.message(c, JSON.stringify(whole(m))); await room.settled(); };
+  c.last = (t) => c.got.filter((m) => m.t === t).at(-1);
+  c.leave = async () => { c.gone = true; await room.close(c); };
+  return c;
+}
+const asOwner = async (d, code = OWNER, o = {}) => { const c = await connect(o.ip); await c.say({ t: 'owner', code, sign: d.sign, box: d.box, sig: await d.by('owner', c.meta.n, d.sign, d.box), again: o.again }); return c; };
+const enter = async (d) => { const c = await connect(); await c.say({ t: 'in', id: d.id, sig: await d.by('in', c.meta.n, d.id) }); return c; };
+const claim = async (d, auth, ip) => { const c = await connect(ip); await c.say({ t: 'claim', auth, sign: d.sign, box: d.box, mac: 'bWFj', sig: await d.by('claim', c.meta.n, d.sign, d.box) }); return c; };
+async function pair() {
+  const R = await device(), A = await device(), r = await asOwner(R);
+  await r.say({ t: 'invite', hash: await sha('secret-1') });
+  const a = await claim(A, 'secret-1'); await r.say({ t: 'approve', sign: A.sign });
+  return { R, A, r, a };
+}
+let n = 0;
+const move = async (c, m, id = `move-${++n}-xx`) => { await c.say({ t: 'do', id, move: m }); return c.last('done'); };
+const go = async (p) => { await p.r.say({ t: 'world', on: true, build: 'x' }); await p.a.say({ t: 'world', on: true, build: 'x' }); };
+
+describe('pairing', () => {
+  it('opens only to the owner’s code, and stops listening after a few wrong ones', async () => {
+    const X = await device();
+    for (let i = 0; i < LIMITS.tries; i++) expect((await asOwner(X, 'wrong-wrong-wrong')).last('no').why).toBe('code');
+    expect((await asOwner(X)).last('no').why).toBe('wait');
+    T += LIMITS.lock + 1; expect((await asOwner(X)).last('you').who).toBe('ryan');
+  });
+  it('a room without a proper code is closed to everybody', async () => {
+    room = createRoom({ store, conns: () => list, now: () => T, owner: 'short' });
+    expect((await asOwner(await device(), 'short')).last('no').why).toBe('closed');
+  });
+  it('invitation → her device → his approval; the secret works once', async () => {
+    const { a, r, A } = await pair();
+    expect(a.last('you')).toMatchObject({ who: 'anji', paired: true }); expect(r.last('paired').mate.sign).toBe(A.sign);
+    expect((await claim(await device(), 'secret-1')).last('no').why).toBe('invite');
+  });
+  it('a claimed link is not yet a pair: she cannot write, enter or see anything before he approves', async () => {
+    const R = await device(), A = await device(), r = await asOwner(R);
+    await r.say({ t: 'invite', hash: await sha('s') });
+    const a = await claim(A, 's');
+    for (const m of [{ t: 'world', on: true }, { t: 'letter', id: 'aaaaaaaa', ct: 'QUJD' }, { t: 'do', id: 'bbbbbbbb', move: { do: 'clock', day: 0, hour: 1 } }]) await a.say(m);
+    expect(a.got.map((m) => m.t)).toEqual(['ask', 'claimed']);
+    await r.say({ t: 'refuse' }); expect(a.closed[1]).toBe('refused');
+    expect((await enter(A)).last('no').why).toBe('unknown');
+  });
+  it('the link ends after its time, when withdrawn, and when a newer one is made', async () => {
+    const r = await asOwner(await device());
+    await r.say({ t: 'invite', hash: await sha('one') }); T += LIMITS.invite + 1;
+    expect((await claim(await device(), 'one', '2')).last('no').why).toBe('invite');
+    await r.say({ t: 'invite', hash: await sha('two') }); await r.say({ t: 'uninvite' });
+    expect((await claim(await device(), 'two', '3')).last('no').why).toBe('invite');
+    await r.say({ t: 'invite', hash: await sha('three') }); await r.say({ t: 'invite', hash: await sha('four') });
+    expect((await claim(await device(), 'three', '4')).last('no').why).toBe('invite');
+    expect((await claim(await device(), 'four', '5')).last('claimed')).toBeTruthy();
+  });
+  it('strangers cannot fill the doorway or use up his tries', async () => {
+    const { R } = await pair(); for (let i = 0; i < 60; i++) await connect(`7.7.${i % 6}.1`); expect((await enter(R)).last('you').who).toBe('ryan'); expect(list.filter((c) => !c.gone && !c.meta.who).length).toBeLessThanOrEqual(LIMITS.strangers);
+    const X = await device(); for (let i = 0; i < 60; i++) await asOwner(X, 'wrong-wrong-wrong-wrong', { ip: `2001:db8:${i % 12}::${i}` }); expect((await asOwner(X, 'wrong-wrong-wrong-wrong', { ip: '2001:db8:1::ffff' })).last('no').why).toBe('wait'); expect((await asOwner(R, OWNER, { ip: '3.3.3.3', again: true })).last('you').who).toBe('ryan');
+  });
+  it('a gift changes hands only when it is taken', async () => {
+    const p = await pair(); expect((await move(p.r, { do: 'gift', k: 'tea' })).why).toBe('outside'); await go(p);
+    for (const k of ['constructor', 'gold', ['tea']]) expect((await move(p.r, { do: 'gift', k })).why).toBe('bad');
+    await move(p.r, { do: 'gift', k: 'tea' }); expect((await move(p.r, { do: 'take', yes: true })).why).toBe('own'); expect((await move(p.a, { do: 'gift', k: 'star' })).why).toBe('busy'); await move(p.a, { do: 'take', yes: false }); expect(store.m.get('state').doc.got).toEqual({ ryan: {}, anji: {} });
+    await move(p.r, { do: 'gift', k: 'tea' }); await move(p.a, { do: 'take', yes: true }); expect(store.m.get('state').doc.got).toEqual({ ryan: {}, anji: { tea: 1 } }); expect((await move(p.a, { do: 'take', yes: true })).why).toBe('gone');
+    await move(p.a, { do: 'prefer', k: 'gesture', on: false }); expect((await move(p.r, { do: 'gift', k: 'tea' })).why).toBe('declined');
+  });
+  it('odd answers from a stranger are only refused', async () => { const X = await device(), c = await connect(); for (const code of [{ toString: 1 }, null, ['x']]) await c.say({ t: 'owner', code, sign: X.sign, box: X.box, sig: await X.by('owner', c.meta.n, X.sign, X.box) }); await c.say({ t: 'claim', auth: { toString: 1 }, sign: X.sign, box: X.box, mac: 'bWFj', sig: await X.by('claim', c.meta.n, X.sign, X.box) }); expect(c.got.filter((m) => m.t === 'no').map((m) => m.why)).toEqual(['code', 'code', 'code', 'invite']); });
+  it('guessing is cut off', async () => {
+    const r = await asOwner(await device()); await r.say({ t: 'invite', hash: await sha('good') });
+    for (let i = 0; i < LIMITS.tries; i++) await claim(await device(), `guess${i}`, '9.9.9.9');
+    expect((await claim(await device(), 'good', '9.9.9.9')).last('no').why).toBe('wait');
+  });
+  it('a third device gets nothing: not by key, not by another’s name, not by an old signature', async () => {
+    const { R, A } = await pair(), X = await device();
+    expect((await enter(X)).last('no').why).toBe('unknown');
+    const c = await connect(); await c.say({ t: 'in', id: A.id, sig: await X.by('in', c.meta.n, A.id) }); expect(c.last('no').why).toBe('unknown');
+    const first = await connect(), sig = await R.by('in', first.meta.n, R.id), second = await connect();
+    await second.say({ t: 'in', id: R.id, sig }); expect(second.last('no').why).toBe('unknown'); expect(second.last('you')).toBeUndefined();
+  });
+  it('there is no second invitation while two are paired', async () => { const { r } = await pair(); await r.say({ t: 'invite', hash: await sha('more') }); expect(r.last('no').why).toBe('paired'); });
+  it('unpairing shuts her out at once and deletes the waiting letters, but keeps what they finished', async () => {
+    const p = await pair(); await go(p);
+    await p.a.leave(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' });
+    const s = store.m.get('state'); s.doc.finished = { star: 1 }; store.m.set('state', s); room = make();
+    const r = await enter(p.R), a = await enter(p.A);
+    await r.say({ t: 'unpair' });
+    expect(a.closed[1]).toBe('unpaired'); expect((await enter(p.A)).last('no').why).toBe('unknown');
+    expect([...store.m.keys()]).toEqual(['state']); expect(store.m.get('state').doc.finished).toEqual({ star: 1 });
+  });
+  it('a lost phone: the code starts again on a new device and ends the old one', async () => {
+    const p = await pair(), N = await device();
+    expect((await asOwner(N)).last('no').why).toBe('exists');
+    const r = await asOwner(N, OWNER, { again: true }); expect(r.last('you')).toMatchObject({ who: 'ryan', paired: false });
+    expect(p.r.closed).toBeTruthy(); expect((await enter(p.R)).last('no').why).toBe('replaced'); expect((await enter(p.A)).last('no').why).toBe('unknown');
+  });
+  it('two devices opening the same link at the same moment: one gets in', async () => {
+    const r = await asOwner(await device()); await r.say({ t: 'invite', hash: await sha('once') });
+    const got = await Promise.all([claim(await device(), 'once', '7'), claim(await device(), 'once', '8')]);
+    expect(got.filter((c) => c.last('claimed'))).toHaveLength(1); expect(got.filter((c) => c.last('no')?.why === 'invite')).toHaveLength(1);
+  });
+  it('a sign-in ends after twelve hours, and the key opens it again', async () => { const p = await pair(); T += LIMITS.session + 1; await p.a.say({ t: 'typing', on: true }); expect(p.a.closed).toEqual([4005, 'again']); expect((await enter(p.A)).last('you').who).toBe('anji'); });
+  it('the same device twice: the newer connection stays, the older is told', async () => { const p = await pair(), r2 = await enter(p.R); expect(p.r.closed).toEqual([4001, 'elsewhere']); expect(r2.last('online').online.anji.on).toBe(true); });
+});
+
+describe('sealed letters', () => {
+  it('are passed on, confirmed, and deleted here once they arrive', async () => {
+    const p = await pair();
+    await p.r.say({ t: 'letter', id: 'letter-01', ct: 'c2VhbGVk' });
+    const l = p.a.last('letter'); expect(l.ct).toBe('c2VhbGVk'); expect(store.list('l:anji:').size).toBe(1);
+    await p.a.say({ t: 'got', seqs: [l.seq] });
+    expect(store.list('l:').size).toBe(0); expect(p.r.last('got').ids).toEqual(['letter-01']);
+  });
+  it('wait for somebody who is away, also when the room was asleep in between', async () => {
+    const p = await pair(); await p.a.leave();
+    for (const i of [1, 2, 3]) await p.r.say({ t: 'letter', id: `letter-0${i}`, ct: 'QUJD' });
+    await p.r.leave(); room = make();
+    const a = await enter(p.A); expect(a.got.filter((m) => m.t === 'letter').map((m) => m.id)).toEqual(['letter-01', 'letter-02', 'letter-03']);
+    await a.say({ t: 'got', seqs: a.got.filter((m) => m.t === 'letter').map((m) => m.seq) }); await a.say({ t: 'read', ids: ['letter-01'] });
+    const r = await enter(p.R); expect(r.last('got')).toBeTruthy(); expect(r.last('read').ids).toEqual(['letter-01']);
+  });
+  it('taken back by the thousand while the other is away: neither the notes nor their signatures grow past the limit, and it is not answered as kept', async () => {
+    const p = await pair(); await p.a.leave(); for (let i = 0; i < LIMITS.notes + 60; i++) { T += 250; await p.r.say({ t: 'unsend', id: `letter-${10000 + i}` }); }
+    await p.r.say({ t: 'status', s: 'busy' }); // anything that is written down writes down all of it
+    const s = store.m.get('state'); expect(s.notes.anji.unsend).toHaveLength(LIMITS.notes); expect(Object.keys(s.sigs.anji)).toHaveLength(LIMITS.notes); expect(p.r.got.filter((m) => m.t === 'unsend-ok')).toHaveLength(LIMITS.notes);
+  }, 30000);
+  it('sent twice is one letter', async () => { const p = await pair(); await p.a.leave(); for (let i = 0; i < 3; i++) await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); expect(store.list('l:anji:').size).toBe(1); });
+  it('taken back before it arrived, it is gone from here', async () => { const p = await pair(); await p.a.leave(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); await p.r.say({ t: 'unsend', id: 'letter-01' }); expect(store.list('l:').size).toBe(0); });
+  it('nothing but sealed text is accepted, and nobody acknowledges somebody else’s letter', async () => {
+    const p = await pair(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'مرحبا' }); expect(p.r.last('no').why).toBe('bad');
+    await p.a.leave(); await p.r.say({ t: 'letter', id: 'letter-02', ct: 'QUJD' }); await p.r.say({ t: 'got', seqs: [1, 2, 3] }); expect(store.list('l:anji:').size).toBe(1);
+  });
+  it('are not kept past thirty days', async () => { const p = await pair(); await p.a.leave(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); T += LIMITS.keep + 1; await room.alarm(); expect(store.list('l:').size).toBe(0); });
+  it('the oldest one left behind wakes the room by itself', async () => {
+    let at = 0; room = createRoom({ store, conns: () => list.filter((c) => !c.gone), now: () => T, owner: OWNER, wake: (t) => { at = t; } }); const p = await pair(); await p.a.leave(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); await p.r.leave();
+    for (let i = 0; i < 5 && [...store.m.keys()].some((k) => k.startsWith('l:')); i++) { expect(at).toBeGreaterThan(T); T = at; at = 0; await room.alarm(); await room.settled(); } expect([...store.m.keys()]).toEqual(['state']); expect(T).toBeLessThan(1.8e12 + LIMITS.keep + 60000);
+  });
+  it('a plan with a poisoned name or something hidden in it is refused or cleaned', async () => { const p = await pair(); for (const k of ['constructor', ['walk'], { a: 1 }]) expect((await move(p.r, { do: 'plan', k, place: 'market' })).why).toBe('bad'); expect((await move(p.r, { do: 'plan', k: 'walk', place: 'market', id: { big: 'x' } })).ok).toBe(true); expect(store.m.get('state').doc.plan.id).toBeUndefined(); });
+  it('letters of the same instant get times that rise, so their order survives a page opened again', async () => { const p = await pair(); for (let i = 0; i < 5; i++) await p.r.say({ t: 'letter', id: `letter-${100 + i}`, ct: 'QUJD' }); const at = p.a.got.filter((m) => m.t === 'letter').map((m) => m.at); expect(at.length).toBe(5); for (let i = 1; i < 5; i++) expect(at[i]).toBeGreaterThan(at[i - 1]); });
+  it('too many at once are refused, not lost in silence', async () => { const p = await pair(); for (let i = 0; i < 40; i++) await p.r.say({ t: 'letter', id: `letter-${100 + i}`, ct: 'QUJD' }); expect(p.r.last('letter-no').why).toBe('slow'); });
+});
+
+describe('one world', () => {
+  const body = { x: 1, z: 2, y: 3, r: 0.5, v: 1.4, s: 'world', p: 'stand', t: 5 };
+  it('passes a body on only between two who are in it', async () => {
+    const p = await pair(); await p.r.say({ t: 'world', on: true }); await p.r.say({ t: 'b', b: body }); expect(p.a.last('b')).toBeUndefined();
+    await p.a.say({ t: 'world', on: true }); await p.r.say({ t: 'b', b: { ...body, evil: '<b>' } }); expect(p.a.last('b').b).toEqual(body);
+  });
+  it('drops a malformed body', () => { for (const b of [null, {}, { ...body, x: NaN }, { ...body, x: 1e9 }, { ...body, c: ['tank', 1, 2, 3, 4, 5, 6, 7, 8] }, { ...body, m: '<x>' }]) expect(cleanBody(b)).toBeNull(); });
+  it('one driver to a car; a repeated move counts once', async () => {
+    const p = await pair(); await go(p);
+    expect((await move(p.r, { do: 'seat', car: 'gtr', seat: 'driver' }, 'same-move-1')).ok).toBe(true);
+    const rev = store.m.get('state').doc.rev; await move(p.r, { do: 'seat', car: 'gtr', seat: 'driver' }, 'same-move-1'); expect(store.m.get('state').doc.rev).toBe(rev);
+    expect((await move(p.a, { do: 'seat', car: 'gtr', seat: 'driver' })).why).toBe('taken');
+    expect((await move(p.a, { do: 'seat', car: 'zefiro', seat: 'front' })).why).toBe('empty');
+    expect((await move(p.a, { do: 'seat', car: 'gtr', seat: 'front' })).ok).toBe(true);
+    await move(p.r, { do: 'leave', at: [5, 6, 1] }); expect(store.m.get('state').doc).toMatchObject({ seats: { gtr: {} }, parked: { gtr: [5, 6, 1] } });
+  });
+  it('a dropped line keeps the seat for a moment, then frees it', async () => {
+    const p = await pair(); await go(p); await move(p.r, { do: 'seat', car: 'gtr', seat: 'driver' });
+    await p.r.leave(); T += 5000; await room.alarm(); expect(store.m.get('state').doc.seats.gtr.driver).toBe('ryan');
+    const r = await enter(p.R); await r.say({ t: 'world', on: true }); T += LIMITS.grace; await room.alarm(); expect(store.m.get('state').doc.seats.gtr.driver).toBe('ryan');
+    await r.leave(); T += LIMITS.grace + 1; await room.alarm(); expect(store.m.get('state').doc.seats.gtr.driver).toBeUndefined();
+  });
+  it('nothing is done from outside the world, except asking and answering', async () => { const p = await pair(); expect((await move(p.r, { do: 'ask', k: 'snow' })).why).toBe('outside'); expect((await move(p.r, { do: 'plan', k: 'walk', place: 'market' })).ok).toBe(true); });
+  it('what somebody declines does not reach them', async () => {
+    const p = await pair(); await go(p); await move(p.a, { do: 'prefer', k: 'snow', on: false });
+    await p.r.say({ t: 'fx', e: { k: 'throw', id: 'ball-0001', x: 0, y: 1, z: 0, vx: 1, vy: 2, vz: 3 } }); expect(p.a.last('fx')).toBeUndefined(); expect((await move(p.r, { do: 'ask', k: 'snow' })).why).toBe('declined');
+  });
+  it('a duel is counted by the one who was hit', async () => {
+    const p = await pair(); await go(p); await move(p.r, { do: 'ask', k: 'snow' }); expect((await move(p.r, { do: 'reply', yes: true })).why).toBe('own'); await move(p.a, { do: 'reply', yes: true });
+    for (let i = 0; i < 5; i++) { T += 1000; await move(p.a, { do: 'hit' }); }
+    expect(p.r.last('doc').say).toEqual({ k: 'won', by: 'ryan', score: { ryan: 5, anji: 0 } });
+  });
+});
+
+describe('games', () => {
+  const start = async (k) => { const p = await pair(); await go(p); await move(p.r, { do: 'ask', k }); expect(store.m.get('state').doc.game).toBeNull(); await move(p.a, { do: 'reply', yes: true }); return p; };
+  it('a no is a no, and an old question is not answered', async () => {
+    const p = await pair(); await go(p); await move(p.r, { do: 'ask', k: 'tag' }); await move(p.a, { do: 'reply', yes: false }); expect(p.r.last('doc').say).toMatchObject({ k: 'not-now' }); expect(store.m.get('state').doc.game).toBeNull();
+    await move(p.r, { do: 'ask', k: 'tag' }); T += 61000; expect((await move(p.a, { do: 'reply', yes: true })).why).toBe('gone');
+  });
+  it('hide and seek: nobody is found while the eyes are still shut, nor by the one who hides', async () => { const p = await start('hide'); expect((await move(p.r, { do: 'caught' })).why).toBe('soon'); T += 21000; expect((await move(p.a, { do: 'caught' })).why).toBe('gone'); await move(p.r, { do: 'caught' }); expect(p.a.last('doc').say).toMatchObject({ k: 'found', by: 'ryan' }); });
+  it('tag changes hands, and the clock ends it', async () => { const p = await start('tag'); expect((await move(p.r, { do: 'caught' })).why).toBe('soon'); T += 3000; await move(p.r, { do: 'caught' }); expect(store.m.get('state').doc.game.it).toBe('anji'); expect((await move(p.r, { do: 'time-up' })).why).toBe('soon'); T += 1e5; await move(p.r, { do: 'time-up' }); expect(p.a.last('doc').say).toEqual({ k: 'over', game: 'tag', won: 'ryan' }); });
+  it('only he takes a car out, and not from under her', async () => { const p = await pair(); await go(p); expect((await move(p.a, { do: 'out', car: 'gtr' })).why).toBe('bad'); expect((await move(p.r, { do: 'out', car: 'gtr' })).ok).toBe(true); await move(p.a, { do: 'seat', car: 'gtr', seat: 'driver' }); expect((await move(p.r, { do: 'out', car: 'lambo' })).why).toBe('taken'); });
+});
+
+describe('plans and missions', () => {
+  it('asked, answered with another idea, accepted, and done when both are there', async () => {
+    const p = await pair(); await go(p);
+    await move(p.r, { do: 'plan', k: 'walk', place: 'market' }); expect((await move(p.r, { do: 'answer', yes: true })).why).toBe('own');
+    await move(p.a, { do: 'answer', instead: { k: 'sunset', place: 'lookout' } }); await move(p.r, { do: 'answer', yes: true });
+    expect(store.m.get('state').doc.on).toMatchObject({ k: 'sunset', place: 'lookout' });
+    await move(p.r, { do: 'there' }); expect(p.r.last('doc').say).toBeUndefined(); await move(p.a, { do: 'there' }); expect(p.r.last('doc').say).toEqual({ k: 'together', plan: 'sunset' });
+  });
+  it('silence is not a yes', async () => { const p = await pair(); await go(p); await move(p.r, { do: 'plan', k: 'walk', place: 'market' }); T += 31 * 60000; expect((await move(p.a, { do: 'answer', yes: true })).why).toBe('gone'); });
+  it.each(Object.keys(MISSIONS))('«%s» needs both, in order, and can be finished', (id) => {
+    let d = act(freshDoc(), 'ryan', { do: 'mission', id }, 1000).doc, now = 2000, used = new Set();
+    const s = secrets(d.mission.seed);
+    expect(act(d, 'ryan', { do: 'step', id: MISSIONS[id].steps.at(-1).id }, now)).toMatchObject({ ok: false, why: 'closed' });
+    for (let i = 0; i < 40 && d.mission; i++) {
+      const step = openSteps(d.mission)[0], who = step.who === 'anji' ? ['anji'] : step.who === 'ryan' ? ['ryan'] : step.who === 'both' ? ['ryan', 'anji'] : ['anji'];
+      if (step.who === 'ryan' || step.who === 'anji') expect(act(d, step.who === 'ryan' ? 'anji' : 'ryan', { do: 'step', id: step.id, answer: s[step.code] }, now)).toMatchObject({ why: 'other' });
+      if (step.ride && !d.seats.hers) { expect(act(d, 'anji', { do: 'step', id: step.id }, now)).toMatchObject({ why: 'apart' }); d = act(d, 'anji', { do: 'seat', car: 'hers', seat: 'driver' }, now).doc; expect(act(d, 'anji', { do: 'step', id: step.id }, now)).toMatchObject({ why: 'apart' }); d = act(d, 'ryan', { do: 'seat', car: 'hers', seat: 'front' }, now).doc; used.add('ryan'); }
+      if (step.code) expect(act(d, who[0], { do: 'step', id: step.id, answer: 'no' }, now)).toMatchObject({ why: 'wrong' });
+      for (const w of who) { used.add(w); const r = act(d, w, { do: 'step', id: step.id, answer: s[step.code] }, (now += 500)); expect(r.ok).toBe(true); d = r.doc; }
+    }
+    expect(d.mission).toBeNull(); expect(d.finished[id]).toBe(1); expect(used.size).toBe(2);
+  });
+  it('two hands too far apart in time do not count as together', () => {
+    let d = freshDoc(); d.mission = { id: 'wires', seed: 7, done: ['r-box', 'a-pick'], held: {}, at: 0 };
+    d = act(d, 'ryan', { do: 'step', id: 'both-up' }, 1000).doc; d = act(d, 'anji', { do: 'step', id: 'both-up' }, 5000).doc; expect(d.mission).toBeTruthy();
+    d = act(d, 'ryan', { do: 'step', id: 'both-up' }, 6000).doc; expect(d.mission).toBeNull();
+  });
+  it('a mission goes on where it was after both have been away', async () => {
+    const p = await pair(); await go(p); await move(p.r, { do: 'mission', id: 'halves' }); await move(p.r, { do: 'step', id: 'r-half' });
+    await p.r.leave(); await p.a.leave(); T += 3 * 86400000; await room.alarm(); room = make();
+    const r = await enter(p.R); expect(r.last('you').doc.mission).toMatchObject({ id: 'halves', done: ['r-half'] });
+  });
+});
+
+describe('real places', () => {
+  it('nothing passes before its owner says so, after they stop, or after the time they gave', async () => {
+    const p = await pair(), send = () => p.r.say({ t: 'where', ct: 'cGxhY2U' }), count = () => p.a.got.filter((m) => m.t === 'where').length;
+    expect(p.r.last('you').where).toEqual({ ryan: 0, anji: 0 }); await send(); expect(count()).toBe(0);
+    await p.r.say({ t: 'where-on', min: 15 }); await send(); expect(count()).toBe(1);
+    await p.r.say({ t: 'where-off' }); T += 3000; await send(); expect(count()).toBe(1); expect(p.a.last('where-state').where.ryan).toBe(0);
+    await p.r.say({ t: 'where-on', min: 15 }); T += 15 * 60000 + 1; await send(); expect(count()).toBe(1);
+  });
+  it('one person’s yes is not the other’s, and nothing is stored', async () => { const p = await pair(); await p.r.say({ t: 'where-on', min: 60 }); await p.a.say({ t: 'where', ct: 'cGxhY2U' }); expect(p.r.last('where')).toBeUndefined(); await p.r.say({ t: 'where', ct: 'cGxhY2U' }); expect(JSON.stringify([...store.m])).not.toContain('cGxhY2U'); });
+});
+
+describe('an invitation, before any yes', () => {
+  const ready = async () => { const R = await device(), r = await asOwner(R); await r.say({ t: 'invite', hash: await sha('secret-1') }); return { R, r }; };
+  it('can be looked at without being spent, and names the device that made it', async () => {
+    const { R } = await ready(), c = await connect(); await c.say({ t: 'peek', auth: 'secret-1' });
+    expect(c.last('peeked')).toEqual({ t: 'peeked', until: T + LIMITS.invite, mate: { sign: R.sign, box: R.box } }); expect((await claim(await device(), 'secret-1')).last('claimed')).toBeTruthy();
+  });
+  it('a no ends it and reaches him, also when he was away; the link is dead after', async () => {
+    const { R, r } = await ready(), c = await connect(); await c.say({ t: 'decline', auth: 'secret-1' });
+    expect(c.last('declined')).toBeTruthy(); expect(r.last('declined').at).toBe(T); expect((await claim(await device(), 'secret-1')).last('no').why).toBe('invite');
+    await r.leave(); const back = await enter(R); expect(back.last('you').declined).toBe(T); await back.say({ t: 'invite', hash: await sha('secret-2') }); await back.leave(); expect((await enter(R)).last('you').declined).toBe(0);
+  });
+  it('neither can be used to guess, nor by somebody without the secret', async () => {
+    const { r } = await ready(); for (let i = 0; i < LIMITS.tries; i++) { const c = await connect('8.8.8.8'); await c.say({ t: i % 2 ? 'peek' : 'decline', auth: 'nope' }); expect(c.last('no').why).toBe('invite'); }
+    const c = await connect('8.8.8.8'); await c.say({ t: 'decline', auth: 'secret-1' }); expect(c.last('no').why).toBe('wait'); expect(r.last('declined')).toBeUndefined(); expect((await claim(await device(), 'secret-1')).last('claimed')).toBeTruthy();
+  });
+  it('he is knocked for when somebody answers, and told of the yes only when the pair is real', async () => {
+    const { r } = await ready(); await r.say({ t: 'push-on', sub: { endpoint: 'https://fcm.googleapis.com/r', keys: { p256dh: b64(new Uint8Array(65).fill(4)), auth: b64(new Uint8Array(16)) } } }); await r.say({ t: 'eyes', on: false });
+    const A = await device(); await claim(A, 'secret-1'); await room.settled(); expect(pushed.map(([, m]) => m.k)).toEqual(['claim']); await r.say({ t: 'approve', sign: A.sign }); expect(pushed.map(([, m]) => m.k)).toEqual(['claim', 'joined']);
+  });
+});
+describe('whether somebody is there', () => {
+  it('busy only by their own word, away when nobody looks, off when gone; and it survives the line', async () => {
+    const p = await pair(), as = () => p.r.last('online').online.anji.as; expect(as()).toBe('free');
+    await p.a.say({ t: 'eyes', on: false }); expect(as()).toBe('away'); await p.a.say({ t: 'eyes', on: true }); expect(as()).toBe('free');
+    await p.a.say({ t: 'status', s: 'busy' }); expect(as()).toBe('busy'); await p.a.say({ t: 'eyes', on: false }); expect(as()).toBe('busy');
+    await p.a.say({ t: 'status', s: 'dancing' }); expect(as()).toBe('busy'); await p.a.leave(); expect(as()).toBe('off'); await enter(p.A); expect(as()).toBe('busy');
+  });
+  it('a letter to somebody busy is delivered all the same', async () => { const p = await pair(); await p.a.say({ t: 'status', s: 'busy' }); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); expect(p.a.last('letter').id).toBe('letter-01'); });
+});
+describe('what was read or taken back', () => {
+  it('is repeated until the other device says it has it', async () => {
+    const p = await pair(); await p.a.say({ t: 'read', ids: ['letter-01'] }); expect(p.a.last('read-ok').ids).toEqual(['letter-01']); expect(p.r.last('read').ids).toEqual(['letter-01']);
+    await p.r.leave(); const again = await enter(p.R); expect(again.last('read').ids).toEqual(['letter-01']); await again.say({ t: 'noted', k: 'read', ids: ['letter-01'] }); await again.leave(); expect((await enter(p.R)).last('read')).toBeUndefined();
+    await p.a.say({ t: 'noted', k: 'constructor', ids: ['x'] }); await p.a.say({ t: 'noted', k: 'got', ids: 5 }); await p.a.say({ t: 'unsend', id: 'letter-02' }); expect(p.a.last('unsend-ok').id).toBe('letter-02');
+  });
+});
+
+describe('knocking', () => {
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } };
+  const away = async (prefs = {}) => { const p = await pair(); await p.a.say({ t: 'push-on', sub, prefs: { ...PREFS, ...prefs } }); await p.a.leave(); return p; };
+  it('says what kind, never what', async () => { const p = await away(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'c2VjcmV0' }); expect(pushed).toEqual([[sub.endpoint, { k: 'letter' }]]); });
+  it('not while she is looking, not for what she switched off, not in her quiet hours, not twice in a minute', async () => {
+    const p = await pair(); await p.a.say({ t: 'push-on', sub, prefs: PREFS }); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); expect(pushed).toHaveLength(0);
+    await p.a.say({ t: 'eyes', on: false }); await p.r.say({ t: 'letter', id: 'letter-02', ct: 'QUJD' }); await p.r.say({ t: 'letter', id: 'letter-03', ct: 'QUJD' }); expect(pushed).toHaveLength(1);
+    T += 61000; await p.a.say({ t: 'prefs', prefs: { ...PREFS, letter: false } }); await p.r.say({ t: 'letter', id: 'letter-04', ct: 'QUJD' }); expect(pushed).toHaveLength(1);
+  });
+  it('once she has looked, the next one knocks again at once', async () => {
+    const p = await away(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); await p.r.say({ t: 'letter', id: 'letter-02', ct: 'QUJD' }); expect(pushed).toHaveLength(1);
+    const a = await enter(p.A); await a.leave(); await p.r.say({ t: 'letter', id: 'letter-03', ct: 'QUJD' }); expect(pushed).toHaveLength(2);
+  });
+  it('a gift or a game waiting on a page nobody looks at knocks as an activity, under the switch for plans', async () => {
+    const p = await pair(); await go(p); await p.a.say({ t: 'push-on', sub: { endpoint: 'https://fcm.googleapis.com/a', keys: { p256dh: b64(new Uint8Array(65).fill(4)), auth: b64(new Uint8Array(16)) } } }); await p.a.say({ t: 'eyes', on: false });
+    await move(p.r, { do: 'ask', k: 'hide' }); expect(pushed.map(([, m]) => m)).toEqual([{ k: 'activity' }]); T += 120000; await p.a.say({ t: 'prefs', prefs: { ...PREFS, plan: false } }); await move(p.a, { do: 'reply', yes: false }); await move(p.r, { do: 'ask', k: 'hide' }); expect(pushed).toHaveLength(1);
+  });
+  it('quiet hours go past midnight and follow her clock', () => { const at = (h) => Date.UTC(2026, 11, 22, h); const p = { quiet: [22, 7], tz: 180 }; expect(quietNow(p, at(20))).toBe(true); expect(quietNow(p, at(3))).toBe(true); expect(quietNow(p, at(5))).toBe(false); expect(quietNow({ quiet: null, tz: 0 }, at(2))).toBe(false); });
+  it('an address that is not a browser’s push service is refused', async () => { const p = await pair(); for (const e of ['http://fcm.googleapis.com/x', 'https://evil.example/x', 'https://fcm.googleapis.com.evil.example/x', 'https://127.0.0.1/x', 'https://fcm.googleapis.com:8443/x']) { await p.a.say({ t: 'push-on', sub: { ...sub, endpoint: e } }); expect(p.a.last('no').why).toBe('push'); } });
+  it('an address that has died is forgotten', async () => { const p = await away(); pushAnswer = 'gone'; await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); expect(store.m.get('state').devices.anji.push).toBeUndefined(); });
+  it('news of the game needs the owner’s code', async () => { await away(); expect(await room.announce('nope', 'update')).toEqual({ ok: false, why: 'code' }); expect(await room.announce(OWNER, 'letter')).toEqual({ ok: false, why: 'kind' }); expect((await room.announce(OWNER, 'update')).anji).toBe('ok'); });
+});
+
+describe('what the review of 2026-12-23 found, in the room', () => {
+  it('back only as far as the menu: the seat is let go when the time is up, and another may take it', async () => {
+    const p = await pair(); await go(p); expect((await move(p.a, { do: 'seat', car: 'gtr', seat: 'driver' })).ok).toBe(true);
+    await p.a.leave(); T += 3000; const a2 = await enter(p.A); expect(a2.last('you').who).toBe('anji'); expect((await move(p.r, { do: 'seat', car: 'gtr', seat: 'driver' })).why).toBe('taken');
+    T += LIMITS.grace; await room.alarm(); await room.settled(); expect((await move(p.r, { do: 'seat', car: 'gtr', seat: 'driver' })).ok).toBe(true);
+  });
+  it('back in the world in time, the seat is still theirs', async () => {
+    const p = await pair(); await go(p); await move(p.a, { do: 'seat', car: 'gtr', seat: 'driver' }); await p.a.leave(); T += 3000; const a2 = await enter(p.A); await a2.say({ t: 'world', on: true, build: 'x' });
+    T += LIMITS.grace + 1; await room.alarm(); await room.settled(); expect((await move(p.r, { do: 'seat', car: 'gtr', seat: 'driver' })).why).toBe('taken');
+  });
+  it('a phone that lost its network without a word is not shown as there for ever: its seat goes, and what waits for it knocks', async () => {
+    const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'a'.repeat(22) } }, p = await pair(), alive = { r: T, a: T }; p.r.seen = () => alive.r; p.a.seen = () => alive.a; await go(p); await p.a.say({ t: 'push-on', sub }); await move(p.a, { do: 'seat', car: 'gtr', seat: 'driver' });
+    // both pages say «ping» once a minute, hidden ones too: nobody is sent away
+    for (let i = 0; i < 6; i++) { T += 60000; alive.r = alive.a = T; await room.alarm(); } expect(p.r.last('online').online.anji.on).toBe(true); expect([p.r.closed, p.a.closed]).toEqual([null, null]);
+    await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); expect(pushed).toEqual([]); // she seemed to be looking
+    for (let i = 0; i < 3; i++) { T += 60000; alive.r = T; await room.alarm(); await room.settled(); } expect(p.a.closed).toEqual([4010, 'silent']); expect(p.r.last('online').online.anji).toMatchObject({ on: false, as: 'off' }); expect(pushed).toEqual([[sub.endpoint, { k: 'letter' }]]);
+    T += LIMITS.grace; await room.alarm(); expect((await move(p.r, { do: 'seat', car: 'gtr', seat: 'driver' })).ok).toBe(true); const back = await enter(p.A); expect(back.last('letter').id).toBe('letter-01');
+  });
+  it('a receipt or a taking-back there is no room for is not confirmed, so it is said again; what was kept arrives', async () => {
+    const p = await pair(); await p.r.leave(); const id = (i) => `letter-${10000 + i}`;
+    for (let i = 0; i < LIMITS.notes; i += 100) await p.a.say({ t: 'read', ids: Array.from({ length: 100 }, (_, k) => id(i + k)) });
+    expect(p.a.got.filter((m) => m.t === 'read-ok').flatMap((m) => m.ids)).toHaveLength(LIMITS.notes); p.a.got.length = 0;
+    await p.a.say({ t: 'read', ids: [id(LIMITS.notes)] }); expect(p.a.last('read-ok')).toBeUndefined();
+    const r2 = await enter(p.R), had = r2.got.filter((m) => m.t === 'read').flatMap((m) => m.ids); expect(new Set(had).size).toBe(LIMITS.notes);
+    for (let i = 0; i < had.length; i += 200) await r2.say({ t: 'noted', k: 'read', ids: had.slice(i, i + 200) }); await p.a.say({ t: 'read', ids: [id(LIMITS.notes)] }); expect(p.a.last('read-ok').ids).toEqual([id(LIMITS.notes)]);
+  });
+  it('the same device saying yes again gets its answer again; another device with the same link gets nothing', async () => {
+    const R = await device(), A = await device(), X = await device(), r = await asOwner(R); await r.say({ t: 'invite', hash: await sha('secret-1') });
+    const a = await claim(A, 'secret-1'); await a.leave(); const b = await claim(A, 'secret-1'); expect(b.last('claimed').mate.sign).toBe(R.sign); expect(b.last('no')).toBeUndefined();
+    const x = await claim(X, 'secret-1', '9.9.9.9'); expect(x.last('claimed')).toBeUndefined(); expect(x.last('no').why).toBe('invite'); await r.say({ t: 'approve', sign: A.sign }); expect(b.last('you').who).toBe('anji');
+    T += LIMITS.claim + 1; const late = await claim(A, 'secret-1'); expect(late.last('claimed')).toBeUndefined();
+  });
+  it('«sent» is said only when the letter is stored, and one that could not be stored is not passed on', async () => {
+    const p = await pair(), order = [], put = store.put; store.put = async (k, v) => { await Promise.resolve(); if (k.startsWith('l:')) { if (order.length === 0) { order.push('broken'); throw new Error('storage'); } order.push('stored'); } return put(k, v); };
+    const send = p.r.send; p.r.send = function (m) { if (m.t === 'letter-ok') order.push('said'); return send.call(this, m); };
+    await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }).catch(() => {}); expect(p.r.last('letter-ok')).toBeUndefined(); expect(p.a.last('letter')).toBeUndefined();
+    await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); expect(order).toEqual(['broken', 'stored', 'said']); expect(p.a.got.filter((m) => m.t === 'letter')).toHaveLength(1);
+  });
+  it('the same message twice changes nothing the second time', async () => {
+    const p = await pair(); await p.a.leave(); for (let i = 0; i < 2; i++) await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); const a = await enter(p.A), seq = a.last('letter').seq;
+    for (let i = 0; i < 2; i++) await a.say({ t: 'got', seqs: [seq] }); expect(p.r.got.filter((m) => m.t === 'got')).toHaveLength(1); for (let i = 0; i < 2; i++) await a.say({ t: 'read', ids: ['letter-01'] }); expect(store.m.get('state').notes.ryan.read).toEqual(['letter-01']);
+    for (let i = 0; i < 2; i++) await p.r.say({ t: 'unsend', id: 'letter-01' }); expect(store.m.get('state').notes.anji.unsend).toEqual(['letter-01']); for (let i = 0; i < 2; i++) await a.say({ t: 'noted', k: 'unsend', ids: ['letter-01'] }); expect(store.m.get('state').notes.anji.unsend).toEqual([]);
+  });
+  it('a third device can do none of it by name: every message of the two is deaf to a stranger', async () => {
+    const p = await pair(), x = await connect('8.8.8.8'), was = JSON.stringify(store.m.get('state'));
+    for (const m of [{ t: 'letter', id: 'letter-09', ct: 'QUJD' }, { t: 'got', seqs: [1] }, { t: 'unsend', id: 'letter-01' }, { t: 'approve', sign: p.A.sign }, { t: 'where-on', min: 60 }]) { T += 3000; await x.say(m); }
+    expect(JSON.stringify(store.m.get('state'))).toBe(was); expect(x.got.map((m) => m.t)).toEqual(['ask']);
+  });
+});
+
+describe('rough hands', () => {
+  it('a frame that is too big, not JSON or of an unknown kind does no harm', async () => {
+    const p = await pair(); await p.r.say({ t: '__proto__' }); await p.r.say({ t: 'constructor' }); await p.r.say({ t: 'nothing' }); expect(p.r.closed).toBeNull();
+    await room.message(p.r, '{'); expect(p.r.closed[1]).toBe('form'); await room.message(p.a, 'x'.repeat(LIMITS.frame + 1)); expect(p.a.closed[1]).toBe('size');
+  });
+  it('a stranger who says nothing is shown out', async () => { const c = await connect(); T += LIMITS.patience + 1; await room.alarm(); expect(c.closed[1]).toBe('quiet'); });
+  it('a move with a poisoned name is refused', async () => { const p = await pair(); await go(p); expect((await move(p.r, { do: 'constructor' })).why).toBe('bad'); expect((await move(p.r, { do: 'mission', id: '__proto__' })).why).toBe('bad'); });
+});

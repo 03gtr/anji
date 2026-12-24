@@ -310,7 +310,10 @@ async function runLeg(t, { high = false, fallAfter = null, tag = '' } = {}) {
   let fell = false;
   let shots = 0;
   const began = Date.now();
-  const until = began + 300000;
+  // a leg is over when it is done, or when nothing has moved for a while. Never because the clock on the wall ran out: a
+  // machine that draws slowly plays the same leg in more seconds, and she was still running at 300 s
+  let until = began + 120000;
+  let far = 0;
   let last = null;
   let polls = 0;
   let noted = began;
@@ -350,6 +353,7 @@ async function runLeg(t, { high = false, fallAfter = null, tag = '' } = {}) {
     );
     last = st;
     if (st.done) break;
+    if (st.x > far + 40) (far = st.x), (until = Date.now() + 120000);
     if (fallAfter !== null && !fell && st.falls > 0) {
       fell = true;
       out.cpAtFall = st.cp;

@@ -12,9 +12,11 @@ creator, Ryan, disappeared, and why the garden seems to know her.
 - **Mobile-first**, Arabic (Iraqi dialect), right-to-left, touch + keyboard.
 - **Offline-first**: after one complete visit it plays with no network (service
   worker precache, verified in a real browser with the network switched off).
-- **Private by design**: no backend, accounts, analytics, trackers or network
-  calls. Progress lives only in the player's browser; backups are files she
-  exports herself.
+- **Private by design**: no accounts, analytics or trackers. Progress lives only
+  in the player's browser; backups are files she exports herself. The game makes
+  no network calls, with one optional exception: two paired devices can share the
+  3D winter through a small private room (`docs/winter/TOGETHER.md`). It is off
+  until the owner puts a server address in `pair.config.json`.
 - Vanilla JavaScript modules + Vite. No game engine, no runtime dependencies
   except a bundled font.
 
@@ -156,6 +158,7 @@ Nothing on this branch deploys anything. The GitHub Pages workflow only runs for
 - `docs/ASSETS.md` — assets, owner artwork, missing assets
 - `docs/ART_PIPELINE.md` — 2.5D character pipeline, lighting, palette, manifest, licensing
 - `docs/QA_CHECKLIST.md` — what was tested, and how to test by hand
+- `docs/winter/` — «الشتاء اللي ما نسيناه», the 3D winter: assessment, decisions, checks, limits
 
 ---
 

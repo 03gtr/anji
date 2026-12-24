@@ -243,7 +243,8 @@ for (const [name, engine] of Object.entries(engines)) {
         const ryan0 = await actor(t, 'ryan');
         await press(t, '.tm-defend [data-concede]');
         await t.page.waitForFunction(() => /يرجع خطوة/.test(document.querySelector('.overlay-dialogue')?.textContent || ''), null, { timeout: 20000 });
-        await t.page.waitForTimeout(1300);
+        // (once he has finished stepping back, however slowly this machine draws it: he goes quiet only then)
+        await t.page.waitForFunction(() => Boolean(window.__game.screen.world.actor('ryan').emote), null, { timeout: 20000, polling: 50 });
         const ryan1 = await actor(t, 'ryan');
         expect(ryan1.x).toBeGreaterThan(ryan0.x); // he stepped back
         expect(ryan1.emote).toBe(true);

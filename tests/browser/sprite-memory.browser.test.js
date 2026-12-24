@@ -17,10 +17,11 @@
  * This is browser-ENGINE emulation (Playwright's WebKit build on Windows), not Safari on an iPhone.
  * Engines that cannot be launched are skipped, and the reason is printed in the skipped test's name.
  */
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, onTestFinished } from 'vitest';
 import { createServer } from 'vite';
 import { chromium, webkit } from 'playwright-core';
-import { execSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -50,15 +51,25 @@ async function launch(name) {
 }
 const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
 
-/** MB of WebKit's graphics process (Windows), or null where it cannot be measured. */
-function gpuMB() {
-  if (process.platform !== 'win32') return null;
-  try {
-    const out = execSync('powershell -NoProfile -Command "(Get-Process WebKitGPUProcess -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB"', { timeout: 20000 }).toString().trim();
-    return out ? Math.round(Number(out)) : null;
-  } catch {
-    return null;
-  }
+/**
+ * MB of WebKit's graphics process (Windows). One PowerShell answers every reading: a new one for each took over 20 s to start
+ * on a busy machine, and that was reported as "cannot be measured". A reading that fails says why; a process that is gone fails.
+ */
+function gpuMeter() {
+  const ps = spawn('powershell', ['-NoProfile', '-Command', 'while ($null -ne [Console]::In.ReadLine()) { $m = (Get-Process WebKitGPUProcess -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum; if ($m) { [Console]::Out.WriteLine([long]$m) } else { [Console]::Out.WriteLine("none") } }'], { windowsHide: true });
+  const lines = createInterface({ input: ps.stdout })[Symbol.asyncIterator]();
+  let said = '';
+  ps.stderr.on('data', (d) => { said += d; });
+  const read = async (ms = 20000) => {
+    ps.stdin.write('\n');
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error(`no reading of the graphics process within ${ms} ms ${said}`)), ms); });
+    const { value } = await Promise.race([lines.next(), late]).finally(() => clearTimeout(timer));
+    const bytes = Number(value);
+    if (!(bytes > 0)) throw new Error(`the graphics process cannot be read: ${value} ${said}`);
+    return Math.round(bytes / 2 ** 20);
+  };
+  return { read, stop: () => ps.kill() };
 }
 
 let server;
@@ -93,7 +104,9 @@ async function open(browser) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('crash', () => errors.push('the page crashed'));
-  await page.goto(`${base}?timer=1&scene=final&flags=${AFTER.join(',')}`, { waitUntil: 'load', timeout: 90000 });
+  // WebKit plays on its own animation frames: the dev-only timer loop starves it until the page hangs (s2-m02.browser.test.js)
+  const timer = browser.browserType().name() === 'webkit' ? '' : 'timer=1&';
+  await page.goto(`${base}?${timer}scene=final&flags=${AFTER.join(',')}`, { waitUntil: 'load', timeout: 90000 });
   await page.waitForFunction(() => window.__game?.screen?.world?.mode === 'play', null, { timeout: 60000 });
   await page.evaluate(() => { window.__game.game.setFlag('husky-name', 'لولو'); history.replaceState(null, '', location.pathname); });
   return { page, errors };
@@ -133,29 +146,46 @@ for (const [name, engine] of Object.entries(engines)) {
       expect(t.errors).toEqual([]);
     }, 240000);
 
-    it.skipIf(name !== 'webkit' || gpuMB() == null && process.platform !== 'win32')('graphics memory stays flat over 20 scene changes, every frame is drawn, and her husky still speaks (REGRESSION: +~450 MB per change, then a white page)', async () => {
+    it.skipIf(name !== 'webkit' || process.platform !== 'win32')('graphics memory stays flat over 20 scene changes, every frame is drawn, and her husky still speaks (REGRESSION: +~450 MB per change, then a white page)', async () => {
+      const meter = gpuMeter();
+      onTestFinished(meter.stop);
       const t = await open(engine.browser);
+      await meter.read(60000); // the first one also waits for PowerShell itself to start
       for (const s of TOUR) await go(t.page, s);
       await t.page.waitForTimeout(3000); // let the graphics process settle after the first bakes
-      const start = gpuMB();
-      expect(start, 'the graphics process can be measured').not.toBeNull();
+      const start = await meter.read();
       const samples = [start];
       const white = [];
       for (let i = 0; i < 20; i++) {
         await go(t.page, TOUR[i % 3]);
-        samples.push(gpuMB());
+        samples.push(await meter.read());
         white.push(await whiteShare(t.page));
       }
       // the rose garden at the far end, where her remarks were checked before: she still speaks
       await go(t.page, 'final', 1050);
-      const said = await t.page.waitForFunction(() => window.__game.screen.world.actor('husky')?.bubble?.text, null, { timeout: 45000, polling: 200 }).then((h) => h.jsonValue(), () => null);
-      samples.push(gpuMB());
+      // She speaks after 14 s of play, and a frame counts for 0.05 s at most (core/scope.js), however long it took to draw: so the
+      // wait is counted the way the game counts it, not by the clock on the wall.
+      const said = await t.page.evaluate(() => new Promise((done) => {
+        let last = performance.now(), play = 0, frames = 0;
+        const from = last;
+        const frame = (now) => {
+          play += Math.min(0.05, Math.max(0, now - last) / 1000);
+          last = now;
+          frames++;
+          const text = window.__game.screen.world.actor('husky')?.bubble?.text;
+          if (text || play > 30) done({ text: text ?? null, play: Math.round(play * 10) / 10, real: Math.round((now - from) / 100) / 10, frames });
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }));
+      samples.push(await meter.read());
       console.log(`[webkit ${engine.browser.version()}] graphics process MB over 20 scene changes: ${samples.join(' → ')}`);
+      console.log(`her husky: ${JSON.stringify(said)}`);
       const growth = Math.max(...samples) - start;
       // before the fix ONE scene change added ~450 MB; now twenty may not add even that much together
       expect(growth).toBeLessThan(400);
       expect(white.every((w) => w < 0.5)).toBe(true);
-      expect(said).toBeTruthy();
+      expect(said.text, `her husky speaks (${JSON.stringify(said)})`).toBeTruthy();
       expect(t.errors).toEqual([]);
     }, 600000);
   });

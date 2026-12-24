@@ -230,7 +230,9 @@ describe.skipIf(!browser)(`the workshop and the false trails in a real browser${
   }, 120000);
 
   it('scene memory is handed back: after many trips the canvases still holding memory stay at about one scene\'s worth', async () => {
-    const t = await open({ phone: true, scene: 'house', flags: AFTER });
+    // Whoever finished the garden has been inside the house. Without that flag its first-visit line starts by itself where she
+    // is put down (x 260–360) and waits to be read: seen only when the machine was busy enough to miss the moment before it.
+    const t = await open({ phone: true, scene: 'house', flags: [...AFTER, 'house-entered'] });
     const live = () => t.page.evaluate(() => Math.round(window.__canvases.reduce((n, c) => n + c.width * c.height, 0) / 1e6));
     const go = async (scene) => {
       await t.page.evaluate((s) => { window.__old = window.__game.screen.world; window.__game.go(s, { spawnX: 300 }); }, scene);

@@ -43,6 +43,7 @@ export function createTitle(app, { message } = {}) {
         <div class="stack title-actions">
           ${started ? `<button type="button" class="btn btn-primary btn-big" data-act="continue">كمّلي المغامرة</button><p class="title-objective">${esc(currentObjective(game).text)}</p>` : ''}
           <button type="button" class="btn ${started ? 'btn-ghost' : 'btn-primary btn-big'}" data-act="new">${started ? 'مغامرة جديدة' : 'ابدي المغامرة'}</button>
+          <button type="button" class="btn btn-ghost" data-act="winter">❄️ الشتاء اللي ما نسيناه</button>
           <button type="button" class="btn btn-ghost" data-act="settings">⚙️ الإعدادات</button>
         </div>
         <p class="offline-line" aria-live="polite"></p>
@@ -80,6 +81,8 @@ export function createTitle(app, { message } = {}) {
         if (!ok) return;
       }
       app.newGame();
+    } else if (act === 'winter') {
+      await app.winter();
     } else if (act === 'settings') openSettings(app);
   });
 

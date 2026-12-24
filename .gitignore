@@ -6,3 +6,14 @@ dist/
 # Owner-supplied private content: never committed (the repository is public).
 private-art/
 private/
+
+# Secrets, tool settings and screenshots.
+.env
+.env.*
+.claude/
+/screenshots/
+/*.png
+
+# what wrangler leaves behind, and its local secrets
+.wrangler/
+.dev.vars*

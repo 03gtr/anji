@@ -1,0 +1,10 @@
+{
+  "name": "secret-garden-pair",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The private room of the winter: one pair, sealed letters, one shared world. Installed and deployed on its own; the game does not need it to build.",
+  "type": "module",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy" },
+  "dependencies": { "@block65/webcrypto-web-push": "2.0.0" },
+  "devDependencies": { "wrangler": "4.177.0" }
+}
