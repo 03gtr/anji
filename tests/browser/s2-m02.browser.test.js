@@ -17,11 +17,11 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { openEngines } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null;
@@ -51,22 +51,7 @@ const STRICT_WRONG = ['ما ركبت. ارجعي للي لگيتيه وفكري 
 const FORK_1 = { a: 'came', b: 'back', c: 'other', d: 'went', e: 'old', f: 'other' };
 const FORK_2 = { a: 'came', b: 'other', c: 'old', d: 'back', e: 'other', f: 'went' };
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch {
-        // next channel
-      }
-    }
-    return { reason: 'no chromium channel' };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 
 let server;
 let base;

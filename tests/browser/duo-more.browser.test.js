@@ -4,7 +4,7 @@
  * hands and both ends of the road, and a line that breaks in the middle and comes back. Two real browser profiles, the real room.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { eventually, openPair } from './lib-pair.js';
+import { eventually, openPair, noPair } from './lib-pair.js';
 
 const X = await openPair(5273);
 let R, A;
@@ -18,7 +18,7 @@ const step = (d, id, answer) => act(d, { do: 'step', id, ...(answer === undefine
 const stands = (d) => d.until(() => { const v = window.__w.game.me.car.d.v, t = performance.now(); if (Math.abs(v) > 0.2) window.stoodAt = 0; else window.stoodAt ||= t; return Boolean(window.stoodAt) && t - window.stoodAt > 500; });
 const found = async (d) => { await d.until(() => window.__w.game.duo.found().length); return d.ev(() => window.__w.game.duo.found().at(-1)); };
 
-describe.skipIf(!X)('two devices, the rest of the evening', () => {
+describe.skipIf(!X)('two devices, the rest of the evening' + noPair(), () => {
   it('they sit on one bench, each on their own end, and walking off is getting up', async () => {
     await put(R, 'ryan', 'garden', -4.6, 9); await put(A, 'anji', 'garden', -4.6, 10);
     await Promise.all([R, A].map((d) => d.ev(() => window.__w.game.duo.sit())));

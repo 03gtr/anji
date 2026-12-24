@@ -92,6 +92,7 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
   let V = { st: 'on', mine: null, held: null, gen: {}, had: {}, tried: {}, gave: null, back: null, aside: {}, clean: false }, loaded = false, busy = '', last = 0, problem = null, queue = Promise.resolve();
   const emit = () => subs.forEach((f) => f()), keep = async () => { L.hold = V.st === 'offer'; await box.put('vault', V); };
   const load = async () => { if (loaded) return; const v = await box.get('vault'); if (v) V = { ...V, ...v }; L.hold = V.st === 'offer'; loaded = true; };
+  L.onRecall = () => { loaded = false; return load(); }; // another page of this phone may have written to it
   const one = (f) => { const r = queue.then(f); queue = r.catch(() => {}); return r; };
   /** One question to the room, and its answer; null when the line went. */
   const ask = (m, types, ms = 20000) => new Promise((ok) => { const w = { f: (x) => types.includes(x.t) && (x.slot === undefined || x.slot === m.slot), end: (x) => { clearTimeout(t); const i = waits.indexOf(w); if (i >= 0) waits.splice(i, 1); ok(x); } }, t = setTimeout(() => w.end(null), ms); waits.push(w); if (!L.say(m)) w.end(null); });
@@ -126,7 +127,7 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
   const run = () => one(async () => {
     if (!loaded || V.st !== 'on' || !V.mine || L.state !== 'on') return 'off';
     last = now(); busy = 'out'; problem = null; emit(); const r = {};
-    try { for (const s of SLOTS) { r[s] = await out(s); if (r[s] === 'line') break; } } catch (e) { r.error = 'error'; console.error('[winter] copy', e.name); } finally { busy = ''; }
+    try { for (const s of SLOTS) { if (V.st !== 'on') break; r[s] = await out(s); if (r[s] === 'line') break; } } catch (e) { r.error = 'error'; console.error('[winter] copy', e.name); } finally { busy = ''; }
     problem = ['line', 'newer', 'big', 'broken', 'bad'].find((w) => Object.values(r).includes(w)) ?? (r.error ? 'error' : null); emit(); return problem ?? 'ok';
   });
 
@@ -199,6 +200,8 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
         const g = got.game, missed = SLOTS.filter((s) => s !== 'game' && L.saves[s] && !got[s].v && !got[s].wiped);
         if (g.why && g.why !== 'none') return { ok: false, why: g.why };
         if (SLOTS.every((s) => !got[s].v)) return { ok: false, why: missed.length ? got[missed[0]].why : 'none' };
+        // the letters first: they are only added to, so when there is no room for them nothing of the game has been touched yet
+        if (got.letters.v) { try { await L.adopt(got.letters.v.letters, got.letters.v.spent); } catch { return { ok: false, why: 'room' }; } }
         if (g.v || got.album.v) {
           const now1 = { ...(gather(store)?.keys ?? {}), ...(album() ? { [W_ALBUM]: album() } : {}) };
           const put = { ...(g.v?.keys ?? {}), ...(got.album.v ? { [W_ALBUM]: got.album.v.album } : {}) };
@@ -206,20 +209,22 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
           const gone = g.v ? [...DOCS, ...ASIDE].filter((k) => !put[k]).flatMap((k) => [k, ...['backup', 'broken', 'shadow', 'alt'].map((x) => `${k}:${x}`)]).filter((k) => store.getItem(k) !== null) : [];
           const mirror = `${SAVE_KEY}:shadow`, side = Object.fromEntries(gone.filter((k) => !now1[k] && !(k === mirror && now1[SAVE_KEY])).map((k) => [k, store.getItem(k)])); // the safety copies too: nothing goes that cannot come back
           const add = [...Object.keys(put).filter((k) => !now1[k]), ...(put[SAVE_KEY] && store.getItem(mirror) === null ? [mirror] : [])];
-          if (Object.keys(now1).length || gone.length) { try { store.setItem(UNDO, JSON.stringify({ at: now(), keys: now1, side, add })); } catch { return { ok: false, why: 'room' }; } }
-          if (!write(store, put, { drop: [UNDO], gone })) return { ok: false, why: 'room' };
+          // a second copy brought back: what stood here before the first one stays under it, and comes back after it
+          const before = store.getItem(UNDO), had = obj(before), { first: deep, ...top } = had?.keys ? had : {}, first = deep ?? (top.keys ? top : null);
+          if (first) first.add = [...new Set([...(first.add ?? []), ...Object.keys(put)])].filter((k) => !first.keys[k]);
+          if (Object.keys(now1).length || gone.length || first) { try { store.setItem(UNDO, JSON.stringify({ at: now(), keys: now1, side, add, ...(first ? { first } : {}) })); } catch { return { ok: false, why: 'room' }; } }
+          if (!write(store, put, { drop: [UNDO], gone })) { try { if (before) store.setItem(UNDO, before); } catch { /* as full as it was */ } return { ok: false, why: 'room' }; }
         }
-        if (got.letters.v) await L.adopt(got.letters.v.letters, got.letters.v.spent);
         V.mine = key; V.st = 'on'; V.gen = Object.fromEntries(SLOTS.filter((s) => L.saves[s]).map((s) => [s, L.saves[s].gen])); V.had = {}; V.aside = Object.fromEntries(missed.map((s) => [s, true])); await keep();
         return { ok: true, older: SLOTS.some((s) => got[s].older), missed };
       } finally { busy = ''; emit(); }
     }),
-    /** What stood here before the copy came, once. */
-    undo() { const u = obj(store.getItem(UNDO)); if (!u?.keys || !write(store, { ...u.keys, ...u.side }, { gone: (u.add ?? []).filter((k) => [...KEPT, W_ALBUM, `${SAVE_KEY}:shadow`].includes(k) && !u.keys[k] && !(k.endsWith(':shadow') && u.keys[SAVE_KEY])) })) return false; store.removeItem(UNDO); return true; },
+    /** What stood here before the copy came. After a second copy: first what stood before that one, then what stood before the first. */
+    undo() { const u = obj(store.getItem(UNDO)); if (!u?.keys || !write(store, { ...u.keys, ...u.side }, { gone: (u.add ?? []).filter((k) => [...KEPT, W_ALBUM, `${SAVE_KEY}:shadow`].includes(k) && !u.keys[k] && !(k.endsWith(':shadow') && u.keys[SAVE_KEY])).flatMap((k) => ([...DOCS, ...ASIDE].includes(k) ? [k, `${k}:backup`, `${k}:shadow`, `${k}:alt`] : [k])) /* its safety copies too, or the season would come back out of one */ })) return false; store.removeItem(UNDO); if (u.first) { try { store.setItem(UNDO, JSON.stringify(u.first)); } catch { /* no room for it */ } } return true; },
     /** She goes on with what is on this phone. The old copy stays in the room until this phone's own is there, and a day longer. */
     fresh: async () => { await load(); V.mine ??= newSecret(); V.st = 'on'; V.gen = Object.fromEntries(SLOTS.filter((s) => L.saves[s]).map((s) => [s, L.saves[s].gen])); V.had = {}; V.aside = Object.fromEntries(SLOTS.map((s) => [s, true])); await keep(); emit(); L.lost(); /* on the new line the room says what was held back meanwhile, and the copy goes out */ },
     /** Off, and nothing of it left in the room. */
-    off: async (leaving = false) => { const r = await ask({ t: 'drop-saves' }, ['saves']); if (!r) return false; V = { ...V, st: leaving ? 'on' : 'off', gen: {}, had: {}, tried: {}, aside: {}, clean: false }; /* leaving is not a no for the next time */ await keep(); emit(); return true; },
+    off: (leaving = false) => one(async () => { /* after a copy that is on its way, so that none arrives behind it */ const r = await ask({ t: 'drop-saves' }, ['saves']); if (!r) return false; V = { ...V, st: leaving ? 'on' : 'off', gen: {}, had: {}, tried: {}, aside: {}, clean: false }; /* leaving is not a no for the next time */ await keep(); emit(); return true; }),
     turnOn: async () => { V.st = 'on'; V.mine ??= newSecret(); await keep(); emit(); await give(); return run(); },
     reload, stop() { clearInterval(tick); waits.forEach((w) => w.end(null)); },
   };

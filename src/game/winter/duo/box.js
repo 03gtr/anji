@@ -4,7 +4,7 @@ const NAME = 'snooki-game-duo';
 /** The same thing in memory, for tests and for a browser that keeps nothing (then nothing survives closing the page). */
 export function memoryBox() {
   const kv = new Map(), letters = new Map();
-  return { kept: false, get: async (k) => kv.get(k), put: async (k, v) => void kv.set(k, v), del: async (k) => void kv.delete(k), letters: async () => [...letters.values()].map((l) => ({ ...l })), keep: async (l) => void letters.set(l.id, { ...l }), wipe: async () => letters.clear(), erase: async () => { kv.clear(); letters.clear(); } };
+  return { kept: false, get: async (k) => structuredClone(kv.get(k)), put: async (k, v) => void kv.set(k, structuredClone(v)), del: async (k) => void kv.delete(k), letters: async () => [...letters.values()].map((l) => ({ ...l })), keep: async (l) => void letters.set(l.id, { ...l }), wipe: async () => letters.clear(), erase: async () => { kv.clear(); letters.clear(); } };
 }
 export async function openBox(idb = globalThis.indexedDB) {
   if (!idb) return memoryBox();

@@ -16,9 +16,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { openEngines } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null; // where to keep screenshots (the playtest report), if set
@@ -37,22 +37,7 @@ const NIGHT = { l1: 'h11', l2: 'h10', l3: 'h8', l4: 'h7', l5: 'h5', l6: 'h2', l7
 const ANSWER_WORDS = ['على الحلگة', 'بالحلگة', 'سبع ظلال', 'الثامن ما انعلّگ', 'ما چان بالشجرة'];
 const STRICT_WRONG = ['ما ركبت. ارجعي للي لگيتيه وفكري مرة ثانية.', 'مو هيچ. خذي وقتچ.', 'بعد ما ركبت. اللي ضبطتيه بقى مثل ما هو.'];
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch {
-        // next channel
-      }
-    }
-    return { reason: 'no chromium channel' };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 
 let server;
 let base;

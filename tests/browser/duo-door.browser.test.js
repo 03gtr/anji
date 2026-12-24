@@ -4,7 +4,7 @@
  * a lost phone shut out, and Anji coming back on another one with her game. Simulated: separate browser profiles on one PC.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eventually, openPair } from './lib-pair.js';
+import { eventually, openPair, noPair } from './lib-pair.js';
 
 const X = await openPair(5291);
 if (X) await X.start();
@@ -29,7 +29,7 @@ async function bring(name, o = {}) {
   await R.p.waitForSelector('[data-f="check"]'); expect(await text(R)).toContain('ينقفل فوراً'); await R.p.fill('[data-f="check"] [name="t"]', n); await R.p.click('[data-f="check"] button'); await paired(d); return d;
 }
 
-describe.skipIf(!X)('the door is his, the garden is hers too', () => {
+describe.skipIf(!X)('the door is his, the garden is hers too' + noPair(), () => {
   beforeAll(async () => { [R, A] = await X.pair({ ryan: { keep: true }, anji: { keep: true, w: 390, h: 844 } });
     // «paired» is said after the device has written it down, and moves the door's page to the welcome: the key is made right after it
     for (const d of [R, A]) await d.until(() => window.__w.game.duo.vault.key); }, 200000);

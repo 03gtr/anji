@@ -14,9 +14,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { openEngines, skipped } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null;
@@ -32,22 +32,7 @@ const S3_DONE = Array.from({ length: 8 }, (_, i) => `mission:s3-0${i + 1}`);
 S3_DONE.push('s3:03-opened', 's3:05-opened', 's3:05-scent-1', 's3:05-scent-2', 's3:05-scent-3', 's3:08-gathered', 's3:08-defended', 's3:08-hush', 's3:08-done', 's3:08-idle', 's3:08-engine-off');
 const ARC_UPTO = (n) => ['s3-f1', 's3-f2', 's3-f3', 's3-f4'].slice(0, n).map((id) => `mission:${id}`);
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch {
-        // next channel
-      }
-    }
-    return { reason: 'no chromium channel' };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 let server;
 let base;
 beforeAll(async () => {
@@ -179,8 +164,9 @@ const sideways = (t) => t.page.evaluate(() => document.documentElement.scrollWid
 for (const [name, engine] of Object.entries(engines)) {
   const label = name === 'chromium' ? 'Edge' : 'WebKit';
   const edge = name === 'chromium';
-  describe.skipIf(!engine.browser)(`The final story in ${label}`, () => {
-    it.skipIf(!edge)('Chapter 01 at 390: Marius asks; she answers; he keeps quiet; Ryan\'s message', async () => {
+  const inEdge = edge ? '' : skipped('by design, this chapter is walked in Edge; WebKit plays the last one and the endings');
+  describe.skipIf(!engine.browser)(`The final story in ${label}${skipped(engine.reason)}`, () => {
+    it.skipIf(!edge)('Chapter 01 at 390: Marius asks; she answers; he keeps quiet; Ryan\'s message' + inEdge, async () => {
       const t = await open(engine.browser, { width: 390, height: 844, scene: 's3-home' });
       await t.page.waitForTimeout(1200);
       await readAll(t);
@@ -195,7 +181,7 @@ for (const [name, engine] of Object.entries(engines)) {
       expect(t.errors, t.errors.join('\n')).toEqual([]);
     }, 300000);
 
-    it.skipIf(!edge)('Chapter 02 at 320: the card, the club, the earned line — her defence, his apology', async () => {
+    it.skipIf(!edge)('Chapter 02 at 320: the card, the club, the earned line — her defence, his apology' + inEdge, async () => {
       const t = await open(engine.browser, { width: 320, height: 700, scene: 's3-garage', flags: ARC_UPTO(1), decisions: { 'marius-ask': 'deny' } });
       await t.page.waitForTimeout(1200);
       await readAll(t);
@@ -211,7 +197,7 @@ for (const [name, engine] of Object.entries(engines)) {
       expect(t.errors, t.errors.join('\n')).toEqual([]);
     }, 300000);
 
-    it.skipIf(!edge)('Chapter 03 at 360: the dawn walk, three stops in her order, Ryan\'s question', async () => {
+    it.skipIf(!edge)('Chapter 03 at 360: the dawn walk, three stops in her order, Ryan\'s question' + inEdge, async () => {
       const t = await open(engine.browser, { width: 360, height: 780, scene: 's3-lane', flags: ARC_UPTO(2), decisions: { 'club-moment': 'own', 'after-words': 'why', forgive: 'now' } });
       await t.page.waitForTimeout(1200);
       await readAll(t);

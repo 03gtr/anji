@@ -19,10 +19,10 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach, onTestFinished } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { openEngines, skipped } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 /** After the ending: the workshop open, the husky met and named, Ryan in the rose garden. */
@@ -33,23 +33,7 @@ const AFTER = [
 ];
 const TOUR = ['workshop', 'house', 'final'];
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    let last = '';
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch (e) {
-        last = `${channel}: ${String(e.message).split('\n')[0]}`;
-      }
-    }
-    return { reason: last };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 
 /**
  * MB of WebKit's graphics process (Windows). One PowerShell answers every reading: a new one for each took over 20 s to start
@@ -146,7 +130,8 @@ for (const [name, engine] of Object.entries(engines)) {
       expect(t.errors).toEqual([]);
     }, 240000);
 
-    it.skipIf(name !== 'webkit' || process.platform !== 'win32')('graphics memory stays flat over 20 scene changes, every frame is drawn, and her husky still speaks (REGRESSION: +~450 MB per change, then a white page)', async () => {
+    const metered = name === 'webkit' && process.platform === 'win32';
+    it.skipIf(!metered)('graphics memory stays flat over 20 scene changes, every frame is drawn, and her husky still speaks (REGRESSION: +~450 MB per change, then a white page)' + (metered ? '' : skipped('by design, it reads the graphics process of WebKit on Windows')), async () => {
       const meter = gpuMeter();
       onTestFinished(meter.stop);
       const t = await open(engine.browser);

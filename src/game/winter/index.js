@@ -47,18 +47,21 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
   const applySettings = (s) => { el.style.setProperty('--w-k', s.text); sound?.levels(); hud?.calm(); };
 
   // Back (the phone's gesture or button) goes one page back in the telephone, closes what is open, then pauses; it leaves the winter only from the opening menu.
-  // One entry of our own stands in the history while the winter is open.
-  const mark = () => { try { globalThis.history?.pushState({ winter: 1 }, ''); } catch { /* no history here */ } };
+  // Our own entries stand in the history while the winter is open, as many as there are pages to go back through. They are laid
+  // when she touches something: Chrome's Back button skips an entry that a page adds by itself, and two in a row would leave the game.
+  const DEEP = 6, depth = () => Number(globalThis.history?.state?.winter) || 0;
+  const mark = () => { try { for (let i = depth() + 1; i <= DEEP; i++) globalThis.history?.pushState({ winter: i }, ''); } catch { /* no history here */ } };
   const back = () => {
     if (gone) return;
-    const top = g ? hud.sheets.lastElementChild : null; // over the opening menu too: the phone, with an invitation on it
-    if (!g || (g.inMenu && !top)) { if (g) g.exit(); else { exit(); onExit(); } return; }
-    mark();
+    if (!api.game) { api.exit(); onExit(); return; } // still loading: there is nothing yet to go back through
+    const top = hud.sheets.lastElementChild; // over the opening menu too: the phone, with an invitation on it
+    if (g.inMenu && !top) return g.exit();
+    if (!depth()) mark(); // the last of them: better one the browser may skip than none
     const page = top?.querySelector('.w-ph-head [data-back]:not([hidden])'); if (page) return page.click();
     if (top) top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' })); else g.menu.pause();
   };
   async function enter() {
-    mark(); globalThis.addEventListener('popstate', back);
+    mark(); globalThis.addEventListener('popstate', back); el.addEventListener('pointerup', mark); globalThis.addEventListener('keyup', mark);
     const bar = el.querySelector('.w-load u'), say = el.querySelector('.w-load p');
     const at = (n) => { bar.style.width = `${n}%`; };
     if (!webglReady()) { say.textContent = 'هذا الجهاز ما يگدر يعرض العالم الثلاثي الأبعاد. لعبتچ الأصلية كاملة وموجودة.'; const b = h('<button type="button" class="w-b is-main" style="pointer-events:auto">رجوع للعبة</button>'); b.onclick = () => onExit(); say.after(b); return; }
@@ -89,7 +92,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     if (gone) return;
     addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addHelp(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g);
     await addTogether(g, { pair, page: `${globalThis.location?.origin ?? ''}${globalThis.location?.pathname ?? ''}` });
-    if (gone) return g.dispose();
+    if (gone) return core.dispose();
     at(100);
     // the world is put together and every shader compiled side by side before the first frame asks for one
     g.update(1 / 60);
@@ -105,8 +108,8 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
   function exit() {
     if (gone) return;
     gone = true;
-    globalThis.removeEventListener('popstate', back);
-    if (globalThis.history?.state?.winter) globalThis.history.back();
+    globalThis.removeEventListener('popstate', back); globalThis.removeEventListener('keyup', mark);
+    if (depth()) globalThis.history.go(-depth());
     unsub?.();
     g?.dispose(); controls?.dispose(); sound?.dispose(); hud?.dispose(); stage?.dispose();
     api.game = null; g = null;

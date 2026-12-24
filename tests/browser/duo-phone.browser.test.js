@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** The full-screen phone between two real devices: the invitation, her no, its own keyboard, and what the marks under a letter may say. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eventually, openPair } from './lib-pair.js';
+import { eventually, openPair, noPair } from './lib-pair.js';
 
 const X = await openPair(5274), errors = X?.errors ?? [];
 let R, A;
@@ -10,7 +10,7 @@ afterAll(async () => { await X?.stop(); }, 60000);
 const PHONE = { w: 390, h: 844, hasTouch: true, isMobile: true };
 const invite = async () => { await R.ev(() => window.__w.game.duo.link.newInvite()); const l = await R.ev(() => window.__w.game.duo.link.invite.link); return l.slice(l.indexOf('#')); };
 
-describe.skipIf(!X)('the phone of two', () => {
+describe.skipIf(!X)('the phone of two' + noPair(), () => {
   it('an invitation says who asks and asks nothing of the device; a no ends it, and he is told', async () => {
     R = await X.device('ryan'); await R.ev(() => window.__w.game.duo.link.asOwner('test-owner-code-for-tests')); await R.until(() => window.__w.game.duo.link.state === 'on');
     const hash = await invite();
@@ -51,6 +51,11 @@ describe.skipIf(!X)('the phone of two', () => {
     await R.ev(() => window.__w.game.duo.link.write('وصلت؟')); await A.p.waitForSelector('text=وصلت؟'); expect(await text()).toBe('هچاي ');
     await A.p.click('.w-send'); await R.until(() => window.__w.game.duo.link.letters.at(-1).t === 'هچاي'); expect(await text()).toBe('');
   }, 60000);
+
+  it('words this device cannot keep are not lost: they come back to the field, and it says why', async () => {
+    await A.ev(() => { const L = window.__w.game.duo.link; window.realWrite = L.write; L.write = async () => { throw new Error('full'); }; }); await A.p.fill('[data-f="write"] textarea', 'كلام مهم'); await A.p.click('.w-send');
+    await A.p.waitForSelector('text=ما گدرنا نحفظ رسالتك'); expect(await A.p.inputValue('[data-f="write"] textarea')).toBe('كلام مهم'); await A.ev(() => { window.__w.game.duo.link.write = window.realWrite; }); await A.p.fill('[data-f="write"] textarea', '');
+  }, 30000);
 
   it('says sent, delivered and read only when each has happened', async () => {
     const mark = () => R.ev(() => [...document.querySelectorAll('.w-tick')].at(-1).dataset.st);

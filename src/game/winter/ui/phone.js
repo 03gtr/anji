@@ -108,6 +108,7 @@ export function addPhoneScreen(g) {
       const b = e.target.closest('button'), d = b?.dataset; if (!d) return;
       if ('x' in d) return s.close();
       sound.play('click');
+      if ('back' in d && shot.one !== undefined) { shot = {}; return draw(); }
       if ('back' in d) return go(page === 'chat' ? 'chats' : 'home');
       if ('real1' in d) { s.close(); return g.duo.open('chat'); }
       if (d.shot) { shot = { one: Number(d.shot) }; return draw(); } if (d.shotask) { shot = { one: Number(d.shotask), sure: true }; return draw(); } if (d.shotdrop) { g.dropShot(Number(d.shotdrop)); shot = {}; return draw(); }

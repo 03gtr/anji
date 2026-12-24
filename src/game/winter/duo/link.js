@@ -40,24 +40,26 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
 
   // ── what this device remembers ──
   const keep = async () => { await box.put('who', { role: L.role, mate: L.mate, claiming: doing?.claim ?? null, share: L.share, agreed }); };
-  L.start = async () => {
+  const recall = async () => {
     me = (await box.get('me')) ?? null;
     const w = await box.get('who');
     L.letters = (await box.letters()).sort(inOrder);
-    if (w) { L.role = w.role ?? null; L.mate = w.mate ?? null; L.share = { ...L.share, ...w.share }; agreed = w.agreed ?? null; if (w.claiming) doing = { claim: w.claiming }; }
+    L.role = w?.role ?? null; L.mate = w?.mate ?? null; L.share = { ...L.share, ...w?.share }; agreed = w?.agreed ?? null; doing = w?.claiming ? { claim: w.claiming } : null;
     spent = { ids: [], floor: 0, ...(await box.get('spent')) };
     order = (await box.get('lock')) ?? null; L.locking = Boolean(order);
-    const v = await box.get('invite'); if (v?.until > Date.now()) L.invite = v; else if (v && !(v.until > Date.now() - 10 * 60000)) await box.del('invite'); // over, but somebody may have said yes in its last minutes
-    L.loaded = true; emit('change'); emit('letters');
+    const v = await box.get('invite'); L.invite = null; if (v?.until > Date.now()) L.invite = v; else if (v && !(v.until > Date.now() - 10 * 60000)) await box.del('invite'); // over, but somebody may have said yes in its last minutes
+    await L.onRecall?.(); L.loaded = true; emit('change'); emit('letters');
     if (me && (L.role || doing)) connect();
     return L;
   };
+  L.start = recall;
   const identity = async () => { if (!me) { me = await newDevice(); await box.put('me', me); } return me; };
 
   // ── the connection ──
   function connect() {
     clearTimeout(timer);
     if (!alive || !server || ws) return;
+    sharing = 0; // the yes was for the line that is gone: a new one is a new question
     set({ state: 'connecting', problem: null });
     let s; try { s = new Socket(server); } catch { return again(); }
     ws = s; heard = Date.now();
@@ -84,7 +86,8 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
   };
   /** The device says there is no network. The browser does not close the line for that: without this it would look alive for most of a minute. */
   L.lost = () => { if (!alive || !ws) return; const was = L.state; drop(ws); tries = 0; if (was === 'on') emit('lost'); again(); };
-  L.here = () => { if (L.state === 'elsewhere') { L.state = 'off'; connect(); } };
+  /** «كمّل بهذه الصفحة»: what the other page wrote down meanwhile is read first, or this one would go on with what was true before it. */
+  L.here = async () => { if (L.state !== 'elsewhere') return; L.state = 'off'; await busy; await shelf; await recall(); };
   L.eyes = (on) => { shown = on; say({ t: 'eyes', on }); if (on) L.nudge(); };
   L.stop = () => { L.whereOff(); alive = false; clearTimeout(timer); clearTimeout(probe); clearTimeout(rest); clearInterval(pulse); clearTimeout(typeT); for (const p of pending.values()) p.end({ ok: false, why: 'closed' }); pending.clear(); const s = ws; ws = null; try { s?.close(1000); } catch { /* gone */ } };
   /**
@@ -224,6 +227,8 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
     // until her copy is back on this phone, what the room says about old letters is left with the room: it says it again
     async got(m) { if (L.hold) return; await changes(m.ids, (l) => (l?.me && l.st !== 'read' && !l.gone ? { ...l, st: 'got' } : null)); noted('got', m); },
     async read(m) { if (L.hold) return; await changes(m.ids, (l) => (l?.me && l.st !== 'read' && !l.gone ? { ...l, st: 'read' } : null)); noted('read', m); },
+    /** Nobody fetched it for thirty days and the room let it go: it can be sent again from here. */
+    async expired(m) { if (L.hold) return; await changes(m.ids, (l) => (l?.me && l.st === 'sent' && !l.gone ? { ...l, st: 'full' } : null)); noted('expired', m); },
     async unsend(m) {
       if (!ready()) return; // not held back for a copy that waits: the mark stays, and what comes from the copy does not cover it
       const hers = []; for (const id of m.ids.filter(isId)) if (typeof m.sigs?.[id] === 'string' && (await isSigned(L.mate.sign, m.sigs[id], 'unsend', id))) hers.push(id); // whoever wrote it signed that; the room cannot take one back by itself
@@ -241,7 +246,7 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
   /** His device, with the code only the owner has. */
   L.asOwner = (code, twice = false) => fresh({ owner: { code: String(code).trim(), again: twice } });
   /** `again`: a link for her new phone. The old one goes on working until he has confirmed the number of the new one. */
-  L.newInvite = async (again = false) => { if (L.role !== 'ryan' || L.state !== 'on' || L.paired !== again) return null; agreed = null; await keep(); const token = newToken(); L.invite = { token, link: await linkOf(token, me.pub, page), until: Date.now() + 30 * 60000 }; await box.put('invite', L.invite); L.claim = null; say({ t: 'invite', hash: await sha(await authOf(token)), ...(again ? { again: true } : {}) }); L.declined = 0; emit('change'); return L.invite; };
+  L.newInvite = async (again = false) => { if (L.role !== 'ryan' || L.state !== 'on' || L.paired !== again || L.door?.moving) return null; agreed = null; await keep(); const token = newToken(); L.invite = { token, link: await linkOf(token, me.pub, page), until: Date.now() + 30 * 60000 }; await box.put('invite', L.invite); L.claim = null; say({ t: 'invite', hash: await sha(await authOf(token)), ...(again ? { again: true } : {}) }); L.declined = 0; emit('change'); return L.invite; };
   L.dropInvite = async () => { L.invite = null; await box.del('invite'); say({ t: 'uninvite' }); emit('change'); };
   /** Before any yes: is the link good, and was it made by the device it names? No key is made and nothing is kept here for it. */
   const askRoom = (ask, link) => new Promise((ok) => { const v = readLink(link); if (!v) { set({ problem: 'link' }); return ok('link'); } if (L.role || L.paired || (doing && !doing.ask)) { set({ problem: 'already' }); return ok('already'); } fresh({ ask, link, ...v, end: ok }); });
@@ -313,7 +318,7 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
     } finally { flushing = false; }
   }
   L.write = async (text, g = null) => { const t = String(text).replace(/\r/g, '').trim().slice(0, TEXT_MAX); if (!t || !L.mate) return null; const now = L.now(), l = { id: newId(), at: now, w: now, me: true, st: 'wait', t, ...(g ? { g } : {}) }; await change(l.id, () => Object.assign(l, { at: Math.max(now, (L.letters.at(-1)?.at ?? 0) + 1) })); flush(); return l; };
-  L.retry = async (id) => { if (await change(id, (l) => (l?.st === 'full' ? { ...l, st: 'wait' } : null))) flush(); };
+  L.retry = async (id) => { handed.delete(id); if (await change(id, (l) => (l?.st === 'full' ? { ...l, st: 'wait' } : null))) flush(); };
   L.unread = () => L.letters.filter((l) => !l.me && l.st === 'new' && !l.gone).length;
   L.seen = async () => { const n = L.letters.filter((l) => !l.me && l.st === 'new').map((l) => l.id); if (n.length && (await changes(n, (l) => (l && !l.gone && l.st === 'new' ? { ...l, st: 'read', ...(L.share.read ? { owe: 'read' } : {}) } : null)))) settle(); };
   /** What the other one should still be told: repeated on every line until the room has it, so a letter read with no network is marked as read later. */

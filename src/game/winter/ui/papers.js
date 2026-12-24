@@ -17,7 +17,7 @@ export function openSheet(g, inner, { cls = '', onClose = null, title = '' } = {
   };
   el.addEventListener('keydown', key);
   // a page that redraws itself can drop the focus outside: the keys still belong to the sheet on top
-  const lost = (e) => { if (!el.contains(e.target) && g.hud.sheets.lastElementChild === el && (e.key === 'Escape' || e.key === 'Tab')) key(e); };
+  const lost = (e) => { if (!el.isConnected) return globalThis.removeEventListener('keydown', lost, true); /* the whole winter was closed under it */ if (!el.contains(e.target) && g.hud.sheets.lastElementChild === el && (e.key === 'Escape' || e.key === 'Tab')) key(e); };
   globalThis.addEventListener('keydown', lost, true);
   if (!title) { const n = el.querySelector('h2, h3')?.textContent; if (n) el.setAttribute('aria-label', n); }
   (el.querySelector('[data-first]') ?? el.querySelector('button'))?.focus({ preventScroll: true });

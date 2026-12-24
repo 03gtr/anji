@@ -2,6 +2,7 @@
  * The renderer and its one loop. Chooses a quality on its own, measures itself while it runs, and gives up resolution
  * before it gives up smoothness. Everything it takes from the browser it gives back in dispose().
  */
+import { world } from './materials.js';
 import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, SRGBColorSpace, Scene, WebGLRenderer } from 'three';
 
 export const TIERS = {
@@ -149,6 +150,7 @@ export function createStage(host, { tier = 'auto', onLost } = {}) {
       document.removeEventListener('visibilitychange', vis);
       canvas.removeEventListener('webglcontextlost', lost);
       scene.traverse((o) => { o.geometry?.dispose?.(); for (const m of [o.material].flat()) { if (!m?.dispose) continue; m.map?.dispose?.(); m.dispose(); } });
+      world.uNoise.value.dispose(); // shared by every material and kept for the next visit: this renderer's copy goes
       renderer.renderLists.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

@@ -101,7 +101,7 @@ export function gardenDressing(b, home) {
 
 /** The rooms, ready to walk into: built on the way in, given back on the way out. */
 export function createHome(g) {
-  let group = null, dress = null, textures = [];
+  let group = null, dress = null, family = null, textures = [];
   const mat = g.cells.material;
   const mesh = (fn) => { const b = new Batch(); fn(b); const m = new Mesh(b.geometry(), mat); m.castShadow = false; m.receiveShadow = false; return m; };
   const picture = (draw, w, h, x, y, z, yaw) => { const c = document.createElement('canvas'); c.width = 512; c.height = Math.round((512 * h) / w); const ctx = c.getContext('2d'); if (ctx) draw(ctx, c.width, c.height); const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: t })); m.material.color.setScalar(0.72); m.position.set(X + x, y, Z + z); m.rotation.y = yaw; textures.push(m); return m; };
@@ -128,9 +128,12 @@ export function createHome(g) {
       textures = [];
       const shots = (g.album?.() ?? []).slice(-6);
       for (let i = 0; i < 6; i++) { const s = shots[i]; group.add(picture((c, w, h) => { c.fillStyle = '#efe7d8'; c.fillRect(0, 0, w, h); if (s?.img) c.drawImage(s.img, 14, 14, w - 28, h - 28); else { c.fillStyle = '#cfc4ae'; c.fillRect(14, 14, w - 28, h - 28); } }, 0.78, 0.48, -5.95 + (i % 3) * 0.95, i < 3 ? 1.98 : 1.42, -4.89, 0)); }
-      group.add(picture((c, w, h) => { c.fillStyle = '#5b3f28'; c.fillRect(0, 0, w, h); c.fillStyle = '#e9dfcb'; c.fillRect(16, 16, w - 32, h - 32); const k = g.keepsakeImg?.(); if (k) { const r = Math.min((w - 48) / k.width, (h - 48) / k.height); c.drawImage(k, (w - k.width * r) / 2, (h - k.height * r) / 2, k.width * r, k.height * r); } else { c.fillStyle = '#b7a789'; c.fillRect(28, 28, w - 56, h - 56); c.fillStyle = '#8d7c5e'; for (let i = 0; i < 9; i++) c.fillRect(28 + (i * (w - 56)) / 9, 28, 3 + (i % 3) * 3, h - 56); } }, 1.05, 0.72, -5.99, 2.02, 2, Math.PI / 2));
+      const hearth = (k) => picture((c, w, h) => { c.fillStyle = '#5b3f28'; c.fillRect(0, 0, w, h); c.fillStyle = '#e9dfcb'; c.fillRect(16, 16, w - 32, h - 32); if (k) { const r = Math.min((w - 48) / k.width, (h - 48) / k.height); c.drawImage(k, (w - k.width * r) / 2, (h - k.height * r) / 2, k.width * r, k.height * r); } else { c.fillStyle = '#b7a789'; c.fillRect(28, 28, w - 56, h - 56); c.fillStyle = '#8d7c5e'; for (let i = 0; i < 9; i++) c.fillRect(28 + (i * (w - 56)) / 9, 28, 3 + (i % 3) * 3, h - 56); } }, 1.05, 0.72, -5.99, 2.02, 2, Math.PI / 2);
+      const own = g.keepsakeImg?.(); group.add(hearth(null)); family = own ? hearth(own) : null; if (family) { family.position.x += 0.002; group.add(family); }
     },
-    close() { if (!group) return; for (const m of textures) (m.material.map.dispose(), m.material.dispose()); textures = []; group.traverse((o) => o.geometry?.dispose()); group.removeFromParent(); group = null; dress = null; },
+    /** While a picture of the game is taken the frame stands empty: the photograph in it was promised to stay out of everything. */
+    veil(on) { if (family) family.visible = !on; },
+    close() { if (!group) return; for (const m of textures) (m.material.map.dispose(), m.material.dispose()); textures = []; group.traverse((o) => o.geometry?.dispose()); group.removeFromParent(); group = null; dress = null; family = null; },
     get isOpen() { return Boolean(group); },
   };
   return home;

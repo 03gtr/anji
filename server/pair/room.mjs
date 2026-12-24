@@ -86,10 +86,10 @@ const cleanFx = (e) => {
 };
 
 export function createRoom({ store, conns, now = Date.now, push = async () => 'error', owner = '', wake = () => {} }) {
-  let S = null, saving = Promise.resolve();
+  let S = null, saving = Promise.resolve(), due = 0;
   const blank = () => ({ v: 1, devices: {}, invite: null, claim: null, doc: freshDoc(), acts: { ryan: [], anji: [] }, notes: { ryan: {}, anji: {} }, where: {}, seq: 0, left: {}, pushed: {}, status: {}, declined: 0, wish: null, bars: {}, pass: { ryan: {}, anji: {} }, saves: { ryan: {}, anji: {} }, up: { ryan: {}, anji: {} }, gen: 0, sigs: { ryan: {}, anji: {} } });
   const load = async () => { S ??= { ...blank(), ...(await store.get('state')) }; return S; };
-  const save = () => { const copy = structuredClone(S); saving = saving.then(() => store.put('state', copy)); return saving; };
+  const save = () => { const copy = structuredClone(S); saving = saving.catch(() => {}).then(() => store.put('state', copy)); return saving; }; // one that failed does not stop the next
   // one thing at a time: a check and what follows from it are never interrupted by the other device's message
   let line = Promise.resolve();
   const turn = (f) => { const r = line.then(f); line = r.catch(() => {}); return r; };
@@ -99,6 +99,8 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const buckets = new WeakMap();
   /** A tap that lets `rate` through each second, `burst` at once. */
   const may = (c, k, rate, burst) => { const all = buckets.get(c) ?? buckets.set(c, {}).get(c), b = (all[k] ??= { n: burst, at: now() }); b.n = Math.min(burst, b.n + ((now() - b.at) / 1000) * rate); b.at = now(); if (b.n < 1) return false; b.n--; return true; };
+  /** What the two of them write by asking has one measure for each person, whatever the number of their lines: a stolen phone cannot use up the day's writes. */
+  const PEN = { ryan: {}, anji: {} }, pen = (who) => may(PEN[who], 'pen', 0.5, 120), WRITES = ['eyes', 'prefs', 'push-on', 'push-off', 'where-on', 'where-off', 'world', 'drop-saves', 'uninvite', 'read'];
   const at = (who) => [...conns()].find((c) => c.meta.who === who && !c.meta.over && c.meta.dev === S.devices[who]?.id) ?? null;
   const tell = (who, m) => { const c = at(who); if (c) c.send(m); return Boolean(c); };
   const both = (m) => ROLES.forEach((w) => tell(w, m));
@@ -113,7 +115,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const online = () => Object.fromEntries(ROLES.map((w) => [w, { on: Boolean(at(w)), world: inWorld(w), build: at(w)?.meta.build ?? null, as: as(w), said: S.status?.[w] ?? 'free' }]));
   const where = () => Object.fromEntries(ROLES.map((w) => [w, S.where[w] > now() ? S.where[w] : 0]));
   const presence = () => both({ t: 'online', online: online() });
-  const later = () => { const t = [S.invite?.until, S.claim?.until, ...Object.values(S.left).map((l) => l.at + LIMITS.grace), ...Object.values(S.where), S.sweep, S.ended ? S.ended + LIMITS.keep : 0].filter((x) => x > now()); for (const c of conns()) if (!c.meta.over) { if (!c.meta.who) t.push((c.meta.since ?? 0) + LIMITS.patience); else if (Number.isFinite(heard(c))) t.push(Math.max(heard(c) + LIMITS.silent, now() + 1)); } if (t.length) wake(Math.max(now() + 250, Math.min(...t) + 20)); };
+  const later = () => { const t = [S.invite?.until, S.claim?.until, ...Object.values(S.left).map((l) => l.at + LIMITS.grace), ...Object.values(S.where), S.sweep, S.ended ? S.ended + LIMITS.keep : 0].filter((x) => x > 0); for (const c of conns()) if (!c.meta.over) { if (!c.meta.who) { if (!c.meta.claiming) t.push((c.meta.since ?? 0) + LIMITS.patience); } else if (Number.isFinite(heard(c))) t.push(Math.max(heard(c) + LIMITS.silent, now() + 1)); } if (!t.length) return; const w = Math.max(now() + 250, Math.min(...t) + 20); if (due > now() && due <= w) return; /* what is due already is never put off by somebody at the door */ due = w; wake(w); };
 
   /** Knocks on a device that is not looking. Never twice for the same kind within a minute, never in quiet hours. */
   function knock(who, k) {
@@ -127,7 +129,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
     const key = `${who}:${k}`;
     if (now() - (S.pushed[key] ?? 0) < MIN) return 'soon';
     S.pushed[key] = now();
-    save();
+    task(save());
     const sub = d.push; // the push service may be slow: nobody waits for it
     return task(push(sub, { k }).then((r) => { if (r === 'gone') return turn(async () => { if (S.devices[who]?.push?.endpoint === sub.endpoint) { delete S.devices[who].push; tell(who, { t: 'push-gone' }); await save(); } return r; }); return r; }));
   }
@@ -146,9 +148,11 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const dropSaves = async (who) => { S.saves[who] = {}; S.up[who] = {}; const l = await store.list(`s:${who}:`); if (l.size) await store.del([...l.keys()]); };
   /** Her phone is shut out: its lines, its knocks, its place on the real map. Her seat, and all that is hers, stays hers. */
   async function lock(why, proof = null) {
-    const d = S.devices.anji; if (!d || d.locked) return;
-    d.locked = now(); d.why = why; delete d.push; S.where = {}; /* his yes was for that phone too: the new one is a new question */ if (proof) d.proof = proof; await dropUps('anji'); bar(d, parting(d)); await save();
-    for (const x of [...conns()]) if (x.meta.who === 'anji' && !x.meta.over) { const b = x.last, was = x.meta.world; shut(x, 4003, parting(d)); if (was) { S.left.anji = { at: now(), pos: b?.c && b.p === 'drive' ? [b.c[1], b.c[2], b.c[3]] : null }; await away('anji'); } }
+    const d = S.devices.anji; if (!d) return; if (d.locked) return save(); // said again: the first time it may not have been written down
+    d.locked = now(); d.why = why; delete d.push; S.where = {}; /* his yes was for that phone too: the new one is a new question */ if (proof) d.proof = proof; bar(d, parting(d));
+    // the lines first: they are cut also when nothing can be written down just now
+    const mine = [...conns()].filter((x) => x.meta.who === 'anji' && !x.meta.over); for (const x of mine) { shut(x, 4003, parting(d)); if (x.meta.world) leaves('anji', x); }
+    await save(); await dropUps('anji'); if (S.left.anji) await away('anji');
     both({ t: 'where-state', where: where() }); presence(); tellDoor();
   }
   /**
@@ -174,26 +178,31 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const dropParts = async (who, slot, gen) => { const l = await partsOf(who, slot, gen); if (l.size) await store.del([...l.keys()]); };
 
   const welcome = async (c, who) => {
-    for (const x of conns()) if (x !== c && x.meta.who === who && !x.meta.over) shut(x, 4001, 'elsewhere');
+    for (const x of conns()) if (x !== c && x.meta.who === who && !x.meta.over) { shut(x, 4001, 'elsewhere'); if (x.meta.world) leaves(who, x); }
+    const seen = hide(who); // her yes was for the line before this one
     Object.assign(c.meta, { who, dev: S.devices[who].id, n: null, eyes: true, world: false, in: now() }); c.keep();
     c.send({ t: 'you', who, v: PROTOCOL, now: now(), paired: paired(), mate: mate(who), invite: who === 'ryan' && S.invite ? S.invite.until : 0, claim: who === 'ryan' && S.claim && !S.claim.yes ? { sign: S.claim.sign, box: S.claim.box, mac: S.claim.mac } : null, declined: who === 'ryan' ? S.declined ?? 0 : 0, push: Boolean(S.devices[who].push), prefs: S.devices[who].prefs ?? PREFS, where: where(), doc: S.doc, online: online(), saves: shelf(who), ...(who === 'ryan' ? { door: door() } : {}) });
     for (const [k, p] of Object.entries(S.pass[who])) c.send({ t: 'pass', k, id: p.id, ct: p.ct });
     for (const [, l] of await store.list(`l:${who}:`)) c.send({ t: 'letter', id: l.id, seq: l.seq, at: l.at, ct: l.ct });
     for (const [t, ids] of Object.entries(S.notes[who])) for (let i = 0; i < ids.length; i += 200) c.send(note(who, t, ids.slice(i, i + 200)));
     looked(who);
-    await save(); presence(); later();
+    await save(); presence(); if (seen) tell(other(who), { t: 'where-state', where: where() }); later();
     if (who === 'ryan') await move(); // a move that was cut off after his yes goes on here
   };
+  /** Their place in the world, and the car they drove, are kept for a moment. */
+  const leaves = (who, c) => { const b = c.last; S.left[who] = { at: now(), pos: b?.c && b.p === 'drive' ? [b.c[1], b.c[2], b.c[3]] : null }; };
+  /** Being seen on the real map ends with the line it was allowed on. */
+  const hide = (who) => { const was = S.where[who] > now(); delete S.where[who]; return was; };
   /** Their line is gone, by closing or by silence. Their place in the world is kept for a moment. */
   async function broke(c) {
     const who = c.meta.who; c.meta.over = true;
     if (at(who)) return; // the same person, on a newer connection
-    if (c.meta.world) { const b = c.last; S.left[who] = { at: now(), pos: b?.c && b.p === 'drive' ? [b.c[1], b.c[2], b.c[3]] : null }; await save(); later(); }
-    presence();
+    const seen = hide(who); if (c.meta.world) leaves(who, c); if (seen || c.meta.world) { await save(); later(); }
+    presence(); if (seen) both({ t: 'where-state', where: where() });
   }
   /** They have seen what there is: the next thing may knock at once. */
   const looked = (who) => { for (const k of Object.keys(S.pushed)) if (k.startsWith(`${who}:`)) delete S.pushed[k]; };
-  /** Something the other should know even if they are away: a letter was read, or taken back. Kept until their device says it has it. */
+  /** Something the other should know even if they are away: a letter was read, taken back, or never fetched. Kept until their device says it has it. */
   const note = (who, t, ids) => (t === 'unsend' ? { t, ids, sigs: Object.fromEntries(ids.map((id) => [id, S.sigs[who][id] ?? ''])) } : { t, ids });
   /** False where there is no room for it: then whoever sent it is not told «kept», and says it again another time. */
   const leaveNote = async (who, t, ids) => { const all = [...new Set([...(S.notes[who][t] ?? []), ...ids])], fits = all.length <= LIMITS.notes; tell(who, note(who, t, ids)); if (fits || t === 'got') { S.notes[who][t] = all.slice(-LIMITS.notes); await save(); } return fits; };
@@ -230,9 +239,9 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       const ip = net(c.meta.ip);
       // long enough that nobody guesses it, so no count is kept for everybody together: strangers could use that to lock him out
       if (owner.length < LIMITS.code) return refuse(c, 'closed');
-      if (strikes(ip) >= LIMITS.tries) return refuse(c, 'wait');
+      if (strikes(`own ${ip}`) >= LIMITS.tries) return refuse(c, 'wait'); // counted by itself: a wrong link opened on the same network does not shut him out
       if (!isKey(m.sign) || !isKey(m.box) || !(await signedBy(m.sign, m.sig, said('owner', c.meta.n, m.sign, m.box)))) return refuse(c, 'bad');
-      if (!same(await sha(word(m.code)), await sha(owner))) { strike(ip); return refuse(c, 'code'); }
+      if (!same(await sha(word(m.code)), await sha(owner))) { strike(`own ${ip}`); return refuse(c, 'code'); }
       if (S.devices.ryan && m.again !== true) return refuse(c, 'exists');
       if (Object.hasOwn(S.bars, await sha(m.sign))) return refuse(c, 'old'); // a phone he moved away from comes back with new keys, or not at all
       if (S.devices.ryan) { await unpair('restarted'); if (S.devices.ryan.sign !== m.sign) bar(S.devices.ryan, 'replaced'); await dropUps('ryan'); for (const x of conns()) if (x.meta.who === 'ryan') shut(x, 4003, 'replaced'); }
@@ -277,7 +286,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       if (!who && !cl && Object.hasOwn(S.bars, m.id)) return refuse(c, S.bars[m.id]);
       if (!d || !(await signedBy(d.sign, m.sig, said('in', c.meta.n, m.id)))) return refuse(c, 'unknown');
       if (who && d.locked) return refuse(c, parting(d));
-      if (who) return welcome(c, who);
+      if (who) return pen(who) ? welcome(c, who) : shut(c, 4008, 'busy');
       c.meta.claiming = cl.id; c.keep();
       c.send({ t: 'claimed', mate: mate('anji'), until: cl.until, ...(cl.n ? { n: cl.n, sig: cl.sig } : {}) });
       await move();
@@ -301,6 +310,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const KNOWN = {
     async invite(c, who, m) {
       if (who !== 'ryan') return refuse(c, 'other');
+      if (S.claim?.yes) return refuse(c, 'gone'); // her new phone has his yes, and the old one is out: that comes first
       if (S.devices.anji && m.again !== true) return refuse(c, 'paired'); // hers is taken: only a link meant for her new phone may move it
       if (typeof m.hash !== 'string' || !/^[0-9a-f]{64}$/.test(m.hash) || !may(c, 'invite', 0.1, 6)) return refuse(c, 'bad');
       S.claim = null; S.declined = 0; S.invite = { hash: m.hash, until: now() + LIMITS.invite, ...(S.devices.anji ? { again: true } : {}) };
@@ -362,7 +372,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
     },
     async 'keep-part'(c, who, m) {
       const u = SLOTS.includes(m.slot) ? S.up[who][m.slot] : null;
-      if (!u || u.gen !== m.gen || !Number.isInteger(m.i) || m.i < 0 || m.i >= u.parts || !sealed(m.d, LIMITS.part)) return c.send({ t: 'keep-no', slot: m.slot, why: 'bad' });
+      if (!u || u.gen !== m.gen || !Number.isInteger(m.i) || m.i < 0 || m.i >= u.parts || !sealed(m.d, LIMITS.part) || !may(PEN[who], 'part', 0.5, 120)) return c.send({ t: 'keep-no', slot: m.slot, why: 'bad' });
       await store.put(`s:${who}:${m.slot}:${u.gen}:${String(m.i).padStart(3, '0')}`, m.d);
       c.send({ t: 'keep-got', slot: m.slot, gen: u.gen, i: m.i });
     },
@@ -405,7 +415,8 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       if (again) return c.send({ t: 'letter-ok', id: m.id, at: again.at });
       if (had.size >= LIMITS.letters) return c.send({ t: 'letter-no', id: m.id, why: 'full' });
       S.last = Math.max(now(), (S.last ?? 0) + 1); // two in one instant still have an order
-      const l = { id: m.id, seq: ++S.seq, at: S.last, ct: m.ct };
+      S.seq = Math.max(S.seq, ...[...had.values()].map((x) => x.seq)) + 1; // what is stored counts, also when the last number was not written down
+      const l = { id: m.id, seq: S.seq, at: S.last, ct: m.ct };
       await store.put(`l:${to}:${String(l.seq).padStart(12, '0')}`, l); S.sweep ??= l.at + LIMITS.keep + 1; await save(); later();
       c.send({ t: 'letter-ok', id: l.id, at: l.at });
       tell(to, { t: 'letter', ...l });
@@ -431,7 +442,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
     /** Their device has written down what a note said: it is not needed here any more. */
     async noted(c, who, m) {
       const l = S.notes[who][m.k];
-      if (!['got', 'read', 'unsend'].includes(m.k) || !Array.isArray(m.ids) || m.ids.length > 200 || !l) return;
+      if (!['got', 'read', 'unsend', 'expired'].includes(m.k) || !Array.isArray(m.ids) || m.ids.length > 200 || !l?.some((id) => m.ids.includes(id))) return;
       S.notes[who][m.k] = l.filter((id) => !m.ids.includes(id)); if (m.k === 'unsend') for (const id of m.ids) if (isId(id)) delete S.sigs[who][id]; await save();
       if (who === 'ryan') await move();
     },
@@ -531,6 +542,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
         if (!d || d.id !== c.meta.dev) return shut(c, 4003, S.bars[c.meta.dev] ?? 'unpaired');
         if (d.locked) return shut(c, 4003, parting(d));
         if (now() - c.meta.in > LIMITS.session) return shut(c, 4005, 'again'); // it signs in afresh by itself
+        if (!may(c, 'all', 60, 1200) || (WRITES.includes(m.t) && !pen(c.meta.who))) return shut(c, 4008, 'busy'); // far above what playing needs; the page comes back by itself
         if (Object.hasOwn(KNOWN, m.t)) await KNOWN[m.t](c, c.meta.who, m);
         return;
       }
@@ -542,7 +554,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       if (c.meta.who && !c.meta.over) await broke(c);
     },
     async alarm() {
-      await load();
+      await load(); due = 0;
       const t = now();
       for (const c of conns()) if (!c.meta.who && !c.meta.claiming && !c.meta.over && t - (c.meta.since ?? 0) > LIMITS.patience) shut(c, 4008, 'quiet');
       // a phone that lost its network says nothing: it is not «there» for ever, and what waits for it knocks
@@ -555,7 +567,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       if (ended) both({ t: 'where-state', where: where() });
       for (const w of ROLES) if (S.left[w] && S.left[w].at + LIMITS.grace <= t) await away(w);
       let next = null;
-      for (const w of ROLES) { const all = [...(await store.list(`l:${w}:`))], old = all.filter(([, l]) => t - l.at > LIMITS.keep).map(([k]) => k); if (old.length) await store.del(old); for (const [, l] of all) if (t - l.at <= LIMITS.keep) next = Math.min(next ?? Infinity, l.at + LIMITS.keep + 1); }
+      for (const w of ROLES) { const all = [...(await store.list(`l:${w}:`))], old = all.filter(([, l]) => t - l.at > LIMITS.keep); if (old.length) { await store.del(old.map(([k]) => k)); await leaveNote(other(w), 'expired', old.map(([, l]) => l.id)); } /* whoever wrote them is told, and can send them again */ for (const [, l] of all) if (t - l.at <= LIMITS.keep) next = Math.min(next ?? Infinity, l.at + LIMITS.keep + 1); }
       S.sweep = next; // the oldest one still waiting is what wakes the room next
       await move();
       await save(); later();
@@ -563,7 +575,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
     /** From the owner's own computer: a new chapter, an update. A kind only; the words are in the game. */
     async announce(code, k, from = '') {
       await load();
-      const ip = net(from);
+      const ip = `own ${net(from)}`;
       if (strikes(ip) >= LIMITS.tries) return { ok: false, why: 'wait' };
       if (owner.length < LIMITS.code || !same(await sha(word(code)), await sha(owner))) { strike(ip); return { ok: false, why: 'code' }; }
       if (!['mission', 'story', 'season', 'update', 'system'].includes(k)) return { ok: false, why: 'kind' };

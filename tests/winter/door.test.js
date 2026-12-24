@@ -325,3 +325,19 @@ describe('the sealed copy', () => {
     expect(judge({ keys: {} })).toBe('broken'); expect(judge(null)).toBe('broken'); expect(judge({ keys: { [SAVE_KEY]: '{' } })).toBe('broken'); expect(judge({ keys: { [SAVE_KEY]: JSON.stringify(defaultState(1)) } })).toBe('ok'); expect(judge({ keys: { [W_KEY]: JSON.stringify({ v: 1, w: { v: 99 } }) } })).toBe('newer');
   });
 });
+
+describe('what the review before the release found', () => {
+  const lost = async () => { const { r, a } = await pair(); played(a.store, 'anji', 1); await a.write('رسالة'); await until(() => a.letters[0].st !== 'wait'); await a.v.run(); await backed(a); a.stop(); a.v.stop(); await until(() => !r.theirs().on); const n = await phone(); played(n.store, 'mine', 9); await into(r, n, true); await until(() => n.v.st === 'offer' && n.v.key, 'the offer'); return { r, a, n }; };
+  it('brought back twice, what was on the phone before the first time can still come back', async () => {
+    const { n } = await lost(), mine = n.store.getItem(SAVE_KEY); expect((await n.v.restore()).ok).toBe(true); expect(main(n.store).flags.who).toBe('anji'); expect((await n.v.restore()).ok).toBe(true);
+    expect(n.v.undo()).toBe(true); expect(main(n.store).flags.who).toBe('anji'); expect(n.v.canUndo()).toBe(true); expect(n.v.undo()).toBe(true); expect(main(n.store).flags.who).toBe('mine'); expect(JSON.parse(n.store.getItem(SAVE_KEY)).flags).toEqual(JSON.parse(mine).flags); expect(n.v.canUndo()).toBe(false);
+  });
+  it('no room for her letters: the game on the phone is not touched, it says so, and it works when there is room', async () => {
+    const { n } = await lost(), was = n.store.getItem(SAVE_KEY), keep = n.box.keep; n.box.keep = async () => { throw new Error('full'); };
+    expect(await n.v.restore()).toEqual({ ok: false, why: 'room' }); expect(n.store.getItem(SAVE_KEY)).toBe(was); expect(n.v.canUndo()).toBe(false); expect(n.v.st).toBe('offer'); n.box.keep = keep;
+    expect((await n.v.restore()).ok).toBe(true); expect(main(n.store).flags.who).toBe('anji'); expect(n.letters.map((l) => l.t)).toContain('رسالة');
+  });
+  it('switched off while a copy is on its way: nothing of it arrives afterwards', async () => {
+    const { a } = await pair(); played(a.store, 'anji', 1); await a.write('رسالة'); await until(() => a.v.st === 'on' && !a.v.busy); const go = a.v.run(), off = a.v.off(); await Promise.all([go, off]); await pause(60); expect(state().saves.anji).toEqual({}); expect(state().up.anji).toEqual({}); expect([...host.kv.keys()].filter((k) => k.startsWith('s:anji:'))).toEqual([]);
+  });
+});

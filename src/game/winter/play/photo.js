@@ -68,7 +68,7 @@ export function addPhoto(g) {
   };
   function snap() {
     const got = g.subjects();
-    g.stage.render();
+    g.house?.veil(true); try { g.stage.render(); } finally { g.house?.veil(false); }
     const src = g.stage.renderer.domElement, c = document.createElement('canvas'); c.width = 480; c.height = 270;
     const k = Math.max(480 / src.width, 270 / src.height), w = src.width * k, hh = src.height * k;
     c.getContext('2d').drawImage(src, (480 - w) / 2, (270 - hh) / 2, w, hh);

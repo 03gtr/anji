@@ -16,8 +16,8 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
+import { openEngines } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 /** A finished original game (main save) — Season 2 opens with the ending. */
@@ -33,23 +33,7 @@ const S2_ACT1 = [
 ];
 const S2_EVIDENCE = ['e-register', 'e-copy', 'e-count', 'e-blank', 'e-moved', 'e-note', 'e-whisper'];
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    let last = '';
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch (e) {
-        last = `${channel}: ${String(e.message).split('\n')[0]}`;
-      }
-    }
-    return { reason: last };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 
 let server;
 let base;

@@ -4,7 +4,7 @@
  * chapter that was half played, the promise on the story's phone. Read from what is really stored, not from what is shown.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { openPair } from './lib-pair.js';
+import { openPair, noPair } from './lib-pair.js';
 
 const X = await openPair(5272);
 let R, A;
@@ -26,7 +26,7 @@ const same = (a, b, who) => {
 };
 const shared = async () => { await X.world(R, A); for (const [d, id] of [[R, 'ryan'], [A, 'anji']]) await d.ev((i) => { const g = window.__w.game; g.putAt(i, 'market', i === 'ryan' ? 1 : 3, 5, 0); }, id); };
 
-describe.skipIf(!X)('one’s own winter', () => {
+describe.skipIf(!X)('one’s own winter' + noPair(), () => {
   it('is where it was left, also when the page is closed on the way out', async () => {
     const before = await alone(A, 'anji'); await alone(R, 'ryan'); await shared();
     await R.ev(() => window.__w.game.duo.act({ do: 'clock', day: 40, hour: 22 }));

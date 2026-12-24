@@ -4,7 +4,7 @@
  * (server/pair/room.mjs) over real sockets. Skipped, and says why, where no Edge or Chrome with WebGL 2 can be opened.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { eventually, openPair } from './lib-pair.js';
+import { eventually, openPair, noPair } from './lib-pair.js';
 
 const X = await openPair(5270), browser = X?.browser;
 let host, R, A;
@@ -12,7 +12,7 @@ const errors = X?.errors ?? [], device = (n, hash = '') => X.device(n, { hash })
 beforeAll(async () => { await X?.start(); host = X?.host; }, 60000);
 afterAll(async () => { await X?.stop(); }, 60000);
 
-describe.skipIf(!browser)('two devices', () => {
+describe.skipIf(!browser)('two devices' + noPair(), () => {
   it('are joined by a link and a number, through the pages', async () => {
     R = await device('ryan');
     await R.p.click('[data-m="duo"]');

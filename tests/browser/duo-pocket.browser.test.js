@@ -4,7 +4,7 @@
  * no network, a question of the browser nobody answers, Back, the caret and the focus, and every size of screen.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eventually, openPair } from './lib-pair.js';
+import { eventually, openPair, noPair } from './lib-pair.js';
 
 const X = await openPair(5275), errors = X?.errors ?? [], KEY = `B${'A'.repeat(86)}`;
 let R, A;
@@ -15,7 +15,7 @@ const marks = (d) => d.ev(() => window.__w.game.duo.link.letters.filter((l) => l
 const write = (d, t) => d.ev((x) => window.__w.game.duo.link.write(x), t), left = (d) => d.ev(() => Boolean(document.body.dataset.exit));
 const off = async (d, who) => { await d.ctx.setOffline(true); X.host.conns().find((c) => c.meta.who === who)?.cut(); await d.until(() => window.__w.game.duo.link.state !== 'on'); }, on = async (d) => { await d.ctx.setOffline(false); await d.until(() => window.__w.game.duo.link.state === 'on', null, 40000); };
 
-describe.skipIf(!X)('the phone in rough use', () => {
+describe.skipIf(!X)('the phone in rough use' + noPair(), () => {
   it('forty unread letters open at once: in order, drawn a few times, all read, and he is told', async () => {
     await R.ev(async () => { for (let i = 1; i <= 40; i++) await window.__w.game.duo.link.write(`رسالة ${i}`); }); await A.until(() => window.__w.game.duo.link.unread() === 40, null, 40000);
     const r = await A.ev(async () => {

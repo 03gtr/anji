@@ -281,3 +281,18 @@ describe('what a mark under a letter is worth', () => {
     expect(back.size).toBeGreaterThan(5); expect(all.size).toBeGreaterThan(40);
   }, 60000);
 });
+
+describe('what the review before the release found', () => {
+  it('her place is not sent again by itself after a line that broke: the yes was for that line', async () => {
+    const { r, a } = await pair(); const got = []; r.on('where', (p) => got.push(p)); expect(a.whereOn(240)).toBe(true); await until(() => a.where.anji > 0 && r.where.anji > 0); await a.sendWhere({ la: 1, lo: 1 }); await until(() => got.length === 1);
+    a.lost(); await until(() => r.where.anji === 0, 'his page to hear that it ended'); await until(() => a.state === 'on'); expect(a.where.anji).toBe(0); await a.sendWhere({ la: 2, lo: 2 }); await new Promise((q) => setTimeout(q, 150)); expect(got).toHaveLength(1);
+  });
+  it('«go on here» goes on with what the other page wrote down meanwhile', async () => {
+    const { r, a } = await pair(), two = await client(a.box); await until(() => a.state === 'elsewhere'); await r.write('بالصفحة الثانية'); await until(() => two.letters.length === 1); expect(a.letters).toHaveLength(0);
+    await two.wipe(); await r.write('بعدها'); await until(() => two.letters.length === 1); await a.here(); await until(() => a.state === 'on'); expect(a.letters.map((l) => l.t)).toEqual(['بعدها']);
+  });
+  it('a letter nobody fetched for thirty days no longer says «sent», and can be sent again', async () => {
+    const { r, a } = await pair(); a.stop(); await until(() => !r.theirs().on); const l = await r.write('سلام'); await until(() => r.letters[0].st === 'sent'); const k = [...host.kv.keys()].find((x) => x.startsWith('l:anji:')), v = host.kv.get(k); host.kv.set(k, { ...v, at: v.at - 31 * 86400000 });
+    await host.room.alarm(); await until(() => r.letters[0].st === 'full', 'the word that it is gone'); await r.retry(l.id); await until(() => r.letters[0].st === 'sent'); const b = await client(a.box); await until(() => b.letters.length === 1); expect(b.letters[0].t).toBe('سلام');
+  });
+});

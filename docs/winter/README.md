@@ -45,6 +45,7 @@ No other key is ever written. A save from a newer version is read but never over
 
 ```bash
 npm run dev                                          # then press the winter button on the title screen
+npm test                                             # everything, group by group ([the gate](RELEASE.md#the-gate))
 npx vitest run tests/winter                          # rules, saves, cars, map
 npx vitest run tests/browser/winter.browser.test.js  # a real browser: open, play, save, leave
 npm run build                                        # dist/, offline check, private audit

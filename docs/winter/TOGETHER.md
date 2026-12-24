@@ -2,7 +2,7 @@
 
 How Ryan's device and Anji's device enter the same world. The game stays one game: nothing here is a second map, a second story or a second save.
 
-**The public game and the private world are two different things.** The address of the game is public: anybody who opens it plays the story alone, on their own save. The shared world is for two devices, and the address opens nothing of it. A visitor can send the room one thing only, a request for a link, which shows him a line on Ryan's screen and gives the visitor no answer about whether a pair exists.
+**The public game and the private world are two different things.** The address of the game is public: anybody who opens it plays the story alone, on their own save. The shared world is for two devices, and the address opens nothing of it. A visitor can ask for a link, which shows a line on Ryan's screen. Whatever else a visitor's device sends (a guess at the code, at a link, at a sign-in) is refused, and no answer says whether a pair exists.
 
 ## The parts
 
@@ -27,11 +27,11 @@ How Ryan's device and Anji's device enter the same world. The game stays one gam
 ## Decisions
 
 1. **One room for the whole server.** There are exactly two people. A list of rooms would be something to guess, search and leak.
-2. **The owner's code** opens the room the first time, and again after a lost phone. It lives in the host's secret store. It is at least 20 characters, wrong guesses are counted per address, and nobody else's guesses can lock Ryan out. Without it a stranger who finds the address can do nothing.
+2. **The owner's code** opens the room the first time, and again after a lost phone. It lives in the host's secret store. It is at least 20 characters, and wrong guesses are counted per network address, apart from wrong links. Five of them from one address close the code for that address for 15 minutes: somebody on the same Wi-Fi could make Ryan wait, nobody elsewhere can. Without it a stranger who finds the address can do nothing.
 3. **Pairing.** The invitation's secret stands after `#` in the link, so it reaches no server log. It works once and for 30 minutes. The number on her screen is typed on his: a link alone cannot prove who opened it. The number is worked out from both devices' keys and a value his device signs for hers, so the server cannot invent one, and his device accepts only the keys whose number he typed. At most three devices may try one invitation.
 4. **No passwords and no session tokens.** Each device holds a signing key that cannot be exported, and signs the server's fresh question at every connection.
 5. **Private words** are sealed with HPKE (RFC 9180, authenticated mode) by a maintained library. The server holds a sealed letter until it is delivered, at most 30 days, then deletes it. History lives on the two devices. Limit: no forward secrecy, so whoever takes an unlocked device can read what is on it.
-6. **Real location** is sealed the same way, passed on only while its owner's switch is on, and never stored. The yes lives in the open page: closing it, losing it or pressing stop ends it, and the server cannot switch it on. The game's own "nearby" uses game coordinates only.
+6. **Real location** is sealed the same way, passed on only while its owner's switch is on, and never stored. The yes lives in the open page: closing it, losing the line, opening a second page or pressing stop ends it, a new line needs a new yes, and the server cannot switch it on. The game's own "nearby" uses game coordinates only.
 7. **The real map** is drawn from the OpenStreetMap roads already in the game. No map company learns where anybody stands.
 8. **Who decides.** Each device owns its own body and the car it drives. The server owns everything two people could disagree about: seats, invitations, mission steps, scores. Every such move carries an id, so a repeated one counts once.
 9. **Chapters together** are a live follow-along (`duo/watch.js`). One plays, in their own save. The other's device rebuilds the same scene in 3D from what arrives ten times a second (people, cars, camera, words, objectives, sky), says what they would choose, and can send the hints. The one who plays decides. The companion's save is never written. A chapter agreed on while one is outside begins when both are in the world. Limit: a few props that a scene builds by hand (the van's load, for instance) are not drawn on the companion's side.
@@ -49,15 +49,16 @@ How Ryan's device and Anji's device enter the same world. The game stays one gam
 
 ## What the server can see
 
-That two devices exist, when they are online, game positions, mission steps, message sizes and times, and the push address each browser gave. Not words, not real places, not photographs.
+That two devices exist, when they are online, game positions, mission steps, message sizes and times, and the push address each browser gave. Not letters, not real places, not photographs. While a chapter is followed together, the lines of the story that the scene shows and the choices made in it pass through the room unsealed, and are not kept.
 
 ## The invitation, step by step
 
 1. Ryan presses «ادعو أنجي» and shares or copies the link. It works once, for 30 minutes.
 2. She opens it and sees who invites her and what it is. Looking spends nothing, and the page asks the browser for nothing.
 3. «لا، شكراً» ends the invitation and he is told. «أقبل الدعوة» makes her device's key and shows six digits.
+   The link is spent at that moment, by her yes.
 4. He types the digits. Only then are the two paired, and only then does his device say she accepted.
-   The link is spent at that moment. One that was declined, cancelled, used or older than 30 minutes is refused by the room.
+   A link that was declined, cancelled, used or older than 30 minutes is refused by the room.
 5. Her welcome page offers notifications and real location, each with its own button, each optional. Allowing location shares it with nobody: sharing is a separate switch, off every time the page is opened.
 
 ## The door
@@ -114,7 +115,7 @@ A save lives in the browser of one phone. So that a lost phone does not take it 
 - **An earlier copy** stays beside the newest for at least a day, also after «كمّلي بلا النسخة», and can be brought back from the same page.
 - **Wiping all letters** wipes them from the copies too. One letter taken back leaves the copies with the next one, and the earlier copy within a day or so.
 - **Leaving, and the end of the pair:** leaving asks whether to delete the copy. When he ends the pair, hers waits thirty days for her to come back and is then deleted.
-- **Coming back:** every part is fetched, its sum checked, opened, and its version and shape checked before one letter is written. A damaged newest copy gives way to the earlier one, and she is told. A line that breaks half way writes nothing. What was on the phone before is put aside and can be brought back once. A copy written by a later version of the game asks for the page to be refreshed.
+- **Coming back:** every part is fetched, its sum checked, opened, and its version and shape checked before one letter is written. A damaged newest copy gives way to the earlier one, and she is told. A line that breaks half way writes nothing. What was on the phone before is put aside and can be brought back. After a second copy, what stood there before the first one is still kept and comes back after it. A copy written by a later version of the game asks for the page to be refreshed.
 - **A new phone never writes over the old copy** before she chose to restore it or to go on without it.
 - **The key on paper:** «بيّنه» shows eight groups of four. It is needed only if both phones are lost.
 

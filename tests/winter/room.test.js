@@ -368,3 +368,63 @@ describe('rough hands', () => {
   it('a stranger who says nothing is shown out', async () => { const c = await connect(); T += LIMITS.patience + 1; await room.alarm(); expect(c.closed[1]).toBe('quiet'); });
   it('a move with a poisoned name is refused', async () => { const p = await pair(); await go(p); expect((await move(p.r, { do: 'constructor' })).why).toBe('bad'); expect((await move(p.r, { do: 'mission', id: '__proto__' })).why).toBe('bad'); });
 });
+
+describe('what the review before the release found', () => {
+  const kept = () => store.m.get('state');
+  /** The host's storage refuses the next `k` writes of the state. */
+  const refuseWrites = (k) => { const put = store.put; store.put = (key, v) => { if (key === 'state' && k-- > 0) return Promise.reject(new Error('quota')); return put(key, v); }; };
+  it('a write the host refused does not stop the ones after it: her lost phone stays shut out when the room wakes', async () => {
+    const p = await pair(); refuseWrites(1); await p.r.say({ t: 'status', s: 'busy' }).catch(() => {});
+    await p.r.say({ t: 'lock', sign: p.A.sign, sig: await p.R.by('lock', p.A.sign) }); expect(p.a.closed[0]).toBe(4003); expect(kept().devices.anji.locked).toBeGreaterThan(0);
+    room = make(); expect((await enter(p.A)).last('no').why).toMatch(/^revoked /);
+  });
+  it('a lock that could not be written down cuts the line all the same, is not confirmed to him, and is written when he says it again', async () => {
+    const p = await pair(), order = { t: 'lock', sign: p.A.sign, sig: await p.R.by('lock', p.A.sign) }; refuseWrites(1);
+    await p.r.say(order).catch(() => {}); expect(p.a.closed[0]).toBe(4003); expect(p.r.last('door')?.door.locked ?? 0).toBe(0); expect(kept().devices.anji.locked).toBeUndefined();
+    await p.r.say(order); expect(kept().devices.anji.locked).toBeGreaterThan(0); expect(p.r.last('door').door.locked).toBeGreaterThan(0);
+  });
+  it('a letter never takes the number of one that is waiting, though the count was not written down', async () => {
+    const p = await pair(); await p.a.leave(); refuseWrites(1);
+    await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }).catch(() => {}); room = make(); const r = await enter(p.R); await r.say({ t: 'letter', id: 'letter-02', ct: 'QUJE' });
+    expect([...store.list('l:anji:').values()].map((l) => l.id)).toEqual(['letter-01', 'letter-02']);
+  });
+  it('being seen on the real map ends with the line, by breaking or by a second page, and the other is told', async () => {
+    const p = await pair(); await p.a.say({ t: 'where-on', min: 240 }); expect(p.r.last('where-state').where.anji).toBeGreaterThan(T);
+    await p.a.leave(); await room.settled(); expect(p.r.last('where-state').where.anji).toBe(0); expect(kept().where.anji).toBeUndefined();
+    const b = await enter(p.A), got = p.r.got.filter((m) => m.t === 'where').length; expect(b.last('you').where.anji).toBe(0); await b.say({ t: 'where', ct: 'cGxhY2U' }); expect(p.r.got.filter((m) => m.t === 'where')).toHaveLength(got);
+    await b.say({ t: 'where-on', min: 60 }); const c = await enter(p.A); expect(c.last('you').where.anji).toBe(0); expect(p.r.last('where-state').where.anji).toBe(0);
+  });
+  it('one phone cannot use up the day’s writes, on one line or on many, and what it does costs the other nothing', async () => {
+    const p = await pair(); let n = 0; const put = store.put; store.put = (k, v) => { n++; return put(k, v); };
+    for (let i = 0; i < 400 && !p.a.closed; i++) await p.a.say({ t: 'eyes', on: i % 2 === 1 }); expect(p.a.closed).toEqual([4008, 'busy']); expect(n).toBeLessThan(130);
+    n = 0; for (let i = 0; i < 20; i++) await enter(p.A); expect(n).toBeLessThan(5);
+    await p.r.say({ t: 'eyes', on: false }); expect(p.r.closed).toBe(null); T += 60000; expect((await enter(p.A)).last('you').who).toBe('anji');
+  });
+  it('five hundred letters fetched at once are not taken for an attack', async () => {
+    const p = await pair(); await p.a.leave(); for (let i = 0; i < LIMITS.letters; i++) { T += 1100; await p.r.say({ t: 'letter', id: `letter-${1000 + i}`, ct: 'QUJD' }); }
+    const b = await enter(p.A); for (const l of b.got.filter((m) => m.t === 'letter')) await room.message(b, JSON.stringify({ t: 'got', seqs: [l.seq] })); await room.settled(); expect(b.closed).toBe(null); expect(store.list('l:anji:').size).toBe(0);
+  }, 30000);
+  it('her car is let go also when a second page takes her line and stays outside', async () => {
+    const p = await pair(); await go(p); await move(p.a, { do: 'seat', car: 'zefiro', seat: 'driver' }); const seats = () => JSON.stringify(kept().doc.seats); expect(seats()).toContain('anji');
+    await enter(p.A); T += LIMITS.grace + 1; await room.alarm(); expect(seats()).not.toContain('anji');
+  });
+  it('strangers at the door do not put off what is due', async () => {
+    let at = 0; room = createRoom({ store, conns: () => list.filter((c) => !c.gone), now: () => T, owner: OWNER, wake: (t) => { at = t; } });
+    const p = await pair(); await go(p); await p.a.leave(); T += LIMITS.grace + 30; for (let i = 0; i < 20; i++) { T += 10; await connect(`9.9.9.${i}`); } expect(at).toBeLessThanOrEqual(T + 250); T = Math.max(T, at); await room.alarm(); expect(kept().left).toEqual({});
+  });
+  it('a room with somebody waiting for an answer sleeps until there is something to do', async () => {
+    let at = 0; room = createRoom({ store, conns: () => list.filter((c) => !c.gone), now: () => T, owner: OWNER, wake: (t) => { at = t; } });
+    const r = await asOwner(await device()); await r.say({ t: 'invite', hash: await sha('s') }); await claim(await device(), 's'); T += LIMITS.patience + 1000; await room.alarm(); expect(at - T).toBeGreaterThan(60000);
+  });
+  it('while her new phone has his yes, another link does not take it back', async () => {
+    const p = await pair(), N = await device(); await p.a.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); await p.r.say({ t: 'invite', hash: await sha('two'), again: true }); const n = await claim(N, 'two'); await p.r.say({ t: 'approve', sign: N.sign }); expect(p.r.last('door').door.moving).toBe(true);
+    await p.r.say({ t: 'invite', hash: await sha('three'), again: true }); expect(p.r.last('no').why).toBe('gone'); await p.r.say({ t: 'got', seqs: [p.r.last('letter').seq] }); expect(n.last('you')).toMatchObject({ who: 'anji', paired: true });
+  });
+  it('wrong links from his own network do not shut him out of his own code', async () => {
+    for (let i = 0; i < LIMITS.tries + 1; i++) await claim(await device(), 'guess', '5.5.5.5'); expect((await claim(await device(), 'guess', '5.5.5.5')).last('no').why).toBe('wait'); expect((await asOwner(await device(), OWNER, { ip: '5.5.5.5' })).last('you').who).toBe('ryan');
+  });
+  it('whoever wrote a letter that nobody fetched for thirty days is told, until their device has it', async () => {
+    const p = await pair(); await p.a.leave(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); T += LIMITS.keep + 1; await room.alarm(); await room.settled(); expect(kept().notes.ryan.expired).toEqual(['letter-01']);
+    const r = await enter(p.R); expect(r.last('expired').ids).toEqual(['letter-01']); await r.say({ t: 'noted', k: 'expired', ids: ['letter-01'] }); expect(kept().notes.ryan.expired).toEqual([]);
+  });
+});

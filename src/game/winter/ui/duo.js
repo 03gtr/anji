@@ -31,7 +31,7 @@ const TICK = { wait: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/>', s
 const LONG = 600;
 const TITLE = { who: 'جهات الاتصال', calls: 'المكالمات', album: 'الصور', invite: 'دعوة', welcome: 'أهلاً', home: 'إحنا', pair: 'ربط الجهازين', chat: 'رسايلنا', plans: 'نطلع سوة', other: 'مكان ثاني', missions: 'مهمات لاثنين', games: 'نلعب', chapters: 'الحچاية سوة', feed: 'الإشعارات', privacy: 'الإعدادات', alerts: 'إشعارات الجهاز', vault: 'النسخة الاحتياطية' };
 /** What the vault answers, said plainly. */
-const COPY = { line: 'الخط انقطع. ما تغيّر شي، جرّب مرة ثانية.', key: 'هذا المفتاح ما يفتح النسخة. ما تغيّر شي.', code: 'المفتاح ٣٢ حرف ورقم، بثمن مجاميع. تأكد منه.', wait: 'المفتاح بعده ما وصل من الجهاز الثاني.', broken: 'النسخة تالفة وما تنقرا، فما نزّلنا منها شي.', newer: 'النسخة من إصدار أحدث من هذي اللعبة. حدّث الصفحة وجرّب.', room: 'ماكو مكان كافي على هذا الجهاز. ما تغيّر شي.', none: 'ماكو نسخة محفوظة.', big: 'أكبر من المسموح، فما انحفظت.', bad: 'الخادم ما قبلها. نجرّب بعد شوية.', error: 'صار خلل، وما انحفظت.', off: 'مو شغّالة هسه.' };
+const COPY = { line: 'الخط انقطع. ما تغيّر شي، جرّب مرة ثانية.', key: 'هذا المفتاح ما يفتح النسخة. ما تغيّر شي.', code: 'المفتاح ٣٢ حرف ورقم، بثمن مجاميع. تأكد منه.', wait: 'المفتاح بعده ما وصل من الجهاز الثاني.', broken: 'النسخة تالفة وما تنقرا، فما نزّلنا منها شي.', newer: 'النسخة من إصدار أحدث من هذي اللعبة. حدّث الصفحة وجرّب.', room: 'ماكو مكان كافي على هذا الجهاز. ما تغيّر شي.', keep: 'ما گدرنا نحفظ رسالتك على هذا الجهاز، فرجعناها للخانة. فضّي مكان أو حدّث الصفحة.', none: 'ماكو نسخة محفوظة.', big: 'أكبر من المسموح، فما انحفظت.', bad: 'الخادم ما قبلها. نجرّب بعد شوية.', error: 'صار خلل، وما انحفظت.', off: 'مو شغّالة هسه.' };
 const STATE = { wait: 'بانتظار الخط', sent: 'اندزت', got: 'وصلت', read: 'انقرت', full: 'ما اندزت' };
 const PROBLEM = {
   code: 'الرمز مو صحيح.', wait: 'محاولات هواي. انتظر ربع ساعة وجرّب.', exists: 'أكو جهاز ثاني مسجّل لريان. إذا هذا بداله، أشّر «انقل ريان لهذا الجهاز».', closed: 'الخادم بعده ما مجهّز برمز المالك.', invite: 'الرابط انتهى أو انستعمل. اطلب رابط جديد.', self: 'هذا نفس الجهاز اللي سوّى الرابط. افتحه من جهاز ثاني.', refused: 'الربط انرفض من الجهاز الثاني.', late: 'خلص وقت الربط. اطلب رابط جديد.',
@@ -111,7 +111,7 @@ export function addDuoScreen(g, D, L, { push: vapid = '', vault: V } = {}) {
       if (L.role === 'ryan' && L.bound()) {
         const d = L.door ?? {}, sure = (k, t, a) => (pick === k ? `<span class="w-row">${B(`data-a="${k}" ${off}`, t, 'is-main')}${B('data-a="calm"', 'لا')}</span>` : a);
         return `${bad}<p class="w-ph-q">الباب بيدك: إنت بس تقرر منو من الأجهزة يدخل. جوّه، أنجي حرة بكل شي بلا إذن.</p>
-          ${d.wish ? `<div class="w-ph-ask"><h3>طلب تلفون جديد</h3><p>${d.sure ? 'الطلب من تلفون أنجي المربوط نفسه.' : 'الطلب من جهاز مو معروف، وأي واحد يفتح اللعبة يگدر يدزه. تأكد من أنجي بصوتها أول.'} (${when(d.wish)})</p><div class="w-row">${B(`data-a="replace" ${off}`, 'سوّي رابط إلها', 'is-main')}${B(`data-a="nowish" ${off}`, 'مو هي. لا تخبّرني ليوم')}</div></div>` : ''}
+          ${d.wish && !d.moving ? `<div class="w-ph-ask"><h3>طلب تلفون جديد</h3><p>${d.sure ? 'الطلب من تلفون أنجي المربوط نفسه.' : 'الطلب من جهاز مو معروف، وأي واحد يفتح اللعبة يگدر يدزه. تأكد من أنجي بصوتها أول.'} (${when(d.wish)})</p><div class="w-row">${B(`data-a="replace" ${off}`, 'سوّي رابط إلها', 'is-main')}${B(`data-a="nowish" ${off}`, 'مو هي. لا تخبّرني ليوم')}</div></div>` : ''}
           ${asks()}
           <div class="w-list"><div><b>تلفون أنجي</b><p role="status">${d.moving ? 'الجديد انقبل والقديم انقفل. ننتظر آخر رسايل القديم توصل لهذا الجهاز…' : L.locked ? `${d.why === 'left' ? 'طلعت بإيدها من تلفونها.' : 'مقفول.'} مكانها وتقدّمها محفوظين، وترجع برابط جديد.` : `مربوط${d.at ? ` من ${when(d.at)}` : ''}. ماكو جهاز ثالث يگدر يدخل.`}</p>${d.moving || L.claim || L.invite || d.wish || L.locking ? '' : B(`data-a="replace" ${off}`, 'تلفون جديد لأنجي')}</div>
           ${L.locked ? '' : `<div><b>ضاع أو انباگ؟</b><p>ينقفل فوراً: لا رسايل، لا إشعارات، لا دخول، حتى لو چان مفتوح. من يتصل تنمسح مفاتيحه ورسايله. مكان أنجي يبقى إلها. اقفله قبل ما تسوّي رابط الجديد: الرابط وحده يطلّعه، بس ما يمسح رسايله.</p>${L.locking ? `<p class="is-bad" role="alert">بعده ما انقفل. الأمر محفوظ هنا، وينفّذ أول ما يوصل الخط للخادم. خلّي هذي الصفحة مفتوحة.</p>${B('data-a="unlock"', 'تراجع')}` : pick === 'lock' ? `<span class="w-row">${B('data-a="lock"', 'أكيد، اقفله', 'is-main')}${B('data-a="calm"', 'لا')}</span>` : B('data-a="asklock"', 'اقفل تلفونها')}</div>`}
@@ -257,13 +257,14 @@ export function addDuoScreen(g, D, L, { push: vapid = '', vault: V } = {}) {
   };
   /** The copy comes back, and the game opens again with it. */
   const bring = async (code, early = false) => {
-    const r = await V.restore(code, early); if (!r.ok) { note = COPY[r.why] ?? COPY.error; return; }
+    const r = await V.restore(code, early).catch(() => ({ ok: false, why: 'error' })); if (!r.ok) { note = COPY[r.why] ?? COPY.error; return; }
     const t = r.missed.length ? 'رجع تقدّمك. جزء من النسخة ما انفتح' : 'رجعت لعبتك كاملة'; note = `${t}${r.older && !early ? ' (من نسخة أقدم: الأخيرة چانت تالفة)' : ''}. نفتحها من جديد…`;
     D.toast(note, 'good', 2600); setTimeout(V.reload, 1200);
   };
   const F = {
     copykey: (t, i) => { i.value = ''; return bring(t).then(draw); },
-    async write(t, i) { i.value = ''; draft = ''; mark = null; grow(i); await L.write(t); },  async accept(t) { pick = null; page = 'pair'; await L.accept(t); draw(); }, async owner(t, i, f) { code = ''; await L.asOwner(t, f.elements.twice.checked); i.value = ''; draw(); },
+    /** The words leave the field when they are written down on this device; if they cannot be, they come back to it. */
+    async write(t, i) { i.value = ''; draft = ''; mark = null; grow(i); let ok = null; try { ok = await L.write(t); } catch { /* the device keeps nothing now */ } if (ok) return; draft = [t, draft].filter(Boolean).join('\n'); if (i.isConnected) { i.value = draft; grow(i); } D.toast(COPY.keep, 'hint', 4200); },  async accept(t) { pick = null; page = 'pair'; await L.accept(t); draw(); }, async owner(t, i, f) { code = ''; await L.asOwner(t, f.elements.twice.checked); i.value = ''; draw(); },
     async check(t) { const r = await L.check(t); note = { wrong: 'مو هذا الرقم.', over: 'خمس مرات غلط. الرابط انلغى للأمان.', gone: 'الجهاز راح.' }[r] ?? ''; draw(); },
   };
   D.open = (p = 'home') => {

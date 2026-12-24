@@ -4,7 +4,7 @@
  * map with its two separate permissions. Two real browser profiles and the real room; the position is simulated.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { eventually, openPair } from './lib-pair.js';
+import { eventually, openPair, noPair } from './lib-pair.js';
 
 const X = await openPair(5271);
 let R, A;
@@ -13,7 +13,7 @@ beforeAll(async () => { if (!X) return; await X.start(); [R, A] = await X.pair({
 afterAll(async () => { await X?.stop(); }, 60000);
 const act = (d, m) => d.ev((x) => window.__w.game.duo.act(x), m), doc = (d) => d.ev(() => window.__w.game.duo.link.doc);
 
-describe.skipIf(!X)('two devices, together', () => {
+describe.skipIf(!X)('two devices, together' + noPair(), () => {
   it('an invitation can be answered with another place, and moves nobody', async () => {
     const at = await A.ev(() => window.__w.game.pos('anji'));
     expect((await act(R, { do: 'plan', k: 'walk', place: 'church' })).ok).toBe(true);

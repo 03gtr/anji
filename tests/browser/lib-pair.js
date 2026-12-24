@@ -3,6 +3,7 @@ import { createServer } from 'vite';
 import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import { startHost } from '../../server/pair/host.mjs';
+import { skipped } from './lib-engines.js';
 import { GL_ARGS, noCard, saySkipped } from './lib-gl.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -11,6 +12,9 @@ export const eventually = async (f, ms = 15000) => { const end = Date.now() + ms
 /** How a device stands, for a wait that ran out: its line, and whether the page still draws (a wait looks once a frame). */
 const told = (p) => p.evaluate(async () => { const L = window.__w?.game?.duo?.link, t = performance.now(), frame = await Promise.race([new Promise((r) => requestAnimationFrame(() => r(Math.round(performance.now() - t)))), new Promise((r) => setTimeout(r, 3000, 'none in 3 s'))]); return JSON.stringify({ line: L?.state, problem: L?.problem, network: navigator.onLine, hidden: document.hidden, frame }); }).catch((x) => x.message);
 
+let missing = '';
+/** Why there is no pair, for the name of the suite it takes along; '' when there is one. */
+export const noPair = () => skipped(missing);
 /** null (and why, on the console) where there is no Edge or Chrome that draws with a graphics card (lib-gl.js). PAIR_BROWSER=webkit runs the same suites in the engine of every iPhone. */
 export async function openPair(port) {
   let browser = null, why = 'no browser';
@@ -21,7 +25,7 @@ export async function openPair(port) {
     why = await noCard(browser);
     if (why) { await browser.close(); browser = null; }
   }
-  if (!browser) { saySkipped('two devices', why); return null; }
+  if (!browser) { missing = why; saySkipped('two devices', why); return null; }
   const errors = [], X = { browser, errors, host: null, server: null, base: '' };
   X.start = async () => {
     X.host = await startHost({ owner: 'test-owner-code-for-tests' });

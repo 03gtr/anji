@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
+import { skipped } from './lib-engines.js';
 import { GL_ARGS, noCard, saySkipped } from './lib-gl.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -78,7 +79,7 @@ const save = async (page) => {
   return at;
 };
 
-describe.skipIf(!browser)(`the winter in a browser${why ? ` (${why})` : ''}`, () => {
+describe.skipIf(!browser)(`the winter in a browser${skipped(why)}`, () => {
   it('is fetched only when its door is opened, plays, saves to its own place, and leaves nothing behind', async () => {
     const { page, errors, asked } = await title();
     expect(asked.some((u) => /game\/winter|three/.test(u))).toBe(false);
@@ -251,6 +252,57 @@ describe.skipIf(!browser)(`the winter in a browser${why ? ` (${why})` : ''}`, ()
     expect(await page.$('.w-canvas')).toBe(null);
     expect(errors).toEqual([]);
   }, 180000);
+
+  it('Back while it is still loading goes home at once, and it opens again as if nothing had been', async () => {
+    const { page, errors } = await title({ w: 390, h: 844, touch: true });
+    let free; const held = new Promise((ok) => { free = ok; });
+    await page.route(/\.glb(\?|$)/, async (r) => { await held; await r.continue().catch(() => {}); });
+    const before = await page.evaluate(() => history.length);
+    await page.click('[data-act="winter"]');
+    await page.waitForFunction(() => document.querySelector('.w-canvas') && parseFloat(document.querySelector('.w-load u')?.style.width) >= 12);
+    await page.goBack();
+    await page.waitForSelector('[data-act="winter"]'); expect(await page.$('.winter')).toBe(null);
+    free(); await page.waitForTimeout(1500); expect(await page.$('.winter')).toBe(null); expect(await page.evaluate(() => history.state?.winter ?? 0)).toBe(0);
+    await enter(page); expect(await page.evaluate(() => history.length - 1)).toBeGreaterThanOrEqual(before);
+    await page.goBack(); await page.waitForSelector('[data-act="winter"]');
+    // reloaded inside it: the title opens, and Back has nothing of the winter left to go through
+    await enter(page); expect(await page.evaluate(() => history.state.winter)).toBeGreaterThan(1); await page.reload(); await page.waitForSelector('[data-act="winter"]'); await page.waitForFunction(() => !history.state?.winter);
+    await enter(page); await page.goBack(); await page.waitForSelector('[data-act="winter"]'); expect(errors).toEqual([]);
+  }, 120000);
+
+  it('in her phone Back goes picture → album → home, one page at a time, with nothing touched in between', async () => {
+    const { page, errors } = await title({ w: 390, h: 844, touch: true });
+    const px = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#ff00ff'; x.fillRect(0, 0, 32, 32); return c.toDataURL('image/jpeg'); });
+    await page.evaluate((src) => localStorage.setItem('snooki-game:w1:album', JSON.stringify([{ src, id: null, t: 'لقطة', at: '' }])), px);
+    const out = async () => { await enter(page); await page.click('[data-m="explore"]'); await page.waitForSelector('[data-w="pause"]'); await page.waitForFunction(() => !document.querySelector('.w-fade.is-on')); };
+    await out(); await page.click('[data-w="pause"]'); await page.click('[data-p="menu"]'); await page.waitForSelector('.w-menu'); await page.click('[data-m="exit"]'); await page.waitForSelector('[data-act="winter"]');
+    await page.evaluate(() => { const f = JSON.parse(localStorage.getItem('snooki-game:w1')); Object.assign(f.w, { apart: true, hour: 15, free: true, scene: null, who: 'anji' }); localStorage.setItem('snooki-game:w1', JSON.stringify(f)); });
+    await out(); await page.waitForSelector('.w-phb:not([hidden])', { timeout: 15000 }); await page.click('.w-phb'); await page.click('.w-ph-body [data-go="album"]'); await page.click('.w-ph-body [data-shot]');
+    // the entries were laid by touches, before: Chrome skips the ones a page adds by itself
+    expect(await page.evaluate(() => history.state.winter)).toBeGreaterThanOrEqual(5);
+    const seen = () => page.evaluate(() => [Boolean(document.querySelector('.w-ph')), document.querySelector('.w-ph-title')?.textContent ?? null, Boolean(document.querySelector('.w-ph-body [data-shotask]'))]);
+    const album = (await seen())[1]; expect((await seen())[2]).toBe(true);
+    await page.goBack(); expect(await seen()).toEqual([true, album, false]); await page.goBack(); expect((await seen())[1]).not.toBe(album); await page.goBack(); await page.waitForFunction(() => !document.querySelector('.w-ph'));
+    expect(errors).toEqual([]);
+  }, 120000);
+
+  it('the family photograph stays on the wall and out of every picture that is taken; alone, the real map speaks of no other player', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 520 } }); contexts.push(ctx); const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}dev/winter.html?tier=low`); await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 90000 });
+    const r = await page.evaluate(async () => {
+      const g = window.__w.game; g.w.done = ['dawn']; g.menu.close(); await g.free({ from: 'menu' }); const H = g.house, cam = g.stage.camera;
+      const c = document.createElement('canvas'); c.width = 200; c.height = 140; const x = c.getContext('2d'); x.fillStyle = '#ff00ff'; x.fillRect(0, 0, 200, 140);
+      await g.setKeepsake(await new Promise((ok) => c.toBlob(ok, 'image/png'))); while (!g.keepsakeImg()) await new Promise((q) => setTimeout(q, 20));
+      H.open(); H.pictures();
+      const look = () => { cam.position.set(H.X - 4.4, 2.02, H.Z + 2); cam.lookAt(H.X - 6, 2.02, H.Z + 2); cam.updateMatrixWorld(); };
+      const pink = (im) => { const k = document.createElement('canvas'); k.width = 480; k.height = 270; const y = k.getContext('2d'); y.drawImage(im, 0, 0, 480, 270); const d = y.getImageData(0, 0, 480, 270).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 90 && d[i + 2] > 90 && d[i + 1] < d[i] * 0.55) n++; return n; };
+      const onWall = () => { look(); g.stage.render(); return pink(g.stage.renderer.domElement); };
+      const before = onWall(); g.photo(true); look(); document.querySelector('.w-shotui [data-s]').click(); const after = onWall(), i = new Image(); i.src = g.album().at(-1).src; await i.decode();
+      return { before, after, taken: pink(i), photos: g.album().length };
+    });
+    expect(r.before).toBeGreaterThan(5000); expect(r.after).toBeGreaterThan(5000); expect(r.photos).toBe(1); expect(r.taken).toBe(0);
+    await page.evaluate(() => { window.__w.game.photo(false); window.__w.game.realMap(); }); const words = await page.textContent('.w-real'); expect(words).toContain('موقعك يبقى على هذا الجهاز'); expect(words).not.toMatch(/اللاعب الآخر|other player/); expect(errors).toEqual([]);
+  }, 120000);
 
   it('opens also when the graphics driver never says that its shaders are ready', async () => {
     const { page, errors } = await title();

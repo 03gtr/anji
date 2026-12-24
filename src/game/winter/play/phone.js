@@ -103,7 +103,7 @@ export function addPhone(g) {
     p.sent.push(l.id); p.sent = p.sent.slice(-200); if (l.id === 'g2') away = false;
     api.write(l.from, l.t, l.r);
   });
-  const vis = () => { if (document.hidden) g.alerts.away(() => { if (!g.freeOn) return null; const u = P().log.filter((m) => m.new).at(-1); if (u) return `رسالة من ${g.names(u.w)} تنتظرچ.`; const n = g.story.next(); return n?.chapter === 'c6' ? `«${n.title}» تنتظرچ بالقرية.` : null; }); else { g.alerts.back(); P().seen = Date.now(); } };
+  const vis = () => { if (document.hidden) g.alerts.away(() => { if (!g.freeOn) return null; const u = P().log.filter((m) => m.new).at(-1); if (u) return `من الحچاية: رسالة من ${g.names(u.w)} تنتظرچ.`; const n = g.story.next(); return n?.chapter === 'c6' ? `«${n.title}» تنتظرچ بالقرية.` : null; }); else { g.alerts.back(); P().seen = Date.now(); } };
   document.addEventListener('visibilitychange', vis);
   const old = g.dispose; g.dispose = () => { g.alerts.back(); document.removeEventListener('visibilitychange', vis); old(); };
   addPhoneScreen(g);

@@ -50,7 +50,8 @@ builds):
 ## Test and build
 
 ```bash
-npm test                # 586 unit, content, app-flow, visual and real-browser tests (Vitest, 22 files)
+npm test                # every group, with a table of passed, failed and skipped (needs Edge, Playwright's WebKit and a graphics card)
+npm run test:unit       # only what needs no browser
                         # the browser file drives an installed Edge/Chrome (playwright-core, no download)
                         # and is skipped, with the reason shown, if neither can be launched
 npm run build           # PUBLIC build in dist/: no private art/memories + offline check + private audit

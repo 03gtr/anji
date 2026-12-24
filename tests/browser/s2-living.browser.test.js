@@ -12,9 +12,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { openEngines } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null;
@@ -27,22 +27,7 @@ const M1 = Array.from({ length: 11 }, (_, i) => `mission:s2-${String(i + 1).padS
 // the board, by taps: each cell cycles its options from empty (who: ريان, صبري, لمى · to: صبري, لمى, برا · said: سكوت, عيادة, يخبي)
 const ANSWER = { sun: { who: 1, to: 1, said: 1 }, mon: { who: 2, to: 2, said: 2 }, tue: { who: 3, to: 3, said: 3 } };
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch {
-        // next channel
-      }
-    }
-    return { reason: 'no chromium channel' };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 let server;
 let base;
 beforeAll(async () => {

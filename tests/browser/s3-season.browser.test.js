@@ -13,9 +13,9 @@
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'vite';
-import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { openEngines, skipped } from './lib-engines.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR || null;
@@ -27,22 +27,7 @@ const AFTER = [
 const S2_DONE = Array.from({ length: 17 }, (_, i) => `mission:s2-${String(i + 1).padStart(2, '0')}`);
 const S3_UPTO = (n) => Array.from({ length: n }, (_, i) => `mission:s3-0${i + 1}`);
 
-async function launch(name) {
-  try {
-    if (name === 'webkit') return { browser: await webkit.launch({ headless: true }) };
-    for (const channel of ['msedge', 'chrome']) {
-      try {
-        return { browser: await chromium.launch({ channel, headless: true }) };
-      } catch {
-        // next channel
-      }
-    }
-    return { reason: 'no chromium channel' };
-  } catch (e) {
-    return { reason: String(e.message).split('\n')[0] };
-  }
-}
-const engines = { chromium: await launch('chromium'), webkit: await launch('webkit') };
+const engines = await openEngines();
 let server;
 let base;
 beforeAll(async () => {
@@ -153,7 +138,7 @@ const PLACES = [
 
 for (const [name, engine] of Object.entries(engines)) {
   const label = name === 'chromium' ? 'Edge' : 'WebKit';
-  describe.skipIf(!engine.browser)(`Season 3 in ${label}`, () => {
+  describe.skipIf(!engine.browser)(`Season 3 in ${label}${skipped(engine.reason)}`, () => {
     it.each(PLACES.map(([s, n], i) => [i + 1, s, n]))('place %i (%s): loads, draws, its opening plays through, no error', async (i, scene, n) => {
       const t = await open(engine.browser, { width: 390, height: 844, scene, flags: S3_UPTO(n) });
       await t.page.waitForTimeout(1200);
