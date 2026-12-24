@@ -194,12 +194,23 @@ async function getCaught(t) {
   await t.page.waitForFunction(() => window.__mg?.state?.react, null, { timeout: 30000, polling: 50 }).finally(() => release(t));
   return mg(t);
 }
-/** The careful player, deciding from what the page shows, acting through the real controls. */
+/**
+ * The careful player, deciding from what the page shows, acting through the real controls. It gives up when she has
+ * come no further for two minutes, never after a number of looks: a machine that draws slowly plays the same walk in
+ * more of them (WebKit alone: about 1250). `end.told` says how it went, for a failure (M04_LOG=file keeps it always).
+ */
 async function followCarefully(t, late = []) {
+  const began = Date.now();
+  const from = await mg(t);
   let holding = 0;
-  for (let i = 0; i < 2400; i++) {
+  let far = -1;
+  let until = began + 120000;
+  let looks = 0;
+  while (Date.now() < until) {
     const s = await mg(t);
     if (!s || s.done) break;
+    looks++;
+    if (s.x > far + 1) (far = s.x), (until = Date.now() + 120000);
     if (s.react) {
       // the page is driven from outside: a stall in the driver (seen in WebKit: several seconds) can make the
       // careful player late. That is the game's own restart: wait for it, note it, and go on from the last cover.
@@ -223,7 +234,10 @@ async function followCarefully(t, late = []) {
     await t.page.waitForTimeout(30);
   }
   if (holding) await release(t);
-  return mg(t);
+  const end = await mg(t);
+  const told = `${looks} looks, ${((Date.now() - began) / 1000).toFixed(1)} s by the clock, ${(end.time - from.time).toFixed(1)} s in the game, furthest ${Math.round(far)}, late: ${late.join(', ') || 'never'}, now ${JSON.stringify({ x: Math.round(end.x), hidden: end.hidden, sister: end.sister, react: end.react })}`;
+  if (process.env.M04_LOG) fs.appendFileSync(process.env.M04_LOG, `${told}\n`);
+  return { ...end, told };
 }
 
 for (const [name, engine] of Object.entries(engines)) {
@@ -301,7 +315,7 @@ for (const [name, engine] of Object.entries(engines)) {
         }, 400);
         const late = [];
         const end = await followCarefully(t, late).finally(() => clearInterval(watch));
-        expect(end.done).toBe(true);
+        expect(end.done, end.told).toBe(true);
         if (late.length) console.info(`[s2-m04 ${tag}] the driver was late ${late.length}× (restarts: ${late.join(", ")})`);
         expect(end.caught + end.lost).toBe(1 + late.length); // every restart is one the game reported, nothing else
         await t.page.waitForSelector('.mg [data-act="done"]', { timeout: 15000 });

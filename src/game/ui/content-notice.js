@@ -4,7 +4,8 @@
  * registered (loaded), its map location is built, and its unlock condition
  * holds. Both answers acknowledge it (a story flag, so it survives reloads and
  * backups); nothing is reloaded, reset or forced. It waits while a menu,
- * puzzle or cinematic is open and never covers the main menu.
+ * puzzle or cinematic is open and never covers the main menu; one opening over
+ * the card takes it away unanswered, and it comes back when that closes.
  */
 import { check } from '../core/conditions.js';
 import { SCENES } from '../data/scenes/index.js';
@@ -54,7 +55,19 @@ export function showContentNotice(app, sceneId, host) {
           <button type="button" class="btn btn-small btn-primary" data-go>استكشفي هسه</button>
           <button type="button" class="btn btn-small btn-ghost" data-later>بعدين</button>
         </div></aside>`);
+    // the card belongs to the world: a menu, puzzle or minigame opening over it takes it away, as the
+    // next-objective card's does (it sat above the journal and covered its tabs). It was not answered,
+    // so it waits again. A dialogue leaves it: that sits at the bottom.
+    const off = scope.sub(
+      app.bus.on('overlay', ({ kinds }) => {
+        if (!kinds.some((k) => k !== 'overlay-dialogue')) return;
+        off();
+        card.remove();
+        wait();
+      }),
+    );
     const done = () => {
+      off();
       game.setFlag(noticeFlag(pack));
       card.remove();
     };
@@ -70,8 +83,10 @@ export function showContentNotice(app, sceneId, host) {
     host.append(card);
     return true;
   };
-  if (tryShow()) return;
-  const id = scope.interval(() => {
-    if (tryShow()) clearInterval(id);
-  }, 1500);
+  const wait = () => {
+    const id = scope.interval(() => {
+      if (tryShow()) clearInterval(id);
+    }, 1500);
+  };
+  if (!tryShow()) wait();
 }

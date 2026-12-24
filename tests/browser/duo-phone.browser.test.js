@@ -60,8 +60,8 @@ describe.skipIf(!X)('the phone of two' + noPair(), () => {
   it('says sent, delivered and read only when each has happened', async () => {
     const mark = () => R.ev(() => [...document.querySelectorAll('.w-tick')].at(-1).dataset.st);
     // she closes the game: the letter waits in the room, and nothing here says otherwise
-    const url = A.p.url().split('#')[0]; await A.p.goto('about:blank'); await A.p.close(); // left as a person leaves it: close() alone kills the page without its last events, and WebKit may then hold its line open, mute, for minutes
-    await R.until(() => !window.__w.game.duo.link.theirs().on);
+    const url = A.p.url().split('#')[0]; await A.p.goto('about:blank'); // left as a person leaves it, and the browser itself closes her line
+    await R.until(() => !window.__w.game.duo.link.theirs().on); await A.p.close(); // only now: close() kills the page, and in WebKit a goodbye still on its way died with it
     await R.ev(() => window.__w.game.duo.open('chat')); await R.p.fill('[data-f="write"] textarea', 'سطر أول'); await R.p.keyboard.press('Shift+Enter'); await R.p.keyboard.type('two'); await R.p.keyboard.press('Enter');
     await eventually(async () => (await mark()) === 'sent'); await R.p.waitForTimeout(700); expect(await mark()).toBe('sent'); expect(await R.p.textContent('.w-net')).toContain('مو متصلة');
     // she opens it again: it arrives, and is not «read» while she has not opened the letters

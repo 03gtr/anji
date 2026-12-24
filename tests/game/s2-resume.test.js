@@ -7,6 +7,7 @@
  *      re-saved her unchanged spot, and on every tab hide outside Season 2.
  * D3 — the Season 2 notice appeared under the next-objective card (same place on screen) instead of
  *      waiting for it to be dismissed.
+ * D4 — (2026-12-24) the notice, already up, stayed above a journal opened over it and covered its tabs.
  *
  * Each session below is built the way the app builds one: a fresh load of the same storage.
  */
@@ -14,6 +15,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createGame } from '../../src/game/core/game.js';
 import { createSaveManager, defaultState, SAVE_KEY } from '../../src/game/core/save.js';
 import { createS2Store, S2_KEY } from '../../src/game/core/s2-store.js';
+import { createBus } from '../../src/game/core/bus.js';
+import { createScope } from '../../src/game/core/scope.js';
+import { createOverlays } from '../../src/game/ui/overlay.js';
 import { dueNotice, showContentNotice } from '../../src/game/ui/content-notice.js';
 import { memoryStorage } from '../helpers.js';
 
@@ -219,8 +223,9 @@ describe('D3: the Season 2 notice waits for the next-objective card', () => {
     const scope = {
       on: (el, ev, fn) => el.addEventListener(ev, fn),
       interval: (fn, ms) => setInterval(fn, ms),
+      sub: (off) => off,
     };
-    return { game, scope, overlays: { count: 0 }, audio: { play() {} }, go: vi.fn() };
+    return { game, scope, bus: createBus(), overlays: { count: 0 }, audio: { play() {} }, go: vi.fn() };
   }
 
   it('REGRESSION: while the card is up the notice is not shown; once «تمام» removes it, the notice appears', () => {
@@ -250,5 +255,58 @@ describe('D3: the Season 2 notice waits for the next-objective card', () => {
     document.body.append(host);
     showContentNotice(app, 'final', host);
     expect(host.querySelector('.pack-notice')).not.toBeNull();
+  });
+
+  // the app's own overlay stack, bus and scope: what opens over the card is what a player opens
+  function openWorld() {
+    const app = noticeApp();
+    app.scope = createScope();
+    const layer = document.createElement('div');
+    const host = document.createElement('div');
+    document.body.append(host, layer);
+    app.overlays = createOverlays(layer, app.bus);
+    const open = (className) => {
+      let close;
+      app.overlays.open((el, o) => { close = o.close; }, { className });
+      return close;
+    };
+    return { app, host, open, card: () => host.querySelector('.pack-notice') };
+  }
+
+  it('REGRESSION (D4): a menu opened over the notice takes it away unanswered; it comes back once, and still answers', () => {
+    vi.useFakeTimers();
+    const { app, host, open, card } = openWorld();
+    showContentNotice(app, 'final', host);
+    expect(card()).not.toBeNull();
+    for (let i = 0; i < 2; i++) {
+      const close = open('overlay-panel');
+      expect(card()).toBeNull(); // nothing of it above the journal
+      vi.advanceTimersByTime(6000);
+      expect(card()).toBeNull();
+      expect(app.game.flag('notice:s2')).toBeFalsy(); // not an answer
+      close();
+      vi.advanceTimersByTime(1500);
+      expect(host.querySelectorAll('.pack-notice')).toHaveLength(1);
+    }
+    card().querySelector('[data-later]').click();
+    expect(app.game.flag('notice:s2')).toBeTruthy();
+    open('overlay-panel')();
+    vi.advanceTimersByTime(6000);
+    expect(card()).toBeNull(); // answered: never again
+    expect(app.bus.count('overlay')).toBe(0); // nothing left listening
+  });
+
+  it('a dialogue leaves the notice up; leaving the place ends its wait and its listener', () => {
+    vi.useFakeTimers();
+    const { app, host, open, card } = openWorld();
+    showContentNotice(app, 'final', host);
+    open('overlay-dialogue')();
+    expect(card()).not.toBeNull();
+    const close = open('overlay-panel');
+    app.scope.dispose();
+    close();
+    vi.advanceTimersByTime(6000);
+    expect(card()).toBeNull();
+    expect(app.bus.count('overlay')).toBe(0);
   });
 });
