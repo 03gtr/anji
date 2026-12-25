@@ -72,7 +72,7 @@ describe.skipIf(!X)('two devices, together' + noPair(), () => {
     await act(R, { do: 'mission', id: 'road' }); await A.until(() => window.__w.game.duo.link.doc.mission?.id === 'road'); expect((await act(R, { do: 'step', id: 'in' })).why).toBe('apart');
     await R.ev(async () => { const g = window.__w.game; g.park(g.out, 'market', {}); await g.enter('ryan', g.out, 'driver'); }); await A.until(() => window.__w.game.duo.seatOf('ryan')?.seat === 'driver');
     await A.ev(async () => { const g = window.__w.game; await g.enter('anji', g.duo.seatOf('ryan').car, 'front'); }); await R.until(() => window.__w.game.actors.anji.car);
-    expect((await act(A, { do: 'step', id: 'in' })).ok).toBe(true); await R.until(() => window.__w.game.duo.link.doc.mission.done.length === 1);
+    expect((await act(A, { do: 'step', id: 'in' })).ok).toBe(true); for (const d of [R, A]) await d.until(() => window.__w.game.duo.link.doc.mission.done.length === 1); // both are read below
     const [his, hers] = await Promise.all([R, A].map((d) => d.ev(() => { const o = window.__w.game.duo.goal(); return [o.text, Boolean(o.at)]; }))); expect(his[1]).toBe(false); expect(hers[1]).toBe(true); expect(his[0]).not.toContain('المدرسة'); expect(hers[0]).toContain('المدرسة');
     await R.ev(() => { const g = window.__w.game, [x, z] = g.SITES.school.road; g.putCar(g.me.car.id, x, z, 0); }); await A.until(() => window.__w.game.duo.link.doc.mission.done.length === 2);
     await act(R, { do: 'quit' }); await A.ev(() => window.__w.game.leave()); await R.ev(() => window.__w.game.leave()); for (const d of [R, A]) await d.until(() => !window.__w.game.me.car);

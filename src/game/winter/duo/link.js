@@ -20,6 +20,7 @@ const queued = (l) => (l.me && l.st === 'wait' && !l.gone ? 1 : 0), inOrder = (a
 export function createLink({ server, box, page = '', Socket = globalThis.WebSocket, beat = 20000 }) {
   const subs = new Map(), pending = new Map();
   const L = { door: null, locked: false, locking: false, saves: {}, again: false, state: 'off', loaded: false, role: null, mate: null, paired: false, online: { ryan: {}, anji: {} }, doc: freshDoc(), where: { ryan: 0, anji: 0 }, push: false, prefs: null, letters: [], invite: null, problem: null, typing: false, skew: 0, panel: { set: false, salt: null }, share: { read: true, typing: true } };
+  let gaveUp = 0; // how often she said «not now»: a try that had not begun by then does not begin
   let me = null, ws = null, tries = 0, timer = 0, pulse = 0, heard = 0, alive = true, inWorld = null, doing = null, shown = true, busy = Promise.resolve(), typeT = 0, probe = 0;
   let via = null; // hers: the link her keys came with (its hash). The same one opened again leads straight in
   let was = null, making = false; // his: the keys her seat had before these, for what was still on its way; and whether a link is being made
@@ -68,11 +69,12 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
     sharing = 0; // the yes was for the line that is gone: a new one is a new question
     set({ state: 'connecting', problem: null });
     let s; try { s = new Socket(server); } catch { return again(); }
-    ws = s; heard = Date.now();
+    ws = s; heard = Date.now(); let up = false; s.onopen = () => { up = true; };
     clearInterval(pulse); pulse = setInterval(() => { if (ws !== s) return; if (Date.now() - heard > beat * 2.4) { drop(s); if (L.state === 'on') emit('lost'); return again(); } if (s.readyState === 1) s.send('ping'); }, beat);
     s.onmessage = (e) => { if (ws !== s) return; heard = Date.now(); let m; try { m = JSON.parse(e.data); } catch { return; } if (m === 'pong') return; busy = busy.then(() => (ws === s ? hear(m) : null)).catch((x) => console.error('[winter] duo', x)); };
     s.onclose = (e) => { if (ws !== s) return; ws = null; clearInterval(pulse); busy = busy.then(() => closed(e.code, e.reason)); };
-    s.onerror = () => {};
+    // a line that never opened is over with its error: not everything that runs this says «close» after it, and she would wait most of a minute
+    s.onerror = () => { if (!up && ws === s) s.onclose({ code: 1006, reason: '' }); };
   }
   const drop = (s) => { if (ws === s) ws = null; clearInterval(pulse); try { s.close(); } catch { /* it was closing */ } };
   function again(soon = false) { if (!alive || ws || !(L.role || doing)) return; set({ state: 'connecting', online: { ryan: {}, anji: {} } }); clearTimeout(timer); timer = setTimeout(connect, soon ? 60 : WAIT[Math.min(tries++, WAIT.length - 1)] * (0.8 + Math.random() * 0.4)); }
@@ -262,11 +264,12 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
    * `seen` is waited for first, so that a preview nobody looks at is not taken for her coming in. → 'in', or why not.
    */
   L.enter = async (link, seen = async () => {}) => {
-    await begun.catch(() => {}); const v = readLink(link); if (!v) { set({ problem: 'link' }); return 'link'; }
+    const asked = gaveUp; await begun.catch(() => {}); const v = readLink(link); if (!v) { set({ problem: 'link' }); return 'link'; }
     const of = await sha(await authOf(v.token)), here = async () => { if (L.role === 'ryan') return 'self'; if (L.role !== 'anji' || via !== of) return null; if (L.state === 'elsewhere') await L.here(); return 'in'; };
     const now1 = await here(); if (now1) return now1;
     await seen(); await busy; await shelf; if (!L.role && !doing) await recall().catch(() => {}); // while nobody looked at this page, another one of this phone may have come in
-    return (await here()) ?? new Promise((end) => { fresh({ link: { ...v, of, end } }); });
+    const now2 = await here(); if (now2) return now2; if (gaveUp !== asked) return 'off';
+    return new Promise((end) => { fresh({ link: { ...v, of, end } }); });
   };
   // ── his panel: 'ok', or why not: 'wrong' | 'wait' | 'weak' | 'code' | 'panel' (it closed meanwhile) | 'line' ──
   const ended = (r) => { const f = answer; answer = null; f?.(r); };
@@ -279,7 +282,7 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
   L.panelShut = () => { proof = null; say({ t: 'panel-close' }); emit('change'); };
   /** She does not wait for it any longer. */
   L.giveUp = async () => {
-    const q = doing?.link; doing = null; clearTimeout(timer); if (ws) drop(ws); tries = 0;
+    gaveUp++; const q = doing?.link; doing = null; clearTimeout(timer); if (ws) drop(ws); tries = 0;
     if (L.role && L.mate) again(); else set({ state: 'off', problem: null }); // the two are a pair: giving up on a try is not giving up on that
     q?.end('off');
   };

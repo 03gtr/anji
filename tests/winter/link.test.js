@@ -326,6 +326,14 @@ describe('«حديقة أنجي»: opening the link is all she does', () => {
     const r = await owner(), link = await linkOf1(r), a = await client(); host.refuse(true); const p = a.enter(link); await new Promise((q) => setTimeout(q, 120)); expect(a.state).toBe('connecting'); host.refuse(false); a.nudge(); expect(await p).toBe('in');
     const b = await client(); host.refuse(true); const q = b.enter(link); await until(() => b.state === 'connecting'); await b.giveUp(); expect(await q).toBe('off'); expect([b.state, b.role]).toEqual(['off', null]); host.refuse(false);
   });
+  it('a line that fails with an error and never says that it is closed (Node 22.23): the link goes on by itself all the same', async () => {
+    let failed = 0; class Mute { constructor(u) { if (failed) return new WebSocket(u); failed++; this.readyState = 0; setTimeout(() => this.onerror?.({}), 5); } send() {} close() {} }
+    const r = await owner(), link = await linkOf1(r), a = createLink({ server: host.url, box: memoryBox(), page: 'https://game.example/', Socket: Mute }); links.push(a); await a.start(); expect(await a.enter(link)).toBe('in'); expect(failed).toBe(1);
+  });
+  it('«not now» before the try has even begun: it does not go on behind her back, and the link is as good as before', async () => {
+    const r = await owner(), link = await linkOf1(r), a = await client(); let look; const p = a.enter(link, () => new Promise((ok) => { look = ok; })); await until(() => look); await a.giveUp(); look(); expect(await p).toBe('off'); await new Promise((q) => setTimeout(q, 120));
+    expect([a.state, a.role]).toEqual(['off', null]); expect(host.kv.get('state').devices.anji).toBeUndefined(); expect(await a.enter(link)).toBe('in');
+  });
   it('an old link tapped in the chat does not put her out, and says nothing untrue', async () => {
     const r = await owner(), old = await linkOf1(r); r.dropInvite(); await until(() => r.invite?.ok && r.invite.link !== old); const a = await client(); expect(await a.enter(r.invite.link)).toBe('in'); expect(await a.enter(old)).toBe('in'); await until(() => a.state === 'on' && a.paired); expect(a.problem).toBe(null); expect(r.paired).toBe(true);
   });
