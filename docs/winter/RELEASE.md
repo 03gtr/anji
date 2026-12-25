@@ -8,9 +8,9 @@ The released game stays as it is. This adds one button on its title screen, and 
 - A phone that fills the screen: letters and calls of the story, album, camera, plans, missions, games, map, settings. Each button on it does something.
 - Back goes one step at a time and never leaves the winter from inside the phone.
 
-## New for the two devices, once the room is online
+## New for the two devices
 
-The part below is built and tested on one computer. It is hidden from the published game for as long as `pair.config.json` is empty, and it is **not live** until the owner has put the room online ([TOGETHER.md](TOGETHER.md)).
+The room is online since 2026-12-25, on Cloudflare's free plan, and `pair.config.json` names it. The game offers the part below from the first publication with that file filled in; empty, it is hidden ([TOGETHER.md](TOGETHER.md)). **Two real phones have not paired yet.**
 
 - Pairing by a link that works once for 30 minutes, with a yes or a no, confirmed by six digits.
 - The door is Ryan's: he alone invites, lets in a new phone, shuts out a lost one or ends the pair. Inside, Anji asks nobody.
@@ -23,9 +23,9 @@ The part below is built and tested on one computer. It is hidden from the publis
 
 | What | Why |
 |---|---|
-| The room on Cloudflare's own servers | Waits for the owner's sign-in. The same Worker runs in Cloudflare's engine on this computer |
-| Two real phones, an iPhone, Arabic keyboards of real phones | The suites for two devices run in Edge and in Playwright's WebKit on a computer only |
-| A notification from a real push service | Needs the room online |
+| Two real phones, an iPhone, Arabic keyboards of real phones | Everything for two devices was played in Edge and in Playwright's WebKit on a computer only |
+| A notification on a phone | One went through a real push service to Edge on Windows, with the page closed. No phone has had one yet |
+| Cloudflare's sleep and wake over days | The room was restarted by a new deployment, and both devices came back. Nobody has left it alone for a day |
 | The eight 3D suites on GitHub's machines | They have no graphics card. The suites are skipped there and reported as SKIPPED with the reason, never as passed (seen in run 51525155750). They have to be played on a computer with a card before every release: `npm test` fails there when one of them is skipped |
 
 ## The gate

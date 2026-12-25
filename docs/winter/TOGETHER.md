@@ -171,7 +171,7 @@ The game works without this: with an empty `pair.config.json` nothing of the sha
 
 **If it stops half way** (an error, a closed window, no network): `pair.config.json` and `wrangler.toml` are as they were, and the message says what to do. Running it again is safe. If a run with `--new-keys` was cut off, the next plain run notices that the two keys no longer belong together and says to run `--new-keys` again.
 
-**Before the first publish with it:** two real phones have not been tried yet, nor Cloudflare's real sleep and wake, nor a real notification. That is what the rehearsal is for.
+**Tried on Cloudflare's own servers** (2026-12-25, in a rehearsal, with browsers on one computer): invitations made, replaced, cancelled, declined and used up, a wrong number, a third device, letters over a broken line, a restart of the room, a phone shut out and a new one with her game, Edge paired with WebKit, and one notification to Edge with its page closed. **Not tried yet:** two real phones, an iPhone, a notification on a phone.
 
 ### The rehearsal
 

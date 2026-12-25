@@ -1,1 +1,4 @@
-{ "server": "", "push": "" }
+{
+  "server": "wss://secret-garden-pair.winter-for-two.workers.dev/room",
+  "push": "BGjIvKoZvTwt5Pcq9inWGNoib4el1aU6pqg8a5cMBo3VNy2Bj1-ceMnfE9ggliyfdsOhWxVXIxN9UjyJiN4r2Q0"
+}
