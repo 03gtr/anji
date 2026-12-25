@@ -51,13 +51,13 @@ export async function openPair(port) {
     await R.ev(() => window.__w.game.duo.link.asOwner('test-owner-code-for-tests')); await R.until(() => window.__w.game.duo.link.state === 'on');
     const r = await R.ev((w) => window.__w.game.duo.link.panelSet(w), PANEL); if (r !== 'ok') throw new Error(`his panel: ${r}`);
   };
+  /** The one link, as his panel hands it out: made by itself, and there as soon as the room has it. */
+  X.link = async (R) => { await R.until(() => window.__w.game.duo.link.invite?.ok); return R.ev(() => window.__w.game.duo.link.invite.link); };
   /** The quick way in, for what comes after pairing: the same calls the pages make. */
   X.pair = async (o = {}) => {
     const [R, A] = await Promise.all([X.device('ryan', o.ryan), X.device('anji', o.anji)]);
     await X.owner(R);
-    const link = await R.ev(async () => (await window.__w.game.duo.link.newInvite()).link);
-    await A.ev((l) => window.__w.game.duo.link.accept(l), link); await A.until(() => window.__w.game.duo.link.number); await R.until(() => window.__w.game.duo.link.claim);
-    await R.ev(() => { const L = window.__w.game.duo.link; return L.approve(L.claim.sign); });
+    const link = await X.link(R); if ((await A.ev((l) => window.__w.game.duo.link.enter(l), link)) !== 'in') throw new Error('the link did not open');
     for (const d of [R, A]) await d.until(() => window.__w.game.duo.link.paired && window.__w.game.duo.link.state === 'on');
     return [R, A];
   };

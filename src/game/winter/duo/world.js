@@ -61,7 +61,7 @@ export function addDuo(g, L) {
   D.seatOf = seatOf;
   const act = async (move) => { if (L.state !== 'on') return { ok: false, why: 'line' }; return L.act(move); };
   D.act = act;
-  const WHY = { line: 'الخط مقطوع هسه. نحاول نرجعه.', taken: 'المكان مأخوذ.', empty: 'ماكو أحد ورا الستيرن.', late: 'الشبكة بطيئة. جرّب مرة ثانية.', wrong: 'مو هذا. اسألوا بعض.', apart: 'لازم اثنينكم بنفس السيارة.', busy: 'أكو شي مفتوح بينكم. خلصوه أول.', alone: 'الثاني مو هنا هسه.', other: 'هذي مو إلك. الثاني يگدر.', closed: 'هذي بعدها.', waiting: 'أكو دعوة تنتظر جوابك.', outside: 'ادخلوا العالم المشترك أول.' };
+  const WHY = { line: 'الخط مقطوع هسه. نحاول نرجعه.', taken: 'المكان مأخوذ.', empty: 'ماكو أحد ورا الستيرن.', late: 'الشبكة بطيئة. جرّب مرة ثانية.', wrong: 'مو هذا. اسألوا بعض.', apart: 'لازم اثنينكم بنفس السيارة.', busy: 'أكو شي مفتوح بينكم. خلصوه أول.', alone: 'الثاني مو هنا هسه.', other: 'هذي مو إلك. الثاني يگدر.', closed: 'هذي بعدها.', waiting: 'أكو دعوة تنتظر جوابك.', outside: 'ادخلوا حديقة أنجي أول.' };
   D.why = (w) => (w === 'declined' ? `${name(mate())} ${he('ما يريد', 'ما تريد')} هالشي هسه. وعادي.` : g.her(WHY[w] ?? 'ما صارت هالمرة.'));
   const no = (r) => { if (!r.ok && !['same', 'soon', 'gone', 'own'].includes(r.why)) toast(D.why(r.why), 'hint', 2800); return r.ok; };
 
@@ -82,7 +82,7 @@ export function addDuo(g, L) {
     L.world(`p${PROTOCOL}`);
     D.arriving = true; try { await g.free({ from: 'menu' }); } finally { D.arriving = false; }
     if (g.dead || !D.on) return false;
-    toast(L.theirs().world ? `${name(mate())} ${he('هنا وياچ', 'هنا وياك')}.` : `إنت بالعالم المشترك. ${name(mate())} ${he('يوصله', 'يوصلها')} خبر، ${he('ويدخل', 'وتدخل')} من ${he('يريد', 'تريد')}.`, 'good', 4200);
+    toast(L.theirs().world ? `${name(mate())} ${he('هنا وياچ', 'هنا وياك')}.` : `إنت بحديقة أنجي. ${name(mate())} ${he('يوصله', 'يوصلها')} خبر، ${he('ويدخل', 'وتدخل')} من ${he('يريد', 'تريد')}.`, 'good', 4200);
     return true;
   };
   /** Out of the shared world. What belongs to being alone is back in place, and returned. */
@@ -365,7 +365,7 @@ export function addDuo(g, L) {
     const them = name(mate()), P = (k) => PLANS[k]?.title ?? '';
     const T = {
       plan: () => !me_(e.by) && [`${them} ${he('يعزمچ', 'تعزمك')}: ${P(L.doc.plan?.k)}`, 'good', 'message'], declined: () => !me_(e.by) && [`${them}: مو هسه. غير مرة.`, ''], withdrawn: () => !me_(e.by) && [`${them} ${he('سحب', 'سحبت')} الدعوة.`, ''],
-      accepted: () => [e.plan === 'story' ? (D.on && D.there() ? 'صارت. الفصل يبدي هسه.' : `صارت. الفصل يبدي أول ما تكونون اثنينكم بالعالم المشترك.`) : me_(e.by) ? 'صارت. العلامة بالخريطة.' : `${them} ${he('وافق', 'وافقت')}: ${P(e.plan)}`, 'good', 'done'], together: () => [`اثنينكم هنا: ${P(e.plan)}.`, 'good', 'done'], dropped: () => !me_(e.by) && [`${them} ${he('غيّر', 'غيّرت')} الخطة. عادي.`, ''],
+      accepted: () => [e.plan === 'story' ? (D.on && D.there() ? 'صارت. الفصل يبدي هسه.' : `صارت. الفصل يبدي أول ما تكونون اثنينكم بحديقة أنجي.`) : me_(e.by) ? 'صارت. العلامة بالخريطة.' : `${them} ${he('وافق', 'وافقت')}: ${P(e.plan)}`, 'good', 'done'], together: () => [`اثنينكم هنا: ${P(e.plan)}.`, 'good', 'done'], dropped: () => !me_(e.by) && [`${them} ${he('غيّر', 'غيّرت')} الخطة. عادي.`, ''],
       mission: () => [`مهمة لاثنين: ${MISSIONS[e.id].title}`, 'good', 'clue'], step: () => [me_(e.by) ? (D.found().at(-1) ? `${D.found().at(-1)}. گولها ل${them}.` : 'انحلت.') : `${them} ${he('خلّص', 'خلّصت')} خطوة.`, 'good', 'clue'], hold: () => !me_(e.by) && [`${them} ${he('ينتظرچ', 'تنتظرك')}. هسه!`, 'good', 'tick'],
       finished: () => [`خلصت سوة: ${MISSIONS[e.id].title}`, 'good', 'done'], quit: () => [me_(e.by) ? 'انتركت المهمة. تنفتح من جديد متى ما تحبون.' : `${them} ${he('ترك', 'تركت')} المهمة.`, ''],
       ask: () => !me_(e.by) && [`${them}: ${GAMES[e.game].title}؟`, 'good', 'message'], 'not-now': () => !me_(e.by) && [`${them}: مو هسه.`, ''], game: () => [e.game === 'hide' ? (me_(e.by) ? 'غمّض وعد لحد عشرين.' : 'عندك عشرين ثانية. اختل!') : GAMES[e.game].title, 'good', 'done'],

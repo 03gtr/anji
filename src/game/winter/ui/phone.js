@@ -16,7 +16,7 @@ const APPS = [
   ['place', 'وين أني', line('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/>')], ['me', 'يومي', line('<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/>')], ['setup', 'إعدادات', line('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>')],
 ];
 /** The real two of them: opens a page of its own, not one of the story's. */
-const DUO = ['duo', 'إحنا', line('<circle cx="8.5" cy="9" r="3"/><circle cx="16" cy="10" r="2.5"/><path d="M3 19c.6-3.2 2.7-5 5.5-5s4.9 1.8 5.5 5M15 14.6c2.8-.3 5 1.4 5.6 4.4"/>')];
+const DUO = ['duo', 'حديقة أنجي', line('<circle cx="8.5" cy="9" r="3"/><circle cx="16" cy="10" r="2.5"/><path d="M3 19c.6-3.2 2.7-5 5.5-5s4.9 1.8 5.5 5M15 14.6c2.8-.3 5 1.4 5.6 4.4"/>')];
 const PEOPLE = [['ryan', () => true], ['salam', (w) => w.done.includes('storm')], ['hanna', (w) => w.done.includes('market')], ['sarkis', (w) => w.done.includes('chain')]];
 const KIND = { story: 'الحچاية', season: 'الموسم', activity: 'نشاط', call: 'مكالمة', food: 'وصل', update: 'تحديث', memory: 'ذكرى', dream: 'حلم' };
 /** Said wherever somebody written speaks, so nobody takes them for the real one. */
@@ -37,7 +37,7 @@ export function addPhoneScreen(g) {
         ${settings.get().needs && c ? `<button type="button" class="w-ph-card" data-go="me">${esc(WORDS[c.k][c.level])}<small>شنو يساعد؟</small></button>` : ''}
         <div class="w-apps">${[...APPS, ...(g.duo ? [DUO] : [])].map(([k, t, i]) => `<button type="button" data-go="${k}">${i}${dot(n[k])}<span>${t}</span></button>`).join('')}</div>`;
     },
-    contacts: () => `<div class="w-list is-faces">${g.duo ? `<button type="button" data-real1>${g.faceOf('ryan')}<b>ريان</b><small>${g.duo.link.paired ? 'الحقيقي، من جهازه' : 'الحقيقي: بعد ما ارتبط جهازه'}</small></button>` : ''}${known().map((id) => `<button type="button" data-chat="${id}">${g.actors[id]?.h?.headBone ? g.faceOf(id) : `<i class="w-face" aria-hidden="true">${esc(g.names(id).slice(0, 1))}</i>`}<b>${esc(g.names(id))}</b><small>${TALE}</small></button>`).join('')}</div>`,
+    contacts: () => `<div class="w-list is-faces">${g.duo ? `<button type="button" data-real1>${g.faceOf('ryan')}<b>ريان</b><small>${g.duo.link.paired ? 'الحقيقي، من جهازه' : 'الحقيقي: من تنفتح حديقة أنجي'}</small></button>` : ''}${known().map((id) => `<button type="button" data-chat="${id}">${g.actors[id]?.h?.headBone ? g.faceOf(id) : `<i class="w-face" aria-hidden="true">${esc(g.names(id).slice(0, 1))}</i>`}<b>${esc(g.names(id))}</b><small>${TALE}</small></button>`).join('')}</div>`,
     album: () => g.albumPage(shot),
     chats: () => `<div class="w-list">${known().map((id) => { const l = P().log.filter((m) => m.w === id).at(-1); return `<button type="button" data-chat="${id}"><b>${esc(g.names(id))}${dot(unread(id))}</b><small>${TALE} ${esc(l ? `${l.me ? 'إنتِ: ' : ''}${l.t}` : 'ماكو رسايل بعد')}</small></button>`; }).join('')}</div>`,
     chat() {
@@ -88,7 +88,7 @@ export function addPhoneScreen(g) {
   const go = (p) => { if (p === 'camera') { s.close(); return g.photo(true); } shot = {}; page = p; where = false; offer = null; draw(); s.el.querySelector('.w-ph-body').scrollTop = 0; (s.el.querySelector('.w-ph-body button') ?? s.el.querySelector('[data-back]')).focus({ preventScroll: true }); };
   const api = g.phone;
   Object.defineProperty(api, 'isOpen', { get: () => Boolean(s) });
-  api.redraw = () => { if (s && ['chats', 'chat', 'notes', 'home'].includes(page)) draw(); };
+  api.redraw = () => s?.settle(() => { if (s && ['chats', 'chat', 'notes', 'home'].includes(page)) draw(); });
   api.close = () => s?.close();
   api.askWhere = () => { where = true; if (!s) api.open('chat'); draw(); };
   api.offerCall = (t) => { offer = t; draw(); };

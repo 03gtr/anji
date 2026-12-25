@@ -25,8 +25,8 @@ describe('a knock from outside', () => {
     expect(JSON.stringify(w.shown)).not.toMatch(/سر"|ryan|ريان|أنجي/);
   });
   it('an answer to an invitation and a shared activity have a sentence of their own', async () => {
-    const w = worker(); for (const k of ['claim', 'joined', 'activity']) await w.fire('push', { data: { json: () => ({ k }) } });
-    expect(w.shown.map(([, o]) => o.body)).toEqual(['أكو جواب على دعوتك.', 'أنجي قبلت دعوتك.', 'نشاط مشترك ينتظرك.']); expect(new Set(w.shown.map(([, o]) => o.tag)).size).toBe(3);
+    const w = worker(); for (const k of ['joined', 'activity']) await w.fire('push', { data: { json: () => ({ k }) } });
+    expect(w.shown.map(([, o]) => o.body)).toEqual(['أنجي دخلت الحديقة.', 'نشاط مشترك ينتظرك.']); expect(new Set(w.shown.map(([, o]) => o.tag)).size).toBe(2);
   });
   it('is still shown when what arrives is nonsense', async () => { const w = worker(); await w.fire('push', { data: { json: () => { throw new Error('x'); } } }); await w.fire('push', { data: null }); await w.fire('push', { data: { json: () => ({ k: 'constructor' }) } }); expect(w.shown).toHaveLength(3); });
   it('opens the game, or the page that is open already', async () => {

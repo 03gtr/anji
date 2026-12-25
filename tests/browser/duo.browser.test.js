@@ -13,38 +13,28 @@ beforeAll(async () => { await X?.start(); host = X?.host; }, 60000);
 afterAll(async () => { await X?.stop(); }, 60000);
 
 describe.skipIf(!browser)('two devices' + noPair(), () => {
-  it('are joined by a link and his yes, through the pages: she types nothing', async () => {
+  it('one link: he copies it, she opens it, and she stands in the garden. Nothing to press, nothing to type, nobody to wait for', async () => {
     R = await device('ryan');
     await R.p.click('[data-m="duo"]'); expect(await R.p.$('form[data-f="owner"]')).toBe(null); // the page everybody can open says nothing of a code
     await R.p.click('.w-device [data-x]'); await R.ev(() => window.__w.game.duo.panel());
     await R.p.fill('form[data-f="owner"] [name="t"]', 'test-owner-code-for-tests');
     await R.p.click('form[data-f="owner"] [type="submit"]');
     for (const n of ['t', 'again']) await R.p.fill(`form[data-f="word"] [name="${n}"]`, PANEL); await R.p.click('form[data-f="word"] [type="submit"]');
-    await R.p.click('[data-a="invite"]');
-    const link = await R.p.inputValue('.w-linkbox');
-    expect(link).toMatch(/#sg-[\w-]{43}\.[0-9a-f]{32}$/);
+    await R.ev(() => { window.copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => void window.copied.push(t) } }); });
+    const copy = '[data-a="copy"]:not([disabled])'; await R.p.waitForSelector(copy); expect((await R.p.textContent(copy)).trim()).toBe('نسخ رابط حديقة أنجي'); await R.p.click(copy); await R.p.waitForSelector('text=انسخ رابط حديقة أنجي. دزّه إلها.');
+    const [link] = await R.ev(() => window.copied); expect(link).toMatch(/^https?:\/\/[^#]+\/garden\.html#sg-[\w-]{43}\.[0-9a-f]{32}$/); expect(await R.p.$('.w-linkbox')).toBe(null); expect(await R.p.textContent('.w-ph-body')).not.toMatch(/sg-|\d{6}/);
     A = await device('anji', link.slice(link.indexOf('#')));
-    await A.p.click('form[data-f="accept"] [type="submit"]');
-    const n = (await A.p.textContent('.w-code')).replace(/\D/g, '');
-    expect(n).toMatch(/^\d{6}$/);
-    expect(await A.p.$$eval('.w-ph-body input:not([type="hidden"])', (l) => l.length)).toBe(0); // no code, no password, no number to type
-    await R.p.waitForSelector('[data-approve]'); expect((await R.p.textContent('.w-code')).replace(/\D/g, '')).toBe(n);
-    expect(await A.ev(() => window.__w.game.duo.link.paired)).toBe(false); await R.p.waitForTimeout(800); // a press meant for what stood there before is not a yes
-    await R.p.click('[data-approve]');
-    for (const d of [R, A]) await d.until(() => window.__w.game.duo.link.paired);
-    expect(await A.ev(() => window.__w.game.duo.link.role)).toBe('anji');
-    for (const d of [R, A]) await d.p.waitForSelector('[data-a="enter"]'); // and both are taken straight to what they can do
+    await A.until(() => window.__w.game.duo.on && window.__w.game.freeOn && !document.querySelector('.w-device'), null, 60000); // inside, and no page in front of it
+    expect(await A.ev(() => { const L = window.__w.game.duo.link; return [L.role, L.paired]; })).toEqual(['anji', true]); await R.until(() => window.__w.game.duo.link.paired);
+    await R.p.waitForSelector('.w-ph-body :text("دخلت الحديقة")'); await R.p.click(copy); expect(new Set(await R.ev(() => window.copied))).toEqual(new Set([link])); // the same one, before and after
+    await A.ev(() => window.__w.game.duo.leave());
   }, 240000);
-
-  it('a third device gets nowhere, with the same link or a new one', async () => {
-    const used = await R.ev(() => window.__w.game.duo.link.invite); expect(used).toBeNull();
+  it('a third device with a link that is not his gets nowhere, and is told so', async () => {
     const T = await device('third', `#sg-${'A'.repeat(43)}.${'0'.repeat(32)}`);
-    await T.p.click('form[data-f="accept"] [type="submit"]');
-    await T.p.waitForSelector('.is-bad:not(:empty)');
-    expect(await T.ev(() => [window.__w.game.duo.link.paired, window.__w.game.duo.link.role])).toEqual([false, null]);
+    await T.p.waitForSelector('.is-bad:not(:empty)'); expect(await T.p.textContent('.is-bad')).toContain('هذا الرابط توقف');
+    expect(await T.ev(() => [window.__w.game.duo.link.paired, window.__w.game.duo.link.role, window.__w.game.duo.on])).toEqual([false, null, false]);
     await T.ctx.close();
   }, 120000);
-
   it('write to each other, and the room holds nothing readable', async () => {
     await R.ev(() => window.__w.game.duo.open('chat'));
     await R.p.fill('form[data-f="write"] [name="t"]', 'مرحبا من جهاز ثاني'); await R.p.keyboard.press('Enter');

@@ -21,24 +21,35 @@ export async function newDevice() {
 /** Signs what the room asked, for this one connection only. */
 export const signed = async (me, ...parts) => b64(await C().subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, me.sign.privateKey, te.encode(['sg-pair-1', ...parts].join('|'))));
 
-// ── the invitation ──
+// ── the one link: the way into «حديقة أنجي», and the only one ──
 export const printOf = async (pub) => (await sha(`${pub.sign}|${pub.box}`)).slice(0, 32);
 const stretch = async (token, what, bytes) => new Uint8Array(await C().subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('sg-pair-1'), info: te.encode(what) }, await C().subtle.importKey('raw', unb64(token), 'HKDF', false, ['deriveBits']), bytes * 8));
 export const newToken = () => b64(C().getRandomValues(new Uint8Array(32)));
-/** The only part of the invitation the room ever sees, and it keeps only its hash. */
+/** The only part of the link the room ever sees, and it keeps only its hash. */
 export const authOf = async (token) => b64(await stretch(token, 'auth', 32));
 export const linkOf = async (token, pub, page) => `${page}#sg-${token}.${await printOf(pub)}`;
 export const readLink = (s) => { const m = /#?sg-([A-Za-z0-9_-]{43})\.([0-9a-f]{32})\s*$/.exec(String(s ?? '')); return m ? { token: m[1], print: m[2] } : null; };
-/** Proves that the keys which came through the room belong to whoever holds the link. */
-export async function macOf(token, theirs, print) { const k = await C().subtle.importKey('raw', await stretch(token, 'mac', 32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return b64(await C().subtle.sign('HMAC', k, te.encode(`${theirs.sign}|${theirs.box}|${print}`))); }
+const wrapOf = async (token, use) => C().subtle.importKey('raw', await stretch(token, 'keys', 32), 'AES-GCM', false, [use]), WRAP = te.encode('sg-keys-1');
+/**
+ * Anji's keys, made on his device for one link and wrapped (AES-256-GCM) with a part of the link the room never sees. Whoever
+ * has the link has the keys, on any phone and whether or not he is there; whoever has only what the room keeps has nothing.
+ * `more`: what else her next phone needs of his (vault.js): the key of her sealed save, and the one of his that she keeps for him.
+ */
+export async function newPass(more = null) {
+  const token = newToken(), make = async (name, uses) => { const k = await C().subtle.generateKey({ name, namedCurve: 'P-256' }, true, uses), { x, y, d } = await C().subtle.exportKey('jwk', k.privateKey); return [b64(await C().subtle.exportKey('raw', k.publicKey)), { x, y, d }]; };
+  const [sign, s] = await make('ECDSA', ['sign', 'verify']), [box, b] = await make('ECDH', ['deriveBits']), iv = C().getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await C().subtle.encrypt({ name: 'AES-GCM', iv, additionalData: WRAP }, await wrapOf(token, 'encrypt'), te.encode(JSON.stringify({ s, b, more })))), out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return { token, hash: await sha(await authOf(token)), pub: { sign, box }, keys: b64(out) };
+}
+/** The keys out of what the room handed over, as this device keeps them: from here on they cannot be read out again. Throws when they are not the link's. */
+export async function openPass(token, keys) {
+  const w = unb64(keys), { s, b, more } = JSON.parse(td.decode(await C().subtle.decrypt({ name: 'AES-GCM', iv: w.slice(0, 12), additionalData: WRAP }, await wrapOf(token, 'decrypt'), w.slice(12))));
+  const pair = async ({ x, y, d }, name, priv, pub) => { const k = { kty: 'EC', crv: 'P-256', x, y, ext: true }, alg = { name, namedCurve: 'P-256' }; return { privateKey: await C().subtle.importKey('jwk', { ...k, d }, alg, false, priv), publicKey: await C().subtle.importKey('jwk', k, alg, true, pub) }; };
+  const sign = await pair(s, 'ECDSA', ['sign'], ['verify']), box = await pair(b, 'ECDH', ['deriveBits'], []), raw = async (k) => b64(await C().subtle.exportKey('raw', k.publicKey)), pub = { sign: await raw(sign), box: await raw(box) };
+  return { me: { sign, box, pub, id: await sha(pub.sign) }, more };
+}
 /** Was it signed by the device these keys belong to? */
 export async function isSigned(key, sig, ...parts) { try { return await C().subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await C().subtle.importKey('raw', unb64(key), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']), unb64(sig), te.encode(['sg-pair-1', ...parts].join('|'))); } catch { return false; } }
-/**
- * Six digits both devices work out alone and both show, for whoever wants to compare them by voice. `n` is drawn by his device only after it has
- * seen the keys that ask, and signed for those keys: nobody can look beforehand for keys that would give the same number.
- */
-export async function numberOf(token, ryan, anji, n) { const b = await stretch(token, `number|${ryan.sign}|${ryan.box}|${anji.sign}|${anji.box}|${n}`, 8); return String(Number(new DataView(b.buffer).getBigUint64(0) % 1000000n)).padStart(6, '0'); }
-
 /** The password of his panel never leaves his device: what is sent is this, slow to work out on purpose, and the room keeps only its hash. */
 export const panelKey = async (words, salt) => b64(await C().subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(salt), iterations: 600000 }, await C().subtle.importKey('raw', te.encode(String(words).normalize('NFKC')), 'PBKDF2', false, ['deriveBits']), 256));
 /** Eight characters at least, not one or two repeated, and nothing shaped like an e-mail address: that is no secret. */

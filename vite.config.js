@@ -39,6 +39,18 @@ const cspPlugin = {
   ],
 };
 
+// The same page under a second name, which the one link into «حديقة أنجي» leads to. The offline worker answers from its
+// cache first: a phone that still keeps an earlier version of the game would open the link with that one, and the way in
+// there was another. No earlier version has this name in its cache, so the link always comes from the site itself.
+const gardenPlugin = {
+  name: 'secret-garden-link-page',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle(_options, bundle) {
+    this.emitFile({ type: 'asset', fileName: 'garden.html', source: bundle['index.html'].source });
+  },
+};
+
 // Private owner content (private-art/, private/memories.json) is bundled only
 // by the dev server and `npm run build:private` (--mode private). Tests and the
 // normal build get an empty module, so a public build cannot leak it.
@@ -51,7 +63,7 @@ export default defineConfig(({ command, mode }) => ({
   base: './',
   define: { __PAIR__: JSON.stringify(PAIR) },
   resolve: { alias: { '@private-sources': privateSources(command, mode) } },
-  plugins: [cspPlugin, offlinePlugin()],
+  plugins: [cspPlugin, gardenPlugin, offlinePlugin()],
   build: {
     outDir: 'dist',
     assetsInlineLimit: 4096,

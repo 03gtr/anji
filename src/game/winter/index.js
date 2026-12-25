@@ -91,7 +91,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     await addLife(g, at);
     if (gone) return;
     addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addHelp(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g);
-    await addTogether(g, { pair, page: `${globalThis.location?.origin ?? ''}${globalThis.location?.pathname ?? ''}` });
+    await addTogether(g, { pair, page: globalThis.location ? new URL('garden.html', `${globalThis.location.origin}${globalThis.location.pathname}`).href : '' }); // garden.html: vite.config.js says why
     if (gone) return core.dispose();
     at(100);
     // the world is put together and every shader compiled side by side before the first frame asks for one
@@ -103,7 +103,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     setTimeout(() => el.querySelector('.w-load')?.remove(), 700);
     api.game = g;
     await g.opened?.();
-    if (invite && !gone) { if (g.duo) g.duo.accept(invite); else g.hud.toast('هذه النسخة بلا عالم مشترك. الرابط ما يشتغل هنا.', 'hint', 5000); } else if (knock && !gone) g.duo?.knock(knock); else if (panel && !gone) g.duo?.panel();
+    if (invite && !gone) { if (g.duo) g.duo.accept(invite); else g.hud.toast('حديقة أنجي مو متوفرة بهذه النسخة. الرابط ما يشتغل هنا.', 'hint', 5000); } else if (knock && !gone) g.duo?.knock(knock); else if (panel && !gone) g.duo?.panel();
   }
   function exit() {
     if (gone) return;

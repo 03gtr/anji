@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** The full-screen phone between two real devices: the invitation, her no, its own keyboard, and what the marks under a letter may say. */
+/** The full-screen phone between two devices: the link that opens it, its own keyboard, and what the marks under a letter may say. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eventually, openPair, noPair } from './lib-pair.js';
 
@@ -8,36 +8,28 @@ let R, A;
 beforeAll(async () => { await X?.start(); }, 60000);
 afterAll(async () => { await X?.stop(); }, 60000);
 const PHONE = { w: 390, h: 844, hasTouch: true, isMobile: true };
-const invite = async () => { await R.ev(() => window.__w.game.duo.link.newInvite()); const l = await R.ev(() => window.__w.game.duo.link.invite.link); return l.slice(l.indexOf('#')); };
+const hashOf = async () => { const l = await X.link(R); return l.slice(l.indexOf('#')); };
 
 describe.skipIf(!X)('the phone of two' + noPair(), () => {
-  it('an invitation says who asks and asks nothing of the device; a no ends it, and he is told', async () => {
-    R = await X.device('ryan'); await X.owner(R);
-    const hash = await invite();
-    // the room's answers are held back: until they arrive the page says it is still looking, and invites nobody yet
+  it('until the room answers it says that the garden is opening, asks nothing of her or of the device, and she can leave it', async () => {
+    R = await X.device('ryan'); await X.owner(R); const hash = await hashOf();
+    // the room's answers are held back
     const ctx = await X.browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     let answer; const held = new Promise((ok) => { answer = ok; });
     await ctx.routeWebSocket(/./, (ws) => { const room = ws.connectToServer(); room.onMessage((m) => { held.then(() => ws.send(m)); }); });
-    const B = await X.device('no', { hash, ctx });
-    expect(await B.p.textContent('.w-ph-body')).toContain('نتأكد من الرابط'); expect(await B.p.$('form[data-f="accept"]')).toBe(null); answer();
-    // the card itself: the page around it is called is-invite from the start
-    await B.p.waitForSelector('.w-card1.is-invite'); expect(await B.p.textContent('.w-ph-body')).toContain('ريان دعاچ تدخلين الحديقة السرّية'); expect(await B.p.getAttribute('.w-card1.is-invite img', 'src')).toMatch(/^data:image\/jpeg/);
+    const B = await X.device('slow', { hash, ctx }); await B.p.waitForSelector('text=نفتح حديقة أنجي…'); expect(await B.p.$$eval('.w-ph-body input, .w-ph-body form', (l) => l.length)).toBe(0); expect(await B.p.$$eval('.w-ph-body button', (l) => l.map((x) => x.textContent.trim()))).toEqual(['مو هسه']);
     expect(await B.ev(async () => [globalThis.Notification?.permission ?? 'not here', (await navigator.permissions.query({ name: 'geolocation' }).catch(() => null))?.state ?? 'not said'])).not.toContain('granted');
-    await B.p.click('[data-a="decline"]'); await R.until(() => window.__w.game.duo.link.declined > 0); await B.until(() => !document.querySelector('.w-device'));
-    expect(await R.ev(() => window.__w.game.duo.link.invite)).toBe(null); await B.ctx.close();
-    // the same link again: it says so, and shows no invitation
-    const C = await X.device('late', { hash, ...PHONE }); await C.p.waitForSelector('.is-bad:not(:empty)'); expect(await C.p.$('.w-card1.is-invite')).toBe(null); await C.ctx.close();
+    await B.p.click('[data-a="giveup"]'); await B.until(() => !document.querySelector('.w-device')); answer(); await B.p.waitForTimeout(500); expect(await B.ev(() => [window.__w.game.duo.link.role, window.__w.game.duo.on])).toEqual([null, false]); expect(X.host.kv.get('state').devices.anji).toBeUndefined(); await B.ctx.close();
   }, 90000);
-
-  it('her yes, his yes, and only then «accepted» on his side; each permission has its own button', async () => {
-    A = await X.device('anji', { hash: await invite(), ...PHONE }); await A.p.click('form[data-f="accept"] [type="submit"]');
-    const n = (await A.p.textContent('.w-code')).replace(/\D/g, ''); await R.until(() => window.__w.game.duo.link.claim);
-    expect(await R.ev(() => document.querySelector('.winter').textContent.includes('أنجي قبلت دعوتك'))).toBe(false);
-    await R.ev(() => window.__w.game.duo.open('pair')); await R.p.waitForSelector('[data-approve]'); expect((await R.p.textContent('.w-code')).replace(/\D/g, '')).toBe(n); await R.p.waitForTimeout(800); await R.p.click('[data-approve]');
-    await R.p.waitForSelector('text=أنجي قبلت دعوتك'); await A.p.waitForSelector('text=دخلتِ عالم ريان المشترك'); await A.p.waitForSelector('[data-a="askgps"]');
-    expect(await A.ev(() => window.__w.game.duo.link.where)).toEqual({ ryan: 0, anji: 0 }); // nothing is shared by being paired
-  }, 90000);
-
+  it('the link opens the garden on her phone, and does so again after the page was closed; each permission has its own button', async () => {
+    const hash = await hashOf(), inside = () => A.until(() => window.__w.game.duo.on && window.__w.game.freeOn && !document.querySelector('.w-device'), null, 60000);
+    A = await X.device('anji', { hash, ...PHONE }); await inside(); await R.p.waitForSelector('text=أنجي دخلت الحديقة'); const url = A.p.url().split('#')[0];
+    await A.p.goto('about:blank'); await A.p.goto(url + hash); await A.p.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 90000 }); await inside(); expect(await hashOf()).toBe(hash);
+    // the same link pressed again while she is in there: nothing breaks, and she stays
+    await A.ev((h) => window.__w.game.duo.accept(`https://x/${h}`), hash); expect(await A.ev(() => window.__w.game.duo.on)).toBe(true); await A.until(() => !document.querySelector('.w-device')); await A.ev(() => window.__w.game.duo.leave());
+    expect(await A.ev(() => window.__w.game.duo.link.where)).toEqual({ ryan: 0, anji: 0 }); expect(await A.ev(() => globalThis.Notification?.permission ?? 'not here')).not.toBe('granted'); // nothing is shared or switched on by coming in
+    for (const d of [R, A]) { await d.ev(() => window.__w.game.duo.open('home')); expect(await d.p.textContent('.w-ph-title')).toBe('حديقة أنجي'); expect(await d.p.textContent('.winter')).not.toMatch(/عالم مشترك|العالم المشترك/); }
+  }, 180000);
   it('it fills the screen, the world is not drawn behind it, and its own keyboard writes where the caret is', async () => {
     await A.ev(() => window.__w.game.duo.open('chat')); await A.until(() => window.__w.game.covered);
     const box = await (await A.p.$('.w-ph')).boundingBox(); expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, 390, 844]);

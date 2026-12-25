@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startHost } from '../../server/pair/host.mjs';
 import { createLink } from '../../src/game/winter/duo/link.js';
 import { memoryBox } from '../../src/game/winter/duo/box.js';
-import { macOf, newDevice, newToken, numberOf, open, printOf, readLink, seal } from '../../src/game/winter/duo/keys.js';
+import { authOf, linkOf, newDevice, newPass, newToken, open, openPass, readLink, seal, sha } from '../../src/game/winter/duo/keys.js';
 
 const CODE = 'local-owner-code-for-tests';
 let host, links;
@@ -13,87 +13,62 @@ afterEach(async () => { links.forEach((l) => l.stop()); await host.stop(); });
 const until = async (f, what = 'it', ms = 8000) => { const t = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`waited for ${what}`); await new Promise((r) => setTimeout(r, 10)); } };
 const client = async (box = memoryBox()) => { const l = createLink({ server: host.url, box, page: 'https://game.example/' }); links.push(l); await l.start(); l.box = box; return l; };
 const WORDS = 'ثلج وفانوس ٧';
-/** His panel opens with a password he chooses; without it he can invite nobody and let nobody in. */
+/** His panel opens with a password he chooses; without it there is no link. */
 const unlocked = async (r) => { expect(await r.panelSet(WORDS)).toBe('ok'); return r; };
 const owner = async () => { const r = await client(); await r.asOwner(CODE); await until(() => r.state === 'on', 'his line'); return unlocked(r); };
-/** Both screens show the same number, and he presses yes to the device he sees. */
-const yes = (r, a) => { expect(r.claim.number).toBe(a.number); return r.approve(r.claim.sign); };
+/** The one link, ready to be copied: his device made it by itself when his panel opened. */
+const linkOf1 = async (r) => (await until(() => r.invite?.ok && r.invite, 'the link')).link;
 async function pair() {
-  const r = await owner(), a = await client(), v = await r.newInvite();
-  await until(() => host.kv.get('state').invite, 'the invitation'); await a.accept(v.link);
-  await until(() => a.number && r.claim, 'the number'); expect(await yes(r, a)).toBe('ok');
+  const r = await owner(), a = await client(); expect(await a.enter(await linkOf1(r))).toBe('in');
   await until(() => a.paired && r.paired, 'the pair');
   return { r, a };
 }
 
 describe('pairing two devices', () => {
-  it('link, number, pair; the room never saw the link’s secret', async () => {
-    const r = await owner(), a = await client(), v = await r.newInvite(); await until(() => host.kv.get('state').invite);
-    expect(readLink(v.link).token).toHaveLength(43); expect(JSON.stringify([...host.kv])).not.toContain(readLink(v.link).token);
-    await a.accept(v.link); await until(() => a.number && r.claim);
-    expect(a.number).toMatch(/^\d{6}$/); expect(r.claim.number).toBe(a.number); expect(await r.approve('some-other-device')).toBe('gone'); await new Promise((q) => setTimeout(q, 100)); expect(a.paired).toBe(false);
-    expect(await r.approve(r.claim.sign)).toBe('ok'); await until(() => a.paired && r.paired); expect([a.role, r.role]).toEqual(['anji', 'ryan']);
+  it('one link: she opens it and is in; the room never saw its secret, nor her keys', async () => {
+    const r = await owner(), link = await linkOf1(r), { token } = readLink(link); expect(link.startsWith('https://game.example/#sg-')).toBe(true); expect(token).toHaveLength(43);
+    const sent = []; class Ear extends WebSocket { send(x) { sent.push(x); super.send(x); } } const box = memoryBox(), a = Object.assign(createLink({ server: host.url, box, page: 'https://game.example/', Socket: Ear }), { box }); links.push(a); await a.start();
+    expect(await a.enter(link)).toBe('in'); expect([a.role, a.paired, a.state]).toEqual(['anji', true, 'on']); await until(() => r.paired); expect(r.invite.link).toBe(link); // nothing was spent, nothing new was made
+    const all = JSON.stringify([...host.kv]) + sent.join(); expect(all).not.toContain(token); const { keys } = host.kv.get('state').link; expect((await openPass(token, keys)).me.pub).toEqual((await a.box.get('me')).pub); await expect(openPass(newToken(), keys)).rejects.toThrow();
+    const me = await a.box.get('me'); expect([me.sign.privateKey.extractable, me.box.privateKey.extractable]).toEqual([false, false]);
   });
-  it('his panel: a weak word is refused here, the right one opens it, and a page opened again asks for it', async () => {
-    const r = await client(); await r.asOwner(CODE); await until(() => r.state === 'on'); expect(r.panel.set).toBe(false); expect(await r.newInvite()).toBeNull();
-    for (const w of ['short', 'aaaaaaaaaa', 'someone@example.com', '']) expect(await r.panelSet(w), w).toBe('weak'); expect(r.panel.set).toBe(false);
-    expect(await r.panelSet(WORDS)).toBe('ok'); expect(JSON.stringify([...host.kv])).not.toContain(WORDS); r.panelShut(); expect(r.panelOn()).toBe(false); expect(r.unpair()).toBe(false); expect(await r.newInvite()).toBeNull(); expect(host.kv.get('state').invite).toBeNull();
-    expect(await r.panelOpen('كلمة ثانية')).toBe('wrong'); expect(r.panelOn()).toBe(false); r.stop(); const again = await client(r.box); await until(() => again.state === 'on'); expect(again.panelOn()).toBe(false); expect(await again.panelOpen(WORDS)).toBe('ok'); expect(await again.newInvite()).toBeTruthy();
-    expect(JSON.stringify([await again.box.get('who'), await again.box.get('invite')])).not.toContain(WORDS); again.panelShut(); expect(await again.panelReset('not the code')).toBe('code'); expect(await again.panelReset(CODE)).toBe('ok'); expect(again.panel.set).toBe(false);
+  it('his panel: a weak word is refused here, the right one opens it and the link is there; a page opened again asks for the word again and has the same link', async () => {
+    const r = await client(); await r.asOwner(CODE); await until(() => r.state === 'on'); expect(r.panel.set).toBe(false); expect(r.invite).toBeNull();
+    for (const w of ['short', 'aaaaaaaaaa', 'someone@example.com', '']) expect(await r.panelSet(w), w).toBe('weak'); expect(r.panel.set).toBe(false); expect(host.kv.get('state').link).toBeNull();
+    expect(await r.panelSet(WORDS)).toBe('ok'); const link = await linkOf1(r); expect(JSON.stringify([...host.kv])).not.toContain(WORDS); r.panelShut(); expect(r.panelOn()).toBe(false); expect(r.unpair()).toBe(false); expect(r.dropInvite()).toBe(false);
+    expect(await r.panelOpen('كلمة ثانية')).toBe('wrong'); expect(r.panelOn()).toBe(false); r.stop(); const again = await client(r.box); await until(() => again.state === 'on'); expect(again.panelOn()).toBe(false); expect(await again.panelOpen(WORDS)).toBe('ok'); expect(await linkOf1(again)).toBe(link);
+    expect(JSON.stringify([await again.box.get('who'), await again.box.get('link')])).not.toContain(WORDS); again.panelShut(); expect(await again.panelReset('not the code')).toBe('code'); expect(await again.panelReset(CODE)).toBe('ok'); expect(again.panel.set).toBe(false);
   });
-  it('his panel stays open over a broken line, without asking him again', async () => {
-    const r = await owner(); host.conns().find((c) => c.meta.who === 'ryan').cut(); await until(() => r.state !== 'on'); expect(r.panelOn()).toBe(true); await until(() => r.state === 'on'); const v = await r.newInvite(); expect(v).toBeTruthy(); await until(() => host.kv.get('state').invite, 'the room took it'); expect(r.panelOn()).toBe(true);
+  it('his panel stays open over a broken line, without asking him again, and the link stays the same', async () => {
+    const r = await owner(), link = await linkOf1(r); host.conns().find((c) => c.meta.who === 'ryan').cut(); await until(() => r.state !== 'on'); expect(r.panelOn()).toBe(true); await until(() => r.state === 'on'); await r.idle(); expect(r.panelOn()).toBe(true); expect(r.invite.link).toBe(link);
   });
   it('a link opened, or the owner’s code typed, before this device has read what it remembers: neither is lost', async () => {
-    const r = await owner(), v = await r.newInvite(); await until(() => host.kv.get('state').invite);
+    const r = await owner(), link = await linkOf1(r);
     // a phone whose storage answers late: the page asks while it is still reading
     const slow = (box, ms = 60) => ({ ...box, get: async (k) => { await new Promise((q) => setTimeout(q, ms)); return box.get(k); } }), early = (box) => { const l = createLink({ server: host.url, box: slow(box), page: 'https://game.example/' }); links.push(l); return l; };
-    const a = early(memoryBox()), seen = a.look(v.link); await new Promise((q) => setTimeout(q, 20)); a.start(); expect(await seen).toBe('ok');
-    const b = early(memoryBox()); b.start(); expect(await b.accept(v.link)).toBe(true); await until(() => b.number && r.claim, 'her yes'); expect(await yes(r, b)).toBe('ok'); await until(() => b.paired && r.paired);
-    const mine = memoryBox(); for (const k of ['me', 'who']) await mine.put(k, await r.box.get(k)); r.stop(); const again = early(mine); again.start(); expect(await again.look(v.link)).toBe('already'); // his own device, before it knew that it is his
+    const a = early(memoryBox()), p = a.enter(link); await new Promise((q) => setTimeout(q, 20)); a.start(); expect(await p).toBe('in'); await until(() => a.paired && r.paired);
+    const mine = memoryBox(); for (const k of ['me', 'who']) await mine.put(k, await r.box.get(k)); r.stop(); const again = early(mine); again.start(); expect(await again.enter(link)).toBe('self'); // his own device, before it knew that it is his
   });
-  it('no yes, no pair: he says no and the link is over for good', async () => {
-    const r = await owner(), a = await client(), v = await r.newInvite(); await until(() => host.kv.get('state').invite); await a.accept(v.link); await until(() => a.number && r.claim);
-    const { sign } = r.claim; await r.refuse(); await until(() => a.problem === 'refused'); expect(a.paired).toBe(false); expect(await r.approve(sign)).toBe('gone');
-    const b = await client(); await b.accept(v.link); await until(() => b.problem === 'invite'); expect(host.kv.get('state').devices.anji).toBeUndefined();
-  });
-  it('somebody else who took the link first shows another number than hers would be, and she is told that the link is used', async () => {
-    const r = await owner(), thief = await client(), a = await client(), v = await r.newInvite(); await until(() => host.kv.get('state').invite); await thief.accept(v.link); await until(() => thief.number && r.claim);
-    await a.accept(v.link); await until(() => a.problem === 'invite'); expect(a.number).toBeNull(); await r.refuse(); await until(() => thief.problem === 'refused'); expect(r.paired).toBe(false);
-  });
-  it('a wrong owner’s code, a used link, a broken link and one’s own link each say so', async () => {
+  it('a wrong owner’s code, a link that is over, a broken link and one’s own link each say so', async () => {
     const x = await client(); await x.asOwner('not-the-owner-code'); await until(() => x.problem === 'code');
-    const { r } = await pair(); expect(await r.newInvite()).toBeNull();
-    const y = await client(); expect(await y.accept('https://game.example/#sg-short')).toBe(false); expect(y.problem).toBe('link');
-    await y.accept(`https://game.example/#sg-${newToken()}.${'0'.repeat(32)}`); await until(() => y.problem === 'invite'); expect(y.role).toBeNull();
+    const r = await owner(), link = await linkOf1(r); expect(await r.enter(link)).toBe('self'); expect(r.paired).toBe(false); r.dropInvite(); await until(() => r.invite && r.invite.link !== link);
+    const y = await client(); expect(await y.enter('https://game.example/#sg-short')).toBe('link'); expect(y.problem).toBe('link'); expect(await y.enter('https://game.example/')).toBe('link');
+    expect(await y.enter(link)).toBe('invite'); expect([y.problem, y.role, y.state]).toEqual(['invite', null, 'off']); expect(await y.enter(`https://game.example/#sg-${newToken()}.${'0'.repeat(32)}`)).toBe('invite'); expect(await y.box.get('me')).toBeUndefined(); expect(await y.enter(await linkOf1(r))).toBe('in');
   });
-  it('a room that hands over other keys than the link’s is not believed', async () => {
-    const r = await owner(), a = await client(), v = await r.newInvite(); await until(() => host.kv.get('state').invite);
-    await a.accept(v.link.replace(/\.[0-9a-f]{32}$/, `.${'a'.repeat(32)}`)); await until(() => a.problem === 'keys'); expect(a.number).toBeNull();
+  it('a room that hands over other keys than the link’s is not believed: neither his nor hers', async () => {
+    const r = await owner(), link = await linkOf1(r), a = await client();
+    expect(await a.enter(link.replace(/\.[0-9a-f]{32}$/, `.${'a'.repeat(32)}`))).toBe('keys'); expect([a.role, await a.box.get('me')]).toEqual([null, undefined]);
+    const s = host.kv.get('state'), good = structuredClone(s), evil = await newPass(); s.link = { ...s.link, keys: evil.keys, sign: evil.pub.sign, box: evil.pub.box, id: await sha(evil.pub.sign) }; host.kv.set('state', s); host.forget(); expect(await a.enter(link)).toBe('keys'); expect(a.role).toBeNull(); host.kv.set('state', good); host.forget(); expect(await a.enter(link)).toBe('in');
   });
   it('keys that change behind their backs stop everything', async () => {
     const { a } = await pair(), evil = await newDevice(), s = host.kv.get('state'); s.devices.ryan.box = evil.pub.box; host.kv.set('state', s); host.forget();
     await until(() => a.state === 'changed', 'the alarm'); const l = await a.write('سر'); await new Promise((q) => setTimeout(q, 150)); expect(l.st).toBe('wait'); expect([...host.kv.keys()]).toEqual(['state']);
   });
-  it('survives closing the page, and a new phone means a new link', async () => {
-    const { r, a } = await pair(); a.stop(); const back = await client(a.box); await until(() => back.paired); expect(back.role).toBe('anji');
-    r.unpair(); await until(() => back.problem === 'unpaired' && !back.role); await until(() => !r.paired && r.state === 'on'); const v = await r.newInvite(), b = await client(); await until(() => host.kv.get('state').invite); await b.accept(v.link); await until(() => b.number && r.claim); await yes(r, b); await until(() => b.paired);
+  it('survives closing the page, with or without the link; after the end of the pair the old link is over and the new one opens', async () => {
+    const { r, a } = await pair(), link = r.invite.link; a.stop(); const back = await client(a.box); await until(() => back.paired); expect(back.role).toBe('anji'); expect(await back.enter(link)).toBe('in');
+    r.unpair(); await until(() => back.problem === 'unpaired' && !back.role); await until(() => !r.paired && r.state === 'on' && r.invite?.ok && r.invite.link !== link); const b = await client(); expect(await b.enter(link)).toBe('invite'); expect(await b.enter(r.invite.link)).toBe('in'); await until(() => r.paired);
   });
   it('opened twice, the newer page has it and the older says where it went', async () => { const { a } = await pair(), two = await client(a.box); await until(() => two.state === 'on' && a.state === 'elsewhere'); a.here(); await until(() => a.state === 'on' && two.state === 'elsewhere'); });
-});
-
-describe('looking at an invitation and saying no', () => {
-  it('a look spends nothing and makes no key; the device that made the link is recognised', async () => {
-    const r = await owner(), v = await r.newInvite(), a = await client(); await until(() => host.kv.get('state').invite);
-    expect(await a.look(v.link)).toBe('ok'); expect(a.invited.link).toBe(v.link); expect(await a.box.get('me')).toBeUndefined(); expect(a.state).toBe('off');
-    expect(await a.look(v.link.replace(/\.[0-9a-f]{32}$/, `.${'a'.repeat(32)}`))).toBe('keys'); expect(a.invited).toBeNull();
-    expect(await a.look('https://x/#nothing')).toBe('link'); await a.accept(v.link); await until(() => a.number && r.claim);
-  });
-  it('a no reaches him, ends the link, and leaves nothing on her device', async () => {
-    const r = await owner(), v = await r.newInvite(), a = await client(); let told = 0; r.on('declined', () => told++); await until(() => host.kv.get('state').invite);
-    expect(await a.look(v.link)).toBe('ok'); expect(await a.decline(v.link)).toBe('ok'); await until(() => told === 1); expect(r.invite).toBeNull(); expect(r.declined).toBeGreaterThan(0); expect(await a.box.get('me')).toBeUndefined();
-    expect(await a.look(v.link)).toBe('invite'); const w = await r.newInvite(); expect(r.declined).toBe(0); await until(() => host.kv.get('state').invite); await a.accept(w.link); await until(() => a.number && r.claim); await yes(r, a); await until(() => a.paired);
-  });
 });
 
 describe('letters', () => {
@@ -153,13 +128,7 @@ describe('a room that lies', () => {
     expect(r.mate.sign).toBe(a.role && (await a.box.get('me')).pub.sign); await r.write('سر'); await new Promise((q) => setTimeout(q, 150)); expect(a.letters).toHaveLength(0);
     r.stop(); const back = await client(r.box); await until(() => back.state === 'on' && back.paired); expect(back.mate.box).toBe((await a.box.get('me')).pub.box); // her real keys again: all is well
   });
-  it('cannot make him take a device whose number he never typed', async () => { const r = await owner(); say('ryan', { t: 'paired', mate: (await newDevice()).pub }); await until(() => r.state === 'changed'); expect([r.paired, r.mate]).toEqual([false, null]); });
-  it('cannot give her a number his device did not sign for her, nor try many keys on him', async () => {
-    const r = await owner(), v = await r.newInvite(), { token } = readLink(v.link), print = await printOf((await r.box.get('me')).pub); await until(() => host.kv.get('state').invite);
-    const ask = async () => { const k = (await newDevice()).pub; say('ryan', { t: 'claim', claim: { ...k, mac: await macOf(token, k, print) } }); await r.idle(); await new Promise((q) => setTimeout(q, 30)); await r.idle(); return r.claim; };
-    const seen = []; for (let i = 0; i < 3; i++) seen.push((await ask()).n); expect(new Set(seen).size).toBe(3); expect(await ask()).toBeNull(); expect(r.invite).toBeNull();
-    const w = await r.newInvite(), a = await client(); await until(() => host.kv.get('state').invite); await a.accept(w.link); await until(() => a.number); const c = host.conns().find((x) => x.meta.claiming); c.send({ t: 'claimed', mate: (await r.box.get('me')).pub, n: newToken(), sig: host.kv.get('state').claim.sig }); await until(() => a.problem === 'keys'); expect(a.number).toBeNull();
-  });
+  it('cannot make him take keys his device did not put into the link', async () => { const r = await owner(); await linkOf1(r); say('ryan', { t: 'paired', mate: (await newDevice()).pub }); await until(() => r.state === 'changed'); expect([r.paired, r.mate]).toEqual([false, null]); });
   it('cannot switch her place on, and a yes ends with the page or the word, not when the room says so', async () => {
     const { r, a } = await pair(), got = []; r.on('where', (p) => got.push(p)); const on = { ryan: 0, anji: Date.now() + 9e6 };
     say('anji', { t: 'where-state', where: on }); await a.idle(); await a.sendWhere({ la: 1, lo: 2 }); expect(a.where.anji).toBe(0);
@@ -175,27 +144,23 @@ describe('a room that lies', () => {
     const c = await client(r.box); await until(() => c.state === 'changed'); await new Promise((q) => setTimeout(q, 150)); expect(c.letters).toHaveLength(0); expect([...host.kv.keys()].filter((k) => k.startsWith('l:'))).toHaveLength(1);
     say('ryan', { t: 'letter', id: '"><b>', seq: 1, at: 1, ct: 'QUJD' }); await c.idle(); expect(c.letters).toHaveLength(0);
   });
-  it('his yes counts even if the line breaks before the answer', async () => {
-    const r = await owner(), a = await client(), v = await r.newInvite(); await until(() => host.kv.get('state').invite); await a.accept(v.link); await until(() => a.number && r.claim);
-    const c = host.conns().find((x) => x.meta.who === 'ryan'), send = c.send; c.send = (m) => { if (m.t === 'paired') c.cut(); else send(m); }; await yes(r, a); await until(() => a.paired && r.paired && r.state === 'on');
+  it('she came in and the word of it was lost with his line: his device knows her all the same', async () => {
+    const r = await owner(), a = await client(), link = await linkOf1(r);
+    const c = host.conns().find((x) => x.meta.who === 'ryan'), send = c.send; c.send = (m) => { if (m.t === 'paired') c.cut(); else send(m); }; expect(await a.enter(link)).toBe('in'); await until(() => a.paired && r.paired && r.state === 'on');
   });
 });
 
-it('the number depends on every key, so nobody in between can keep it the same', async () => {
-  const t = newToken(), R = await newDevice(), A = await newDevice(), X = await newDevice(), n = await numberOf(t, R.pub, A.pub);
-  expect(await numberOf(t, R.pub, A.pub)).toBe(n); expect(new Set([n, await numberOf(t, X.pub, A.pub), await numberOf(t, R.pub, X.pub), await numberOf(newToken(), R.pub, A.pub)]).size).toBeGreaterThan(2);
-  expect(await macOf(t, A.pub, await printOf(R.pub))).not.toBe(await macOf(t, X.pub, await printOf(R.pub)));
+it('no two links are alike, and nothing of one opens another', async () => {
+  const p = await newPass({ copy: 'x' }), q = await newPass(), R = (await newDevice()).pub; expect(p.token).not.toBe(q.token); expect(p.hash).toBe(await sha(await authOf(p.token))); expect((await openPass(p.token, p.keys)).more).toEqual({ copy: 'x' }); await expect(openPass(q.token, p.keys)).rejects.toThrow(); await expect(openPass(await authOf(p.token), p.keys)).rejects.toThrow(); // what the room is told is not what opens the keys
+  const link = await linkOf(p.token, R, 'https://game.example/garden.html'); expect(link).toMatch(/^https:\/\/game\.example\/garden\.html#sg-[\w-]{43}\.[0-9a-f]{32}$/); expect(readLink(link).token).toBe(p.token); expect(p.keys.length).toBeLessThan(1600);
+  const { me } = await openPass(p.token, p.keys), X = await newDevice(), s = await seal(X, me.pub, 'letter', 'id-000001', { t: 'هلا' }); expect((await open(me, X.pub, 'letter', 'id-000001', s)).t).toBe('هلا'); // keys like any other
 });
 
 describe('what the review of 2026-12-23 found', () => {
   const state = () => host.kv.get('state'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  it('her yes counts though the answer to it never reached her', async () => {
-    const r = await owner(), v = await r.newInvite(); await until(() => state().invite);
-    let cut = 0; class Broken extends WebSocket { set onmessage(f) { super.onmessage = (e) => { if (/"claimed"/.test(e.data) && !cut++) { this.close(); return; } f(e); }; } }
-    const a = createLink({ server: host.url, box: memoryBox(), page: 'https://game.example/', Socket: Broken }); links.push(a); await a.start(); await a.accept(v.link);
-    await until(() => a.number && r.claim, 'the number, on the second line'); expect(cut).toBeGreaterThan(0); expect(await yes(r, a)).toBe('ok'); await until(() => a.paired && r.paired);
-    // and somebody else's device with the same link gets nothing by saying it again
-    const x = await client(); await x.accept(v.link); await until(() => x.problem === 'invite');
+  it('the line breaks before the keys reach her, and again before she hears that she is in: it goes on by itself', async () => {
+    const r = await owner(), link = await linkOf1(r), cut = {}; class Broken extends WebSocket { set onmessage(f) { super.onmessage = (e) => { const t = /"t":"(keys|you)"/.exec(e.data)?.[1]; if (t && !cut[t]) { cut[t] = 1; this.close(); return; } f(e); }; } }
+    const a = createLink({ server: host.url, box: memoryBox(), page: 'https://game.example/', Socket: Broken }); links.push(a); await a.start(); expect(await a.enter(link)).toBe('in'); expect(cut).toEqual({ keys: 1, you: 1 }); await until(() => a.paired && r.paired);
   });
   it('a seat is free again when she reloaded and did not come back into the world', async () => {
     const { r, a } = await pair(); r.world('b'); a.world('b'); await until(() => r.theirs().world && a.theirs().world);
@@ -215,9 +180,9 @@ describe('what the review of 2026-12-23 found', () => {
     const p = Promise.all([a.seen(), a.seen(), a.seen()]); await r.remove(x.id, true); await p; expect(told).toBeLessThanOrEqual(2); off();
     await until(() => a.letters.find((l) => l.id === x.id).gone); await wait(150); expect(a.letters.find((l) => l.id === x.id)).toMatchObject({ gone: true }); expect((await a.box.letters()).find((l) => l.id === x.id).t).toBeUndefined();
   });
-  it('his page reloaded after the half hour still knows the link somebody said yes to in time', async () => {
-    const r = await owner(), v = await r.newInvite(); await until(() => state().invite); const a = await client(); await a.accept(v.link); await until(() => a.number && r.claim);
-    r.stop(); const i = await r.box.get('invite'); i.until = Date.now() - 1; await r.box.put('invite', i); const again = await client(r.box); await until(() => again.claim); expect(await again.approve(again.claim.sign)).toBe('panel'); expect(await again.panelOpen(WORDS)).toBe('ok'); expect(await yes(again, a)).toBe('ok'); await until(() => a.paired && again.paired);
+  it('his page reloaded a week later has the same link, and it opens', async () => {
+    let ahead = 0; await host.stop(); host = await startHost({ now: () => Date.now() + ahead }); const r = await owner(), link = await linkOf1(r); r.stop(); ahead = 7 * 86400000; host.forget(); await host.room.alarm();
+    const again = await client(r.box); await until(() => again.state === 'on'); expect(await again.panelOpen(WORDS)).toBe('ok'); expect(await linkOf1(again)).toBe(link); expect(await (await client()).enter(link)).toBe('in');
   });
   it('giving up on a try with no network does not end the pair', async () => {
     const { r, a } = await pair(); a.stop(); const b = createLink({ server: 'ws://127.0.0.1:9/room', box: a.box, page: 'https://game.example/' }); links.push(b); await b.start(); expect(b.bound()).toBe(true); expect(b.paired).toBe(false);
@@ -225,23 +190,13 @@ describe('what the review of 2026-12-23 found', () => {
   });
   it('what waited in the room for his lost phone reaches the new one', async () => {
     const { r, a } = await pair(); r.stop(); await until(() => !a.theirs().on); const l = await a.write('للتلفون الجديد'); await until(() => a.letters[0].st === 'sent');
-    const n = await client(); await n.asOwner(CODE, true); await until(() => n.state === 'on' && !a.paired); await unlocked(n); const v = await n.newInvite(); await until(() => state().invite); await a.accept(v.link); await until(() => a.number && n.claim); await yes(n, a);
+    const n = await client(); await n.asOwner(CODE, true); await until(() => n.state === 'on' && !a.paired); await unlocked(n); expect(await a.enter(await linkOf1(n))).toBe('in');
     await until(() => n.letters.length === 1, 'the letter'); expect(n.letters[0]).toMatchObject({ id: l.id, t: 'للتلفون الجديد' }); await until(() => a.letters[0].st === 'got');
   });
   it('wiping loses nothing that arrives meanwhile', async () => {
     const { r, a } = await pair(); await r.write('قديمة'); await until(() => a.letters.length === 1);
     const put = a.box.put; a.box.put = async (k, v) => { if (k === 'spent') { await r.write('جديدة'); await wait(80); } return put(k, v); }; await a.wipe(); a.box.put = put;
     await until(() => a.letters.length === 1); expect(a.letters[0].t).toBe('جديدة'); expect((await a.box.letters()).map((l) => l.t)).toEqual(['جديدة']);
-  });
-  it('her page closed between her yes and the answer: opened again, it goes on by itself with the same link', async () => {
-    const r = await owner(), v = await r.newInvite(); await until(() => state().invite); const box = memoryBox();
-    class Deaf extends WebSocket { set onmessage(f) { super.onmessage = (e) => { if (!/"claimed"/.test(e.data)) f(e); }; } }
-    const a = createLink({ server: host.url, box, page: 'https://game.example/', Socket: Deaf }); links.push(a); await a.start(); await a.accept(v.link); await until(() => state().claim, 'her yes in the room'); await wait(60); expect(a.number).toBeNull(); a.stop();
-    const b = await client(box); await until(() => b.number && r.claim, 'the number after opening again'); expect(await yes(r, b)).toBe('ok'); await until(() => b.paired && r.paired);
-  });
-  it('a yes that was never heard is not repeated for ever: an ended link says so, once', async () => {
-    const r = await owner(), v = await r.newInvite(); await until(() => state().invite); const box = memoryBox(), a = createLink({ server: 'ws://127.0.0.1:9/room', box, page: 'https://game.example/' }); links.push(a); await a.start(); await a.accept(v.link); a.stop(); await r.dropInvite(); await until(() => !state().invite);
-    const b = await client(box); await until(() => b.problem === 'invite'); b.stop(); const d = await client(box); await wait(120); expect([d.state, d.role, d.problem]).toEqual(['off', null, null]);
   });
   it('taken back while it was still being sealed, its text never leaves the device', async () => {
     const { r, a } = await pair(), sent = [];
@@ -286,7 +241,7 @@ describe('what a mark under a letter is worth', () => {
   });
   it('the old phone gets nothing after the move: no line, no letter, no way back in', async () => {
     const { r, a } = await pair(); await a.write('قبل'); await until(() => r.letters.length === 1); const old = r.box; r.stop();
-    const n = await client(); await n.asOwner(CODE, true); await until(() => n.state === 'on'); await unlocked(n); const v = await n.newInvite(); await until(() => host.kv.get('state').invite); await a.accept(v.link); await until(() => a.number && n.claim); await yes(n, a); await until(() => a.paired && n.paired);
+    const n = await client(); await n.asOwner(CODE, true); await until(() => n.state === 'on'); await unlocked(n); expect(await a.enter(await linkOf1(n))).toBe('in'); await until(() => a.paired && n.paired);
     const back = await client(old); await until(() => back.problem === 'replaced'); await a.write('بعد'); await until(() => n.letters.some((l) => l.t === 'بعد')); expect([back.role, back.mate, back.paired]).toEqual([null, null, false]); expect(back.letters.map((l) => l.t)).toEqual(['قبل']); expect(await back.write('أنا القديم')).toBeNull();
     // and what she wrote to the new phone is not sealed for the old one
     expect(a.mate.box).toBe((await n.box.get('me')).pub.box);
@@ -326,39 +281,68 @@ describe('what the review before the release found', () => {
 });
 
 describe('what the review of his panel found', () => {
-  const invited = () => until(() => host.kv.get('state')?.invite, 'the invitation'), nap = (ms) => new Promise((q) => setTimeout(q, ms));
-  const asks = async (r) => { const v = await r.newInvite(), a = await client(); await invited(); await a.accept(v.link); await until(() => a.number && r.claim, 'her yes'); return { v, a }; };
-  it('a link that is used up is not shown to him as good: after his no, and after the ten minutes', async () => {
-    const r = await owner(); await asks(r); await r.refuse(); expect(r.invite).toBeNull(); await until(() => !r.claim); await nap(50); expect(r.invite).toBeNull(); expect(await r.box.get('invite')).toBeUndefined();
-    await asks(r); const s = host.kv.get('state'); s.claim.until = Date.now() - 1; host.kv.set('state', s); host.forget(); await until(() => r.state === 'on' && !r.claim); await host.room.alarm(); await until(() => !r.invite && !r.claim, 'nothing left of it');
-    expect(await r.newInvite()).toBeTruthy(); await invited(); await nap(50); expect(r.invite).toBeTruthy(); // and the next one stays
-  });
-  it('his yes while her line is down, before she heard that hers was taken: she comes in all the same', async () => {
-    const r = await owner(), v = await r.newInvite(); await invited(); const box = memoryBox(), a = await client(box);
-    const deaf = setInterval(() => { for (const c of host.conns()) if (!c.meta.who && !c.deaf) { c.deaf = true; const send = c.send; c.send = (m) => { if (m.t !== 'claimed') send(m); }; } }, 1);
-    await a.accept(v.link); await until(() => r.claim, 'her yes'); a.stop(); clearInterval(deaf); expect((await box.get('who')).claiming.sent).toBe(false); expect(await r.approve(r.claim.sign)).toBe('ok'); await until(() => r.paired);
-    const back = await client(box); await until(() => back.paired && back.state === 'on', 'her, back'); expect([back.role, back.problem]).toEqual(['anji', null]); await back.write('وصلت'); await until(() => r.letters.length === 1);
-  });
+  const nap = (ms) => new Promise((q) => setTimeout(q, ms));
   it('when her keys are not the agreed ones he is warned, and he can still open his panel and end it', async () => {
     const { r } = await pair(), evil = await newDevice(), s = host.kv.get('state'); s.devices.anji.box = evil.pub.box; host.kv.set('state', s); r.stop(); host.forget(); const again = await client(r.box); await until(() => again.state === 'changed', 'the alarm');
-    expect(again.panel.set).toBe(true); expect(await again.panelOpen(WORDS)).toBe('ok'); expect(again.unpair()).toBe(true); await until(() => again.state === 'on' && !again.paired && !again.mate, 'the end of it'); expect(await again.newInvite()).toBeTruthy();
+    expect(again.panel.set).toBe(true); expect(await again.panelOpen(WORDS)).toBe('ok'); expect(again.unpair()).toBe(true); await until(() => again.state === 'on' && !again.paired && !again.mate, 'the end of it'); expect(await linkOf1(again)).toBeTruthy();
   });
-  it('an invitation the room refused is not shown', async () => {
-    const r = await owner(); for (let i = 0; i < 6; i++) { await r.newInvite(); await r.dropInvite(); } await r.newInvite(); await until(() => r.problem === 'often'); expect(r.invite).toBeNull(); expect(await r.box.get('invite')).toBeUndefined(); expect(host.kv.get('state').invite).toBeNull();
+  it('a link the room refused is not shown', async () => {
+    const r = await owner(); for (let i = 0; i < 5; i++) { const { link } = await until(() => r.invite?.ok && r.invite); r.dropInvite(); await until(() => r.invite?.link !== link && (r.invite || r.problem === 'often')); } await until(() => r.invite?.ok || r.problem === 'often'); if (r.invite?.ok) r.dropInvite(); await until(() => r.problem === 'often'); expect(r.invite).toBeNull(); expect(await r.box.get('link')).toBeUndefined(); expect(host.kv.get('state').link).toBeNull();
   });
-  it('cancelled and made again in one breath, on a slow line: the new one stays, and is the one the room has', async () => {
-    const r = await owner(); host.delay(80); await r.newInvite(); await nap(200); await r.dropInvite(); const v = await r.newInvite(); await nap(400); expect(r.invite?.link).toBe(v.link); host.delay(0); const a = await client(); expect(await a.look(v.link)).toBe('ok');
+  it('stopped on a slow line: the old one is never shown again, and the new one is the one the room has', async () => {
+    const r = await owner(), old = await linkOf1(r), seen = new Set(); r.on('change', () => { if (r.invite?.ok) seen.add(r.invite.link); }); host.delay(80); r.dropInvite(); await until(() => r.invite?.ok && r.invite.link !== old); await nap(300); host.delay(0); const v = r.invite; expect(host.kv.get('state').link.hash).toBe(v.hash); const a = await client(); expect(await a.enter(old)).toBe('invite'); expect(await a.enter(v.link)).toBe('in'); expect(seen.has(v.link)).toBe(true);
   });
   it('a refusal of something else takes no good link away', async () => {
-    const r = await owner(), v = await r.newInvite(); await invited(); r.say({ t: 'panel-close' }); r.unpair(); await until(() => !r.panelOn()); await nap(50); expect(r.invite?.link).toBe(v.link);
-  });
-  it('cancelled with no line: the room hears of it with the next one', async () => {
-    const r = await owner(), v = await r.newInvite(); await invited(); host.refuse(true); r.lost(); await r.dropInvite(); expect(host.kv.get('state').invite).toBeTruthy(); host.refuse(false); r.nudge(); await until(() => !host.kv.get('state').invite, 'cancelled there too'); const a = await client(); expect(await a.look(v.link)).toBe('invite');
-  });
-  it('a yes the room did not take is no yes later', async () => {
-    const r = await owner(); await asks(r); r.say({ t: 'panel-close' }); expect(await r.approve(r.claim.sign)).toBe('ok'); await until(() => !r.panelOn()); await nap(50); expect((await r.box.get('who')).agreed).toBeNull(); expect(host.kv.get('state').devices.anji).toBeUndefined();
+    const r = await owner(), link = await linkOf1(r); r.say({ t: 'panel-close' }); r.unpair(); await until(() => !r.panelOn()); await nap(50); expect(r.invite?.link).toBe(link);
   });
   it('her phone shut out from a page that is no longer the open one: the order goes out at once', async () => {
     const { r, a } = await pair(), two = await client(r.box); await until(() => two.state === 'on' && r.state === 'elsewhere'); expect(await r.lock()).toBe(true); await until(() => a.role === null, 'her phone is out'); expect(host.kv.get('state').devices.anji.locked).toBeGreaterThan(0);
+  });
+});
+
+describe('«حديقة أنجي»: opening the link is all she does', () => {
+  it('a week later, with him away the whole time: the same link, one opening, and she is in; he hears of it once, when he is back', async () => {
+    let ahead = 0; await host.stop(); host = await startHost({ now: () => Date.now() + ahead }); const DAYS = 7 * 86400000;
+    const r = await owner(), link = await linkOf1(r); r.stop(); ahead = DAYS; host.forget(); await host.room.alarm(); expect(host.conns().filter((c) => c.meta.who)).toEqual([]);
+    const a = await client(); expect(await a.enter(link)).toBe('in'); expect([a.role, a.paired, a.problem]).toEqual(['anji', true, null]); a.world('x'); await until(() => a.online.anji.world); expect(await a.act({ do: 'clock', day: 1, hour: 9 })).toMatchObject({ ok: true }); await a.write('دخلت'); await until(() => a.letters[0].st === 'sent');
+    ahead = 2 * DAYS; host.forget(); a.stop(); const b = await client(a.box); expect(await b.enter(link)).toBe('in'); // and again a week after that
+    let came = 0; const later = async () => { const l = createLink({ server: host.url, box: r.box, page: 'https://game.example/' }); links.push(l); l.on('joined', () => came++); await l.start(); await until(() => l.paired && l.state === 'on'); await l.idle(); return l; };
+    const his = await later(); await until(() => came === 1 && his.letters.length === 1); expect(his.letters[0].t).toBe('دخلت'); expect(his.invite.link).toBe(link); his.stop(); await later(); expect(came).toBe(1);
+  });
+  it('the same link on another phone of hers opens too, and the page before says where it went; both are the same Anji', async () => {
+    const { r, a } = await pair(), link = r.invite.link, b = await client(); await r.write('للأول'); await until(() => a.letters.length === 1); expect(await b.enter(link)).toBe('in'); await until(() => a.state === 'elsewhere'); expect((await b.box.get('me')).id).toBe((await a.box.get('me')).id); expect(r.paired).toBe(true);
+    await r.write('للثاني'); await until(() => b.letters.length === 1); expect(b.letters[0].t).toBe('للثاني'); await b.write('من الثاني'); await until(() => r.letters.some((l) => l.t === 'من الثاني'));
+    expect(await a.enter(link)).toBe('in'); await until(() => a.state === 'on' && b.state === 'elsewhere'); expect(Object.keys(host.kv.get('state').devices)).toEqual(['ryan', 'anji']);
+  });
+  it('a preview that nobody looks at is not her coming in; his own device takes no seat with it', async () => {
+    const r = await owner(), link = await linkOf1(r); expect(await r.enter(link)).toBe('self'); let look; const a = await client(), p = a.enter(link, () => new Promise((ok) => { look = ok; }));
+    await until(() => look); await new Promise((q) => setTimeout(q, 80)); expect(host.conns().filter((c) => c.meta.who !== 'ryan')).toEqual([]); expect(host.kv.get('state').devices.anji).toBeUndefined(); look(); expect(await p).toBe('in');
+  });
+  it('two pages of her phone: the one shown later finds her in, and overwrites nothing', async () => {
+    const r = await owner(), link = await linkOf1(r), box = memoryBox(), one = await client(box); let look; const p = one.enter(link, () => new Promise((ok) => { look = ok; })); await until(() => look);
+    const two = await client(box); expect(await two.enter(link)).toBe('in'); await two.write('هنا'); look(); expect(await p).toBe('in'); await until(() => one.paired && one.state === 'on'); expect(one.letters.map((l) => l.t)).toEqual(['هنا']); expect((await box.get('who')).role).toBe('anji');
+  });
+  it('no network when she opens it: it goes on by itself; and she may stop waiting', async () => {
+    const r = await owner(), link = await linkOf1(r), a = await client(); host.refuse(true); const p = a.enter(link); await new Promise((q) => setTimeout(q, 120)); expect(a.state).toBe('connecting'); host.refuse(false); a.nudge(); expect(await p).toBe('in');
+    const b = await client(); host.refuse(true); const q = b.enter(link); await until(() => b.state === 'connecting'); await b.giveUp(); expect(await q).toBe('off'); expect([b.state, b.role]).toEqual(['off', null]); host.refuse(false);
+  });
+  it('a line that fails with an error and never says that it is closed (Node 22.23): the link goes on by itself all the same', async () => {
+    let failed = 0; class Mute { constructor(u) { if (failed) return new WebSocket(u); failed++; this.readyState = 0; setTimeout(() => this.onerror?.({}), 5); } send() {} close() {} }
+    const r = await owner(), link = await linkOf1(r), a = createLink({ server: host.url, box: memoryBox(), page: 'https://game.example/', Socket: Mute }); links.push(a); await a.start(); expect(await a.enter(link)).toBe('in'); expect(failed).toBe(1);
+  });
+  it('«not now» before the try has even begun: it does not go on behind her back, and the link is as good as before', async () => {
+    const r = await owner(), link = await linkOf1(r), a = await client(); let look; const p = a.enter(link, () => new Promise((ok) => { look = ok; })); await until(() => look); await a.giveUp(); look(); expect(await p).toBe('off'); await new Promise((q) => setTimeout(q, 120));
+    expect([a.state, a.role]).toEqual(['off', null]); expect(host.kv.get('state').devices.anji).toBeUndefined(); expect(await a.enter(link)).toBe('in');
+  });
+  it('an old link tapped in the chat does not put her out, and says nothing untrue', async () => {
+    const r = await owner(), old = await linkOf1(r); r.dropInvite(); await until(() => r.invite?.ok && r.invite.link !== old); const a = await client(); expect(await a.enter(r.invite.link)).toBe('in'); expect(await a.enter(old)).toBe('in'); await until(() => a.state === 'on' && a.paired); expect(a.problem).toBe(null); expect(r.paired).toBe(true);
+  });
+  it('she steps out, and the same link brings her back; stopped by him, it does not, and the new one does', async () => {
+    const { r, a } = await pair(), link = r.invite.link; a.leave(); await until(() => a.role === null && r.door.left); expect(a.problem).toBe('left'); expect(r.locked).toBe(false); expect(r.invite.link).toBe(link); expect(await a.enter(link)).toBe('in'); await until(() => !r.door.left);
+    const b = await client(); await b.enter(link); await until(() => a.state === 'elsewhere'); await r.lock(); await until(() => b.problem === 'revoked' && r.locked); expect(await a.enter(link)).not.toBe('on'); await until(() => a.role === null); expect(await a.enter(link)).toBe('invite');
+    await until(() => r.invite?.ok && r.invite.link !== link); expect(await a.enter(r.invite.link)).toBe('in'); await until(() => r.paired && !r.locked); await r.write('أهلاً'); await until(() => a.letters.some((l) => l.t === 'أهلاً'));
+  });
+  it('his page from before the one link, with a request and a link in its box: they are let go, and the new link is made', async () => {
+    const r = await owner(); await linkOf1(r); r.dropInvite(); await r.box.put('invite', { link: 'https://game.example/#sg-old', hash: 'x', asked: null }); r.stop(); const again = await client(r.box); await until(() => again.state === 'on'); expect(again.invite?.link ?? '').not.toContain('sg-old'); expect(await again.panelOpen(WORDS)).toBe('ok'); expect(await (await client()).enter(await linkOf1(again))).toBe('in');
   });
 });

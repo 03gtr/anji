@@ -63,14 +63,13 @@ describe.skipIf(!X)('the phone in rough use' + noPair(), () => {
   }, 120000);
 
   it('a question of the browser nobody answers holds up no other button', async () => {
-    await A.ev(() => { Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition() { window.askedGps = (window.askedGps ?? 0) + 1; } } }); }); await open(A, 'welcome'); await A.p.click('[data-a="askgps"]'); await A.p.click('[data-a="askgps"]'); expect(await A.ev(() => window.askedGps)).toBe(1);
-    await A.p.click('[data-go="home"]'); expect(await page(A)).toBe('home'); await A.p.click('[data-go="privacy"]'); await A.p.click('[data-mood="busy"]'); await R.until(() => window.__w.game.duo.link.theirs().as === 'busy'); await A.p.click('[data-mood="free"]'); await shut(A);
-    // the notifications question: the same, and Tab reaches both of its buttons
+    await open(A, 'home'); await A.p.click('[data-go="privacy"]'); await A.p.click('[data-mood="busy"]'); await R.until(() => window.__w.game.duo.link.theirs().as === 'busy'); await A.p.click('[data-mood="free"]'); await shut(A);
+    // the notifications question, and Tab reaches both of its buttons
     await R.ev(() => { window.Notification = class { static permission = 'default'; static requestPermission() { window.askedN = (window.askedN ?? 0) + 1; return new Promise(() => {}); } }; }); await open(R, 'alerts'); await R.p.waitForSelector('[data-a="pushon"]'); expect(await R.ev(() => window.askedN ?? 0)).toBe(0);
     await R.p.focus('.w-device [data-x]'); const seen = []; for (let i = 0; i < 4; i++) { await R.p.keyboard.press('Tab'); seen.push(await R.ev(() => document.activeElement.dataset.a ?? (document.activeElement.closest('.w-ph-body') && 'back' in document.activeElement.dataset ? 'later' : document.activeElement.tagName))); } expect(seen.slice(0, 3)).toEqual(['SUMMARY', 'pushon', 'later']);
     await R.p.click('[data-a="pushon"]'); await R.until(() => window.askedN === 1); await R.p.click('.w-ph-head [data-back]'); await R.p.click('[data-go="chat"]'); expect(await page(R)).toBe('chat'); await shut(R);
-    // and the shared world opens while the place is still being asked for
-    await open(A, 'welcome'); await A.p.click('[data-a="enter"]'); await A.until(() => window.__w.game.duo.on && window.__w.game.freeOn, null, 40000);
+    // and the garden opens
+    await open(A, 'home'); await A.p.click('[data-a="enter"]'); await A.until(() => window.__w.game.duo.on && window.__w.game.freeOn, null, 40000);
   }, 120000);
 
   it('in the world: putting it away gives back the camera, also after a photograph taken from inside it; Back goes page by page', async () => {
@@ -94,6 +93,27 @@ describe.skipIf(!X)('the phone in rough use' + noPair(), () => {
     await R.p.fill('[data-f="write"] textarea', 'نص نصه'); await R.ev(() => document.querySelector('[data-f="write"] textarea').setSelectionRange(2, 2)); await write(A, 'بنص كتابتك'); await R.p.waitForSelector('text=بنص كتابتك'); expect(await R.ev(() => { const i = document.querySelector('[data-f="write"] textarea'); return [i.value, i.selectionStart, document.activeElement === i]; })).toEqual(['نص نصه', 2, true]); await R.p.fill('[data-f="write"] textarea', ''); await shut(R);
   }, 40000);
 
+  it('a letter that arrives while a finger is on a button does not swallow the press, in his phone, hers, or the one of the story (REGRESSION)', async () => {
+    const press = async (d, sel, during) => { await d.p.waitForSelector(sel); await d.p.waitForTimeout(800); /* the phone has come up */ const b = await (await d.p.$(sel)).boundingBox(); await d.p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await d.p.mouse.down(); await during(); await d.p.mouse.up(); await d.p.waitForTimeout(250); };
+    for (const [d, other] of [[A, R], [R, A]]) {
+      await open(d, 'home'); const n = await d.ev(() => window.__w.game.duo.link.letters.length); await press(d, '.w-ph-body [data-go="chat"]', async () => { await write(other, 'بنص الضغطة'); await d.until((x) => window.__w.game.duo.link.letters.length > x, n); await d.p.waitForTimeout(150); });
+      expect(await page(d)).toBe('chat'); expect((await texts(d)).at(-1)).toBe('بنص الضغطة'); await shut(d);
+    }
+    const S = await X.device('alone'); await S.p.click('[data-m="explore"]'); await S.until(() => window.__w.game.freeOn && !window.__w.game.busy); await S.ev(() => { if (window.__w.game.who !== 'anji') window.__w.game.switchTo('anji'); }); await S.until(() => window.__w.game.who === 'anji' && !window.__w.game.busy); await S.ev(() => window.__w.game.phone.open('chats')); await press(S, '[data-chat="ryan"]', () => S.ev(() => window.__w.game.phone.write('ryan', 'سطر من القصة')));
+    expect(await page(S)).toBe('chat'); expect(await S.p.textContent('.w-chat')).toContain('سطر من القصة');
+    // and what came during a press on nothing is shown as soon as the finger is up
+    await S.p.click('[data-back]'); await press(S, '.w-ph-title', () => S.ev(() => window.__w.game.phone.write('ryan', 'سطر ثاني'))); expect(await S.p.textContent('[data-chat="ryan"]')).toContain('سطر ثاني'); await S.ctx.close();
+  }, 90000);
+
+  it('in the browser’s own storage: a page whose keys are over takes nothing from the page that came in with new ones', async () => {
+    const S = await X.device('storage'); const r = await S.ev(`(async () => { // as text: the test runner would rewrite an import() that stands in a function
+      const { openBox } = await import('/src/game/winter/duo/box.js'), b = await openBox(), who = { role: null }, out = []; if (!b.kept) return 'not kept';
+      const fill = async () => { await b.put('me', { id: 'new' }); await b.put('who', { role: 'anji' }); await b.put('vault', 1); await b.keep({ id: 'l1' }); }, look = async () => [(await b.get('me'))?.id ?? null, (await b.get('who')).role, (await b.get('vault')) ?? null, (await b.letters()).length];
+      await fill(); out.push(await b.part('old', { erase: true, who }), await look()); out.push(await b.part('new', { key: true, who }), await look()); await fill(); out.push(await b.part('new', { who }), await look()); await fill(); out.push(await b.part('new', { erase: true, who }), await look()); await b.erase(); return out;
+    })()`);
+    expect(r).toEqual([false, ['new', 'anji', 1, 1], true, ['new', null, 1, 1], true, [null, null, 1, 1], true, [null, null, null, 0]]); await S.ctx.close();
+  }, 60000);
+
   it('fills every size of screen, with the field, the send button and the way out on it, and writes on each', async () => {
     let n = 0;
     for (const [w, h] of [[1920, 1080], [1366, 768], [768, 1024], [412, 915], [390, 844], [360, 640], [320, 568], [844, 390], [915, 412]]) {
@@ -106,12 +126,11 @@ describe.skipIf(!X)('the phone in rough use' + noPair(), () => {
     }
   }, 120000);
 
-  it('the link can still be copied by hand when the browser refuses, and a share sheet left open blocks nothing', async () => {
+  it('the link can still be copied by hand when the browser refuses; stopped, it is another one', async () => {
     await shut(R).catch(() => {}); await R.ev(() => window.__w.game.duo.link.unpair()); await R.until(() => !window.__w.game.duo.link.paired && window.__w.game.duo.link.state === 'on');
-    await R.ev(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('no')) } }); Object.defineProperty(navigator, 'share', { configurable: true, value: () => new Promise(() => {}) }); }); await R.p.setViewportSize({ width: 760, height: 460 }); await open(R, 'pair'); await R.p.click('[data-a="invite"]'); await R.p.click('[data-a="copy"]'); await R.p.waitForTimeout(300);
+    await R.ev(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('no')) } }); }); await R.p.setViewportSize({ width: 760, height: 460 }); await open(R, 'pair'); expect(await R.p.$('.w-linkbox')).toBe(null); await R.p.click('[data-a="copy"]:not([disabled])'); await R.p.waitForSelector('.w-linkbox');
     expect(await R.ev(() => { const i = document.querySelector('.w-linkbox'); return document.activeElement === i && i.value.slice(i.selectionStart, i.selectionEnd) === i.value && i.value.includes('#sg-'); })).toBe(true);
-    await R.p.click('[data-a="share"]'); await R.p.click('[data-a="uninvite"]'); await R.p.waitForSelector('[data-a="invite"]'); expect(await R.ev(() => window.__w.game.duo.link.invite)).toBe(null);
+    const was = await X.link(R); await R.p.click('[data-a="asklock"]'); await R.p.click('[data-a="lock"]'); await R.until((l) => window.__w.game.duo.link.invite?.ok && window.__w.game.duo.link.invite.link !== l, was); expect(await R.p.$('.w-linkbox')).toBe(null);
   }, 60000);
-
   it('nothing went wrong on any page', () => { expect(errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|WebSocket connection/.test(e))).toEqual([]); });
 });
