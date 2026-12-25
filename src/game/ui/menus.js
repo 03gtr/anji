@@ -123,10 +123,10 @@ export function openSettings(app) {
       // becomes his. Hiding is for quiet, not for safety: the owner's code, the password and the room decide (docs/winter/TOGETHER.md).
       if (typeof __PAIR__ !== 'undefined' && __PAIR__.server) {
         const panel = () => { close(); app.winter({ panel: true }); };
-        let taps = [];
+        let taps = 0, last = -Infinity; // five in a row, each soon after the one before: a slow phone or a slow finger counts too
         whoHere().then((who) => { const row = el.querySelector('[data-owner]'); if (row) row.hidden = who !== 'ryan'; });
         scope.on(el.querySelector('[data-panel]'), 'click', panel);
-        scope.on(el.querySelector('[data-made]'), 'click', () => { taps = [...taps, performance.now()].slice(-5); if (taps.length === 5 && taps[4] - taps[0] < 3000) panel(); });
+        scope.on(el.querySelector('[data-made]'), 'click', () => { const t = performance.now(); taps = t - last < 2500 ? taps + 1 : 1; last = t; if (taps === 5) panel(); });
       }
       el.querySelectorAll('[data-toggle]').forEach((input) =>
         scope.on(input, 'change', () => {

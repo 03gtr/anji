@@ -89,7 +89,7 @@ const pictures = (t) => { try { const l = JSON.parse(t); return Array.isArray(l)
 export function createVault({ L, box, store, build = '', save = () => {}, reload = () => {}, now = Date.now, beat = 15000 }) {
   const subs = new Set(), waits = [];
   /** st: 'on' | 'off' | 'offer' (a copy from an earlier phone waits for her word; nothing goes out before it) */
-  let V = { st: 'on', mine: null, held: null, gen: {}, had: {}, tried: {}, gave: null, back: null, aside: {}, clean: false }, loaded = false, busy = '', last = 0, problem = null, queue = Promise.resolve();
+  let V = { st: 'on', mine: null, link: null, past: [], held: null, gen: {}, had: {}, tried: {}, gave: null, back: null, aside: {}, clean: false }, loaded = false, busy = '', last = 0, problem = null, queue = Promise.resolve();
   const emit = () => subs.forEach((f) => f()), keep = async () => { L.hold = V.st === 'offer'; await box.put('vault', V); };
   const load = async () => { if (loaded) return; const v = await box.get('vault'); if (v) V = { ...V, ...v }; L.hold = V.st === 'offer'; loaded = true; };
   L.onRecall = () => { loaded = false; return load(); }; // another page of this phone may have written to it
@@ -98,7 +98,7 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
   const ask = (m, types, ms = 20000) => new Promise((ok) => { const w = { f: (x) => types.includes(x.t) && (x.slot === undefined || x.slot === m.slot), end: (x) => { clearTimeout(t); const i = waits.indexOf(w); if (i >= 0) waits.splice(i, 1); ok(x); } }, t = setTimeout(() => w.end(null), ms); waits.push(w); if (!L.say(m)) w.end(null); });
   L.on('vault', (m) => { waits.find((w) => w.f(m))?.end(m); if (m.t === 'pass-ok') passes.get(m.id)?.(); });
   // shut out as lost: the keys leave the memory too, so that nothing writes them down again
-  L.on('lost-phone', () => { V = { st: 'on', mine: null, held: null, gen: {}, had: {}, tried: {}, gave: null, back: null, aside: {}, clean: false }; emit(); });
+  L.on('lost-phone', () => { V = { st: 'on', mine: null, link: null, past: [], held: null, gen: {}, had: {}, tried: {}, gave: null, back: null, aside: {}, clean: false }; emit(); });
   // «امسح كل الرسايل» means the copy of them too, and the earlier one beside it
   L.on('wiped', async () => { await load(); if (V.st === 'off' || !L.role) return; V.clean = true; await keep(); run(); });
   L.on('lost', () => [...waits].forEach((w) => w.end(null)));
@@ -144,9 +144,15 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
   L.onPass = async (k, v) => {
     await load(); if (!isSecret(v?.s)) return;
     // the phone that gave it has it; one's own is taken only where there is none yet, or where an old copy waits for it
-    if (k === 'hold') { V.held = v.s; V.back = await L.matePrint(); } else if (!V.mine || V.st === 'offer') V.mine = v.s; else return;
+    if (k === 'hold') { V.held = v.s; V.back = await L.matePrint(); } else if (V.link) older(v.s); else if (!V.mine || V.st === 'offer') V.mine = v.s; else return;
     await keep(); emit();
   };
+  // the link carries both keys, so that every phone of hers has them without waiting for him: the one of her copy (which his phone holds, once she has one), and his own, which hers keeps for him
+  L.forHer = async () => { await load(); return { copy: V.held ?? newSecret(), hold: V.st === 'offer' ? null : V.mine }; };
+  /** Another key of hers, tried after the one of now: for copies that were sealed before. */
+  const older = (s) => { if (isSecret(s) && s !== V.mine) V.past = [s, ...V.past.filter((x) => x !== s)].slice(0, 4); };
+  // what is sealed from now on is sealed with the key of the link, for that is the one her next phone will have. The one before is kept, and the copies go out again
+  L.fromHim = async (m) => { await load(); if (isSecret(m?.copy)) { V.link = m.copy; if (V.mine !== m.copy) { const had = V.mine; V.mine = m.copy; older(had); V.had = {}; V.gave = null; } } if (isSecret(m?.hold)) V.held ??= m.hold; await keep(); };
   const hello = async () => {
     await load(); caught();
     for (const s of SLOTS) if (!L.saves[s]) { delete V.gen[s]; delete V.had[s]; } // the room has none of it: the next one is the first
@@ -162,11 +168,11 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
   const tick = setInterval(() => { if (V.st === 'on' && now() - last > (news ? SOON : EVERY) && L.state === 'on') { news = false; run(); give(); } }, beat); tick.unref?.();
 
   /** One shelf, whole and opened, or why not. */
-  async function read(slot, g, key) {
+  async function read(slot, g, keys) {
     let text = '';
     for (let i = 0; i < g.parts; i++) { const p = await ask({ t: 'fetch', slot, gen: g.gen, i }, ['part']); if (!p) return { why: 'line' }; if (!p.d) return { why: 'broken' }; text += p.d; }
     if ((await sha(text)) !== g.sum) return { why: 'broken' };
-    let v; try { v = await unpack(key, L.role, slot, text); } catch { return { why: 'key' }; }
+    let v = null; for (const k of keys) { try { v = await unpack(k, L.role, slot, text); break; } catch { /* sealed with another */ } } if (!v) return { why: 'key' };
     if (v.f > FORMAT) return { why: 'newer' };
     if (v.role !== L.role || v.slot !== slot) return { why: 'broken' };
     if (slot === 'game') { const j = judge(v); if (j !== 'ok') return { why: j }; }
@@ -175,11 +181,11 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
     return { v };
   }
   /** The newest that is whole; the earlier one when that one is damaged, and the caller is told. */
-  async function best(slot, key, early) {
+  async function best(slot, keys, early) {
     const c = L.saves[slot]; if (!c) return { why: 'none' };
-    if (early && c.old) return { ...(await read(slot, c.old, key)), older: true };
-    const a = await read(slot, c, key); if (a.v || a.why === 'line' || a.why === 'newer' || !c.old) return a;
-    const b = await read(slot, c.old, key); return b.v ? { ...b, older: true } : a;
+    if (early && c.old) return { ...(await read(slot, c.old, keys)), older: true };
+    const a = await read(slot, c, keys); if (a.v || a.why === 'line' || a.why === 'newer' || !c.old) return a;
+    const b = await read(slot, c.old, keys); return b.v ? { ...b, older: true } : a;
   }
   const api = {
     get st() { return V.st; }, get busy() { return busy; }, get problem() { return problem; }, get key() { return V.mine; }, get holds() { return Boolean(V.held); },
@@ -195,8 +201,9 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
       if (L.state !== 'on') return { ok: false, why: 'line' }; if (!key) return { ok: false, why: code === null ? 'wait' : 'code' };
       busy = 'in'; emit();
       try {
-        const got = {}; for (const s of SLOTS) got[s] = s === 'letters' && V.clean ? { why: 'none', wiped: true } : await best(s, key, early); // wiped by her own word since: they do not come back
+        const got = {}; for (const s of SLOTS) got[s] = s === 'letters' && V.clean ? { why: 'none', wiped: true } : await best(s, code === null ? [key, ...V.past] : [key], early); // wiped by her own word since: they do not come back
         const cut = SLOTS.map((s) => got[s].why).find((w) => w === 'line' || w === 'newer'); if (cut) return { ok: false, why: cut }; // half of it is not a restore: all of it, another time
+        if (code === null && !early && V.link && !V.past.length && SLOTS.some((s) => got[s].why === 'key')) return { ok: false, why: 'wait' }; // sealed before with a key that his phone has not sent yet
         const g = got.game, missed = SLOTS.filter((s) => s !== 'game' && L.saves[s] && !got[s].v && !got[s].wiped);
         if (g.why && g.why !== 'none') return { ok: false, why: g.why };
         if (SLOTS.every((s) => !got[s].v)) return { ok: false, why: missed.length ? got[missed[0]].why : 'none' };
@@ -215,7 +222,7 @@ export function createVault({ L, box, store, build = '', save = () => {}, reload
           if (Object.keys(now1).length || gone.length || first) { try { store.setItem(UNDO, JSON.stringify({ at: now(), keys: now1, side, add, ...(first ? { first } : {}) })); } catch { return { ok: false, why: 'room' }; } }
           if (!write(store, put, { drop: [UNDO], gone })) { try { if (before) store.setItem(UNDO, before); } catch { /* as full as it was */ } return { ok: false, why: 'room' }; }
         }
-        V.mine = key; V.st = 'on'; V.gen = Object.fromEntries(SLOTS.filter((s) => L.saves[s]).map((s) => [s, L.saves[s].gen])); V.had = {}; V.aside = Object.fromEntries(missed.map((s) => [s, true])); await keep();
+        V.mine = V.link ?? key; older(key); V.st = 'on'; V.gen = Object.fromEntries(SLOTS.filter((s) => L.saves[s]).map((s) => [s, L.saves[s].gen])); V.had = {}; V.aside = Object.fromEntries(missed.map((s) => [s, true])); await keep();
         return { ok: true, older: SLOTS.some((s) => got[s].older), missed };
       } finally { busy = ''; emit(); }
     }),

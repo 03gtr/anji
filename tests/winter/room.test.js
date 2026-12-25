@@ -2,9 +2,9 @@
 /** The room of two (server/pair/room.mjs) with real keys and real signatures, a memory store and a clock we hold. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { b64, createRoom, LIMITS, quietNow, said, sha, PREFS } from '../../server/pair/room.mjs';
-import { MISSIONS, act, cleanBody, freshDoc, openSteps, secrets } from '../../src/game/winter/duo/rules.js';
+import { MISSIONS, PLANS, act, cleanBody, freshDoc, openSteps, secrets } from '../../src/game/winter/duo/rules.js';
 
-const OWNER = 'a-long-owner-code-for-tests';
+const OWNER = 'a-long-owner-code-for-tests', DAY = 86400000;
 let T, room, store, list, pushed, pushAnswer;
 const memory = () => { const m = new Map(); return { m, get: (k) => structuredClone(m.get(k)), put: (k, v) => void m.set(k, structuredClone(v)), del: (ks) => ks.forEach((k) => m.delete(k)), list: (p) => new Map([...m].filter(([k]) => k.startsWith(p)).sort(([a], [b]) => (a < b ? -1 : 1))) }; };
 const make = () => createRoom({ store, conns: () => list.filter((c) => !c.gone), now: () => T, owner: OWNER, push: async (sub, m) => { pushed.push([sub.endpoint, m]); return pushAnswer; } });
@@ -32,32 +32,38 @@ const SALT = 's'.repeat(43), KEY = 'k'.repeat(43), reopen = async (c, key = KEY)
 const asOwner = async (d, code = OWNER, o = {}) => { const c = await bare(d, code, o); if (c.last('you')) await c.say({ t: 'panel-set', salt: SALT, key: KEY }); return c; };
 const bare = async (d, code = OWNER, o = {}) => { const c = await connect(o.ip); await c.say({ t: 'owner', code, sign: d.sign, box: d.box, sig: await d.by('owner', c.meta.n, d.sign, d.box), again: o.again }); return c; };
 const enter = async (d) => { const c = await connect(); await c.say({ t: 'in', id: d.id, sig: await d.by('in', c.meta.n, d.id) }); return c; };
-const claim = async (d, auth, ip) => { const c = await connect(ip); await c.say({ t: 'claim', auth, sign: d.sign, box: d.box, mac: 'bWFj', sig: await d.by('claim', c.meta.n, d.sign, d.box) }); return c; };
+/** The one link as his device makes it: keys for her, wrapped so that the room cannot read them (here: just some letters), and the hash of its secret. */
+const WRAPPED = 'd3JhcHBlZA', link = async (r, auth = 'secret-1') => { const A = await device(); await r.say({ t: 'link', hash: await sha(auth), sign: A.sign, box: A.box, keys: WRAPPED }); return A; };
+/** Whoever has the link opens it: the keys come out of it, and with them the way in. Nobody else is asked. */
+const ask = async (auth, ip) => { const c = await connect(ip); await c.say({ t: 'keys', auth }); return c; };
+const open = async (A, auth = 'secret-1', ip) => { const c = await ask(auth, ip); if (c.last('keys')) await c.say({ t: 'in', id: A.id, sig: await A.by('in', c.meta.n, A.id) }); return c; };
 async function pair() {
-  const R = await device(), A = await device(), r = await asOwner(R);
-  await r.say({ t: 'invite', hash: await sha('secret-1') });
-  const a = await claim(A, 'secret-1'); await r.say({ t: 'approve', sign: A.sign });
-  return { R, A, r, a };
+  const R = await device(), r = await asOwner(R), A = await link(r);
+  return { R, A, r, a: await open(A) };
+}
+/** A pair from before the one link: her phone made its own keys, and no link carries them. */
+async function older() {
+  const p = await pair(), s = store.m.get('state'); s.link = null; store.m.set('state', s); await p.r.leave(); await p.a.leave(); room = make();
+  const r = await enter(p.R); await reopen(r); return { ...p, r, a: await enter(p.A) };
 }
 let n = 0;
 const move = async (c, m, id = `move-${++n}-xx`) => { await c.say({ t: 'do', id, move: m }); return c.last('done'); };
 const go = async (p) => { await p.r.say({ t: 'world', on: true, build: 'x' }); await p.a.say({ t: 'world', on: true, build: 'x' }); };
 
 describe('his panel', () => {
-  const invites = async (c, s = 'x') => { const n = c.got.length; await c.say({ t: 'invite', hash: await sha(s) }); return c.got.slice(n).map((m) => m.t === 'no' ? m.why : m.t)[0]; };
-  it('his phone alone invites nobody, lets nobody in and ends nothing: the password he chose has to be given on that very line', async () => {
-    const R = await device(), A = await device(), r = await bare(R); expect(r.last('you').panel).toEqual({ set: false, salt: null, open: 0 }); expect(await invites(r)).toBe('panel');
-    await r.say({ t: 'panel-set', salt: SALT, key: KEY }); expect(r.last('panel')).toMatchObject({ set: true, salt: SALT, open: T + LIMITS.panel }); expect(await invites(r, 'secret-1')).toBe('invited');
-    const a = await claim(A, 'secret-1'); await r.leave(); const again = await enter(R); expect(again.last('you').panel).toEqual({ set: true, salt: SALT, open: 0 });
-    await again.say({ t: 'approve', sign: A.sign }); expect(again.last('no').why).toBe('panel'); expect(a.last('you')).toBeUndefined(); expect(store.m.get('state').devices.anji).toBeUndefined();
-    await reopen(again); await again.say({ t: 'approve', sign: A.sign }); expect(a.last('you')).toMatchObject({ who: 'anji', paired: true });
+  const links = async (c, s = 'x') => { const n = c.got.length; await link(c, s); return c.got.slice(n).map((m) => m.t === 'no' ? m.why : m.t)[0]; };
+  it('his phone alone makes no link, stops none and ends nothing: the password he chose has to be given on that very line', async () => {
+    const R = await device(), r = await bare(R); expect(r.last('you').panel).toEqual({ set: false, salt: null, open: 0 }); expect(await links(r)).toBe('panel'); expect(store.m.get('state').link).toBe(null);
+    await r.say({ t: 'panel-set', salt: SALT, key: KEY }); expect(r.last('panel')).toMatchObject({ set: true, salt: SALT, open: T + LIMITS.panel }); expect(await links(r, 'secret-1')).toBe('linked');
+    await r.leave(); const again = await enter(R); expect(again.last('you').panel).toEqual({ set: true, salt: SALT, open: 0 }); expect(await links(again, 'other')).toBe('panel'); await again.say({ t: 'unlink' }); expect(again.last('no').why).toBe('panel'); expect(store.m.get('state').link.hash).toBe(await sha('secret-1'));
+    await reopen(again); const A = await link(again, 'secret-2'); expect((await open(A, 'secret-2')).last('you')).toMatchObject({ who: 'anji', paired: true });
     T += LIMITS.panel + 1; await again.say({ t: 'unpair' }); expect(again.last('no').why).toBe('panel'); expect(store.m.get('state').devices.anji).toBeTruthy(); // it closes by itself
-    await reopen(again); await again.say({ t: 'panel-close' }); expect(await invites(again)).toBe('panel');
+    await reopen(again); await again.say({ t: 'panel-close' }); expect(await links(again)).toBe('panel');
   });
   it('five wrong ones shut it for a quarter of an hour, also for the right one, also from another network and after the room slept', async () => {
     const R = await device(), r = await asOwner(R); await r.say({ t: 'panel-close' }); const bad = 'b'.repeat(43);
     for (let i = 0; i < LIMITS.tries - 1; i++) expect((await reopen(r, bad)).why).toBe('wrong'); expect((await reopen(r, bad)).why).toBe('wait'); expect((await reopen(r)).why).toBe('wait');
-    await r.leave(); room = make(); const again = await enter(R); expect((await reopen(again)).why).toBe('wait'); expect(await invites(again)).toBe('panel');
+    await r.leave(); room = make(); const again = await enter(R); expect((await reopen(again)).why).toBe('wait'); expect(await links(again)).toBe('panel');
     T += LIMITS.lock + 1; for (let i = 0; i < LIMITS.tries - 1; i++) expect((await reopen(again, bad)).why).toBe('wrong'); expect(await reopen(again)).toMatchObject({ set: true, open: T + LIMITS.panel }); expect(await reopen(again, bad)).toMatchObject({ why: 'wrong', open: 0 }); // the right one starts the count again; a wrong one shuts what was open
   });
   it('the room keeps no password and not even what his device made of it; without the old one it cannot be changed', async () => {
@@ -69,7 +75,7 @@ describe('his panel', () => {
   it('forgotten: only the owner’s code clears it, five wrong codes wait, and the pair stays', async () => {
     const p = await pair(), r = p.r; await r.say({ t: 'panel-close' }); for (let i = 0; i < LIMITS.tries; i++) { await r.say({ t: 'panel-reset', code: 'wrong-wrong-wrong-wrong' }); expect(r.last('panel')).toMatchObject({ why: 'code', set: true }); }
     await r.say({ t: 'panel-reset', code: OWNER }); expect(r.last('panel').why).toBe('wait'); T += LIMITS.lock + 1; await r.say({ t: 'panel-reset', code: OWNER }); expect(r.last('panel')).toEqual({ t: 'panel', q: 0, set: false, salt: null, open: 0 });
-    expect(store.m.get('state').devices.anji.sign).toBe(p.A.sign); expect(await invites(r)).toBe('panel'); await r.say({ t: 'panel-set', salt: SALT, key: 'n'.repeat(43) }); expect((await reopen(r)).why).toBe('wrong');
+    expect(store.m.get('state').devices.anji.sign).toBe(p.A.sign); expect(await links(r)).toBe('panel'); await r.say({ t: 'panel-set', salt: SALT, key: 'n'.repeat(43) }); expect((await reopen(r)).why).toBe('wrong');
   });
   it('a new device of his chooses its own; hers and a stranger’s have no panel at all', async () => {
     const p = await pair(); for (const m of [{ t: 'panel-set', salt: SALT, key: 'h'.repeat(43) }, { t: 'panel-open', key: KEY }, { t: 'panel-reset', code: OWNER }, { t: 'panel-close' }]) { await p.a.say(m); expect(p.a.last('no').why).toBe('other'); } expect(p.a.last('panel')).toBeUndefined(); expect(p.a.last('you').panel).toBeUndefined();
@@ -91,29 +97,55 @@ describe('pairing', () => {
     room = createRoom({ store, conns: () => list, now: () => T, owner: 'short' });
     expect((await asOwner(await device(), 'short')).last('no').why).toBe('closed');
   });
-  it('invitation → her device → his approval; the secret works once', async () => {
-    const { a, r, A } = await pair();
-    expect(a.last('you')).toMatchObject({ who: 'anji', paired: true }); expect(r.last('paired').mate.sign).toBe(A.sign);
-    expect((await claim(await device(), 'secret-1')).last('no').why).toBe('invite');
+  it('the link is the way in: no yes, no number, nobody else on any line; and the same one again, as often as she likes', async () => {
+    const { a, r, R, A } = await pair(); expect(a.got.map((m) => m.t).slice(0, 3)).toEqual(['ask', 'keys', 'you']); expect(a.last('you')).toMatchObject({ who: 'anji', paired: true }); expect(a.last('keys')).toEqual({ t: 'keys', keys: WRAPPED, mate: { sign: R.sign, box: R.box } }); expect(r.last('paired').mate.sign).toBe(A.sign);
+    await r.leave(); for (let i = 0; i < 12; i++) { const c = await open(A, 'secret-1', `4.4.4.${i}`); expect(c.last('you')).toMatchObject({ who: 'anji', paired: true }); expect(c.last('no')).toBeUndefined(); }
+    expect(list.filter((c) => c.meta.who === 'anji' && !c.gone)).toHaveLength(1); expect(Object.keys(store.m.get('state').devices)).toEqual(['ryan', 'anji']); // two people, whatever the number of phones: the newest page has the line
   });
-  it('a claimed link is not yet a pair: she cannot write, enter or see anything before he approves', async () => {
-    const R = await device(), A = await device(), r = await asOwner(R);
-    await r.say({ t: 'invite', hash: await sha('s') });
-    const a = await claim(A, 's');
-    for (const m of [{ t: 'world', on: true }, { t: 'letter', id: 'aaaaaaaa', ct: 'QUJD' }, { t: 'do', id: 'bbbbbbbb', move: { do: 'clock', day: 0, hour: 1 } }]) await a.say(m);
-    expect(a.got.map((m) => m.t)).toEqual(['ask', 'claimed']);
-    await r.say({ t: 'refuse' }); expect(a.closed[1]).toBe('refused');
-    expect((await enter(A)).last('no').why).toBe('unknown');
+  it('the secret alone is only the wrapped keys: without what is in them nobody writes, enters or sees anything', async () => {
+    const r = await asOwner(await device()), A = await link(r, 's'), X = await device(), c = await ask('s');
+    for (const m of [{ t: 'world', on: true }, { t: 'letter', id: 'aaaaaaaa', ct: 'QUJD' }, { t: 'do', id: 'bbbbbbbb', move: { do: 'clock', day: 0, hour: 1 } }]) await c.say(m); expect(c.got.map((m) => m.t)).toEqual(['ask', 'keys']);
+    await c.say({ t: 'in', id: A.id, sig: await X.by('in', c.meta.n, A.id) }); expect(c.last('no').why).toBe('unknown'); await c.say({ t: 'in', id: X.id, sig: await X.by('in', c.meta.n, X.id) }); expect(c.last('no').why).toBe('unknown'); expect(store.m.get('state').devices.anji).toBeUndefined();
   });
-  it('the link ends after its time, when withdrawn, and when a newer one is made', async () => {
-    const r = await asOwner(await device());
-    await r.say({ t: 'invite', hash: await sha('one') }); T += LIMITS.invite + 1; await reopen(r);
-    expect((await claim(await device(), 'one', '2')).last('no').why).toBe('invite');
-    await r.say({ t: 'invite', hash: await sha('two') }); await r.say({ t: 'uninvite' });
-    expect((await claim(await device(), 'two', '3')).last('no').why).toBe('invite');
-    await r.say({ t: 'invite', hash: await sha('three') }); await r.say({ t: 'invite', hash: await sha('four') });
-    expect((await claim(await device(), 'three', '4')).last('no').why).toBe('invite');
-    expect((await claim(await device(), 'four', '5')).last('claimed')).toBeTruthy();
+  it('the same link is as good after a week, a month and a year as on the first day, used or not, with him away and the room asleep in between', async () => {
+    const R = await device(), r = await asOwner(R), A = await link(r, 'one'), hash = await sha('one'); await r.leave(); let day = 0;
+    for (const days of [7, 31, 366]) {
+      for (; day < days; day++) { T += DAY; if (day % 5 === 0) room = make(); await room.alarm(); } // the room wakes, sleeps and forgets its memory meanwhile
+      const a = await open(A, 'one', `2.0.0.${days % 250}`); expect(a.last('you'), `${days} days`).toMatchObject({ who: 'anji', paired: true }); expect(store.m.get('state').link.hash).toBe(hash); await a.leave();
+    }
+    expect((await enter(R)).last('you').door).toMatchObject({ link: hash }); // no second one was ever made
+  });
+  it('without a link from him the public address opens nothing, and what a page from before the one link says opens nothing either', async () => {
+    const r = await asOwner(await device()), X = await device(); expect((await ask('')).last('no').why).toBe('invite'); expect((await enter(X)).last('no').why).toBe('unknown'); await link(r);
+    for (const m of [{ t: 'claim', auth: 'secret-1', sign: X.sign, box: X.box, mac: 'bWFj' }, { t: 'peek', auth: 'secret-1' }, { t: 'decline', auth: 'secret-1' }]) { const c = await connect('6.6.6.6'); await c.say(m); expect(c.got.map((x) => x.why ?? x.t)).toEqual(['ask', 'invite']); } expect(store.m.get('state').devices.anji).toBeUndefined(); expect(store.m.get('state').link).toBeTruthy();
+    await r.say({ t: 'invite', hash: await sha('x') }); expect(r.last('no')).toEqual({ t: 'no', why: 'bad', of: await sha('x') });
+  });
+  it('what the room keeps of the link opens nothing: the hash of its secret, the wrapped keys and the public ones', async () => {
+    await pair(); const s = store.m.get('state'); expect(Object.keys(s.link).sort()).toEqual(['box', 'hash', 'id', 'keys', 'sign']); expect(JSON.stringify(s)).not.toContain('secret-1'); expect((await ask(s.link.hash)).last('no').why).toBe('invite');
+  });
+  it('a request and a link from before are forgotten, and the two of them stay as they are', async () => {
+    const p = await pair(); await p.r.leave(); await p.a.leave(); const s = store.m.get('state'); store.m.set('state', { ...s, link: undefined, invite: { hash: await sha('old') }, claim: { sign: 'x' }, declined: 5, wish: { at: 5 }, hush: 1, rang: 1 }); room = make();
+    const a = await enter(p.A), r = await enter(p.R); expect([a.last('you').paired, r.last('you').paired]).toEqual([true, true]); expect(Object.keys(store.m.get('state')).filter((k) => ['invite', 'claim', 'declined', 'wish', 'hush', 'rang'].includes(k))).toEqual([]); expect((await ask('old')).last('no').why).toBe('invite');
+  });
+  it('the link ends when he stops it, and when a newer one is made; keys that were in one never come in another', async () => {
+    const r = await asOwner(await device()), A = await link(r, 'two'); await r.say({ t: 'unlink' }); expect(r.last('door').door.link).toBe(null); expect((await open(A, 'two', '3')).last('no').why).toBe('invite');
+    const B = await link(r, 'three'), C = await link(r, 'four'); expect((await open(B, 'three', '4')).last('no').why).toBe('invite'); expect((await enter(B)).last('no').why).toBe('unknown'); expect((await open(C, 'four', '5')).last('you').who).toBe('anji');
+    await r.say({ t: 'link', hash: await sha('five'), sign: C.sign, box: C.box, keys: WRAPPED }); expect(r.last('no').why).toBe('bad'); await r.say({ t: 'lock', sign: C.sign, sig: await (async () => 'QUJD')() }); expect(r.last('no').why).toBe('bad');
+    for (const m of [{ hash: 'x' }, { sign: 'x' }, { box: 5 }, { keys: '' }, { keys: 'x'.repeat(LIMITS.wrap + 1) }, { keys: '<b>' }]) { const D = await device(); T += 60000; await r.say({ t: 'link', hash: await sha('six'), sign: D.sign, box: D.box, keys: WRAPPED, ...m }); expect(r.last('no').why, JSON.stringify(m).slice(0, 40)).toBe('bad'); } expect(store.m.get('state').link.hash).toBe(await sha('four'));
+  });
+  it('stopped after it was used: every phone that came in with it is out, that link is over, and a new one is the way back to the same seat', async () => {
+    const p = await pair(); await p.a.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); await p.r.say({ t: 'lock', sign: p.A.sign, sig: await p.R.by('lock', p.A.sign) }); expect(p.a.closed[1]).toMatch(/^revoked /); expect(p.r.last('door').door).toMatchObject({ why: 'revoked', link: null });
+    expect((await open(p.A, 'secret-1', '9.1.1.1')).last('no').why).toBe('invite'); expect((await enter(p.A)).last('no').why).toMatch(/^revoked /); await p.r.say({ t: 'link', hash: await sha('again'), sign: p.A.sign, box: p.A.box, keys: WRAPPED }); expect(p.r.last('no').why).toBe('bad');
+    const B = await link(p.r, 'secret-2'), b = await open(B, 'secret-2'); expect(b.last('you')).toMatchObject({ who: 'anji', paired: true }); expect(p.r.last('paired')).toMatchObject({ again: true, door: { locked: 0, back: true } }); await b.say({ t: 'here' }); expect(p.r.last('door').door.in).toBe(T);
+  });
+  it('she steps out by her own word: no knocks, no place on the map, her seat stays, and the same link brings her back', async () => {
+    const p = await pair(); await p.a.say({ t: 'push-on', sub: { endpoint: 'https://fcm.googleapis.com/a', keys: { p256dh: b64(new Uint8Array(65).fill(4)), auth: b64(new Uint8Array(16)) } } }); await p.a.say({ t: 'where-on', min: 60 }); await p.a.say({ t: 'leave' }); expect(p.a.closed).toEqual([4003, 'left']); expect(p.r.last('door').door).toMatchObject({ left: T, locked: 0 }); expect(p.r.last('where-state').where.anji).toBe(0);
+    await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); expect(pushed).toEqual([]); const b = await open(p.A); expect(b.last('you').who).toBe('anji'); expect(b.last('letter').id).toBe('letter-01'); expect(p.r.last('door').door.left).toBe(0);
+  });
+  it('a phone that is hers from before the one link stays in; when she opens the link its keys give way to the ones in it, and what it had written waits for him', async () => {
+    const p = await older(), A = await link(p.r, 'new'); await p.r.leave(); await p.a.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); const a = await open(A, 'new'); expect(a.last('you')).toMatchObject({ who: 'anji', paired: true }); expect(p.a.closed).toEqual([4003, 'moved']); expect((await enter(p.A)).last('no').why).toBe('moved');
+    const r = await enter(p.R); expect(r.last('you').mate.sign).toBe(A.sign); expect(r.last('letter').id).toBe('letter-01');
+    store = memory(); list = []; room = make(); const q = await older(); await q.a.say({ t: 'leave' }); expect(q.a.closed).toEqual([4003, 'left']); expect((await enter(q.A)).last('no').why).toBe('left'); // no link carries those keys: they are over, the seat is not
   });
   it('strangers cannot fill the doorway or use up his tries', async () => {
     const { R } = await pair(); for (let i = 0; i < 60; i++) await connect(`7.7.${i % 6}.1`); expect((await enter(R)).last('you').who).toBe('ryan'); expect(list.filter((c) => !c.gone && !c.meta.who).length).toBeLessThanOrEqual(LIMITS.strangers);
@@ -128,9 +160,9 @@ describe('pairing', () => {
   });
   it('odd answers from a stranger are only refused', async () => { const X = await device(), c = await connect(); for (const code of [{ toString: 1 }, null, ['x']]) await c.say({ t: 'owner', code, sign: X.sign, box: X.box, sig: await X.by('owner', c.meta.n, X.sign, X.box) }); await c.say({ t: 'claim', auth: { toString: 1 }, sign: X.sign, box: X.box, mac: 'bWFj', sig: await X.by('claim', c.meta.n, X.sign, X.box) }); expect(c.got.filter((m) => m.t === 'no').map((m) => m.why)).toEqual(['code', 'code', 'code', 'invite']); });
   it('guessing is cut off', async () => {
-    const r = await asOwner(await device()); await r.say({ t: 'invite', hash: await sha('good') });
-    for (let i = 0; i < LIMITS.tries; i++) await claim(await device(), `guess${i}`, '9.9.9.9');
-    expect((await claim(await device(), 'good', '9.9.9.9')).last('no').why).toBe('wait');
+    const r = await asOwner(await device()), A = await link(r, 'good');
+    for (let i = 0; i < LIMITS.tries; i++) await open(await device(), `guess${i}`, '9.9.9.9');
+    expect((await open(A, 'good', '9.9.9.9')).last('no').why).toBe('wait');
   });
   it('a third device gets nothing: not by key, not by another’s name, not by an old signature', async () => {
     const { R, A } = await pair(), X = await device();
@@ -139,7 +171,7 @@ describe('pairing', () => {
     const first = await connect(), sig = await R.by('in', first.meta.n, R.id), second = await connect();
     await second.say({ t: 'in', id: R.id, sig }); expect(second.last('no').why).toBe('unknown'); expect(second.last('you')).toBeUndefined();
   });
-  it('there is no second invitation while two are paired', async () => { const { r } = await pair(); await r.say({ t: 'invite', hash: await sha('more') }); expect(r.last('no').why).toBe('paired'); });
+  it('there is no third person: the seat is one, and whoever has the link sits in it instead of the page before', async () => { const p = await pair(); const b = await open(p.A, 'secret-1', '9.9.9.9'); expect(p.a.closed).toEqual([4001, 'elsewhere']); expect(b.last('you').who).toBe('anji'); expect(Object.keys(store.m.get('state').devices)).toEqual(['ryan', 'anji']); });
   it('unpairing shuts her out at once and deletes the waiting letters, but keeps what they finished', async () => {
     const p = await pair(); await go(p);
     await p.a.leave(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' });
@@ -156,10 +188,10 @@ describe('pairing', () => {
     const r = await asOwner(N, OWNER, { again: true }); expect(r.last('you')).toMatchObject({ who: 'ryan', paired: false });
     expect(p.r.closed).toBeTruthy(); expect((await enter(p.R)).last('no').why).toBe('replaced'); expect((await enter(p.A)).last('no').why).toBe('unknown');
   });
-  it('two devices opening the same link at the same moment: one gets in', async () => {
-    const r = await asOwner(await device()); await r.say({ t: 'invite', hash: await sha('once') });
-    const got = await Promise.all([claim(await device(), 'once', '7'), claim(await device(), 'once', '8')]);
-    expect(got.filter((c) => c.last('claimed'))).toHaveLength(1); expect(got.filter((c) => c.last('no')?.why === 'invite')).toHaveLength(1);
+  it('two phones opening the same link at the same moment: one line, one seat, and neither is lost', async () => {
+    const r = await asOwner(await device()), A = await link(r, 'once');
+    const got = await Promise.all([open(A, 'once', '7'), open(A, 'once', '8')]);
+    expect(got.every((c) => c.last('you')?.who === 'anji')).toBe(true); expect(got.filter((c) => !c.gone)).toHaveLength(1); expect(r.got.filter((m) => m.t === 'paired')).toHaveLength(1);
   });
   it('a sign-in ends after twelve hours, and the key opens it again', async () => { const p = await pair(); T += LIMITS.session + 1; await p.a.say({ t: 'typing', on: true }); expect(p.a.closed).toEqual([4005, 'again']); expect((await enter(p.A)).last('you').who).toBe('anji'); });
   it('the same device twice: the newer connection stays, the older is told', async () => { const p = await pair(), r2 = await enter(p.R); expect(p.r.closed).toEqual([4001, 'elsewhere']); expect(r2.last('online').online.anji.on).toBe(true); });
@@ -292,24 +324,15 @@ describe('real places', () => {
   it('one person’s yes is not the other’s, and nothing is stored', async () => { const p = await pair(); await p.r.say({ t: 'where-on', min: 60 }); await p.a.say({ t: 'where', ct: 'cGxhY2U' }); expect(p.r.last('where')).toBeUndefined(); await p.r.say({ t: 'where', ct: 'cGxhY2U' }); expect(JSON.stringify([...store.m])).not.toContain('cGxhY2U'); });
 });
 
-describe('an invitation, before any yes', () => {
-  const ready = async () => { const R = await device(), r = await asOwner(R); await r.say({ t: 'invite', hash: await sha('secret-1') }); return { R, r }; };
-  it('can be looked at without being spent, and names the device that made it', async () => {
-    const { R } = await ready(), c = await connect(); await c.say({ t: 'peek', auth: 'secret-1' });
-    expect(c.last('peeked')).toEqual({ t: 'peeked', until: T + LIMITS.invite, mate: { sign: R.sign, box: R.box } }); expect((await claim(await device(), 'secret-1')).last('claimed')).toBeTruthy();
+describe('the secret of the link', () => {
+  it('cannot be guessed: a few wrong ones and that network waits; the same old link pressed again and again is not guessing', async () => {
+    const r = await asOwner(await device()), A = await link(r); for (let i = 0; i < 20; i++) expect((await ask('an-old-link', '7.7.7.7')).last('no').why).toBe('invite'); expect((await open(A, 'secret-1', '7.7.7.7')).last('you').who).toBe('anji');
+    for (let i = 0; i < LIMITS.tries; i++) expect((await ask(`nope-${i}`, '8.8.8.8')).last('no').why).toBe('invite'); expect((await ask('secret-1', '8.8.8.8')).last('no').why).toBe('wait'); expect((await ask('nope-9', '8.8.8.8')).last('no').why).toBe('wait'); T += LIMITS.lock + 1; expect((await open(A, 'secret-1', '8.8.8.8')).last('you').who).toBe('anji');
   });
-  it('a no ends it and reaches him, also when he was away; the link is dead after', async () => {
-    const { R, r } = await ready(), c = await connect(); await c.say({ t: 'decline', auth: 'secret-1' });
-    expect(c.last('declined')).toBeTruthy(); expect(r.last('declined').at).toBe(T); expect((await claim(await device(), 'secret-1')).last('no').why).toBe('invite');
-    await r.leave(); const back = await enter(R); expect(back.last('you').declined).toBe(T); await reopen(back); await back.say({ t: 'invite', hash: await sha('secret-2') }); await back.leave(); expect((await enter(R)).last('you').declined).toBe(0);
-  });
-  it('neither can be used to guess, nor by somebody without the secret', async () => {
-    const { r } = await ready(); for (let i = 0; i < LIMITS.tries; i++) { const c = await connect('8.8.8.8'); await c.say({ t: i % 2 ? 'peek' : 'decline', auth: 'nope' }); expect(c.last('no').why).toBe('invite'); }
-    const c = await connect('8.8.8.8'); await c.say({ t: 'decline', auth: 'secret-1' }); expect(c.last('no').why).toBe('wait'); expect(r.last('declined')).toBeUndefined(); expect((await claim(await device(), 'secret-1')).last('claimed')).toBeTruthy();
-  });
-  it('he is knocked for when somebody answers, and told of the yes only when the pair is real', async () => {
-    const { r } = await ready(); await r.say({ t: 'push-on', sub: { endpoint: 'https://fcm.googleapis.com/r', keys: { p256dh: b64(new Uint8Array(65).fill(4)), auth: b64(new Uint8Array(16)) } } }); await r.say({ t: 'eyes', on: false });
-    const A = await device(); await claim(A, 'secret-1'); await room.settled(); expect(pushed.map(([, m]) => m.k)).toEqual(['claim']); await r.say({ t: 'approve', sign: A.sign }); expect(pushed.map(([, m]) => m.k)).toEqual(['claim', 'joined']);
+  it('he is knocked for once, when she is really in, and not at every opening', async () => {
+    const r = await asOwner(await device()); await r.say({ t: 'push-on', sub: { endpoint: 'https://fcm.googleapis.com/r', keys: { p256dh: b64(new Uint8Array(65).fill(4)), auth: b64(new Uint8Array(16)) } } }); await r.say({ t: 'eyes', on: false }); const A = await link(r);
+    await ask('secret-1'); await room.settled(); expect(pushed).toEqual([]); const a = await open(A); await room.settled(); expect(r.last('door')?.door.in ?? 0).toBe(0); await a.say({ t: 'here' }); expect(pushed.map(([, m]) => m.k)).toEqual(['joined']); expect(r.last('door').door.in).toBe(T);
+    T += DAY; await (await open(A)).say({ t: 'here' }); expect(pushed).toHaveLength(1);
   });
 });
 describe('whether somebody is there', () => {
@@ -378,18 +401,21 @@ describe('what the review of 2026-12-23 found, in the room', () => {
     const r2 = await enter(p.R), had = r2.got.filter((m) => m.t === 'read').flatMap((m) => m.ids); expect(new Set(had).size).toBe(LIMITS.notes);
     for (let i = 0; i < had.length; i += 200) await r2.say({ t: 'noted', k: 'read', ids: had.slice(i, i + 200) }); await p.a.say({ t: 'read', ids: [id(LIMITS.notes)] }); expect(p.a.last('read-ok').ids).toEqual([id(LIMITS.notes)]);
   });
-  it('the same device saying yes again gets its answer again; another device with the same link gets nothing', async () => {
-    const R = await device(), A = await device(), X = await device(), r = await asOwner(R); await r.say({ t: 'invite', hash: await sha('secret-1') });
-    const a = await claim(A, 'secret-1'); await a.leave(); const b = await claim(A, 'secret-1'); expect(b.last('claimed').mate.sign).toBe(R.sign); expect(b.last('no')).toBeUndefined();
-    const x = await claim(X, 'secret-1', '9.9.9.9'); expect(x.last('claimed')).toBeUndefined(); expect(x.last('no').why).toBe('invite'); await r.say({ t: 'approve', sign: A.sign }); expect(b.last('you').who).toBe('anji');
-    // the seat is hers by now: with her own signature she is let in to it, however late; nobody else is
-    T += LIMITS.claim + 1; const late = await claim(A, 'secret-1'); expect(late.last('claimed').mate.sign).toBe(R.sign); expect(late.last('you').who).toBe('anji'); expect(store.m.get('state').claim).toBe(null);
-    const y = await claim(X, 'secret-1', '8.8.8.8'); expect(y.last('claimed')).toBeUndefined(); expect(y.last('you')).toBeUndefined(); expect(y.last('no').why).toBe('invite');
-    await r.say({ t: 'lock', sign: A.sign, sig: await R.by('lock', A.sign) }); const out = await claim(A, 'secret-1', '7.7.7.7'); expect(out.last('claimed')).toBeUndefined(); expect(out.last('you')).toBeUndefined();
+  it('he hears that she came in when her device has spoken from inside, once; the room opening the door is not yet that', async () => {
+    const R = await device(), r = await asOwner(R), A = await link(r), a = await open(A); expect(r.last('paired').door.in).toBe(0); expect(r.got.some((m) => m.t === 'door' && m.door.in)).toBe(false); await a.leave();
+    T += 3 * DAY; const b = await enter(A); expect(b.last('you').who).toBe('anji'); expect(r.got.some((m) => m.t === 'door' && m.door.in)).toBe(false); await b.say({ t: 'here' }); const at = T; expect(r.last('door').door).toMatchObject({ in: at, back: false });
+    T += DAY; const n = r.got.filter((m) => m.t === 'door').length; await b.say({ t: 'here' }); await (await enter(A)).say({ t: 'here' }); expect(r.got.filter((m) => m.t === 'door')).toHaveLength(n); expect((await enter(R)).last('you').door.in).toBe(at);
   });
-  it('a yes that he never answered is worth nothing after its ten minutes, to the same device too', async () => {
-    const R = await device(), A = await device(), r = await asOwner(R); await r.say({ t: 'invite', hash: await sha('secret-1') }); await claim(A, 'secret-1');
-    T += LIMITS.claim + 1; const late = await claim(A, 'secret-1'); expect(late.last('claimed')).toBeUndefined(); expect(late.last('you')).toBeUndefined(); expect(late.last('no').why).toBe('invite');
+  it('a first phone that never came in and is replaced: the new one is a first coming in, not a return; an older pair’s is a return', async () => {
+    for (const [make1, back] of [[(d) => d, false], [(d) => { delete d.in; return d; }, true]]) {
+      store = memory(); list = []; room = make(); const p = await pair(); await p.a.leave(); const s = store.m.get('state'); make1(s.devices.anji); store.m.set('state', s); room = make(); const r = await enter(p.R); await reopen(r);
+      const N = await link(r, 'new'), n = await open(N, 'new'); await n.say({ t: 'here' }); expect(r.last('door').door).toMatchObject({ in: T, back });
+    }
+  });
+  it('inside, nothing of hers asks him: with his panel shut and his device away she comes in, looks around, looks for him, writes and leaves', async () => {
+    const p = await pair(); await p.r.say({ t: 'panel-close' }); await p.r.leave(); await p.a.say({ t: 'world', on: true, build: 'x' }); expect(p.a.last('no')).toBeUndefined(); expect(p.a.last('online').online.anji.world).toBe(true); expect(p.a.last('online').online.ryan.on).toBe(false);
+    expect((await move(p.a, { do: 'seat', car: 'gtr', seat: 'driver' })).ok).toBe(true); expect((await move(p.a, { do: 'plan', k: 'walk', place: PLANS.walk.places[0] })).ok).toBe(true); await p.a.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); expect(p.a.last('letter-ok').id).toBe('letter-01');
+    const back = await enter(p.R); await back.say({ t: 'panel-open', key: KEY }); for (const t of ['move', 'teleport', 'control', 'world-off']) await back.say({ t, who: 'anji' }); expect(p.a.closed).toBe(null); expect(p.a.last('online').online.anji.world).toBe(true); await p.a.say({ t: 'world', on: false }); expect(p.a.last('no')).toBeUndefined();
   });
   it('«sent» is said only when the letter is stored, and one that could not be stored is not passed on', async () => {
     const p = await pair(), order = [], put = store.put; store.put = async (k, v) => { await Promise.resolve(); if (k.startsWith('l:')) { if (order.length === 0) { order.push('broken'); throw new Error('storage'); } order.push('stored'); } return put(k, v); };
@@ -404,7 +430,7 @@ describe('what the review of 2026-12-23 found, in the room', () => {
   });
   it('a third device can do none of it by name: every message of the two is deaf to a stranger', async () => {
     const p = await pair(), x = await connect('8.8.8.8'), was = JSON.stringify(store.m.get('state'));
-    for (const m of [{ t: 'letter', id: 'letter-09', ct: 'QUJD' }, { t: 'got', seqs: [1] }, { t: 'unsend', id: 'letter-01' }, { t: 'approve', sign: p.A.sign }, { t: 'where-on', min: 60 }]) { T += 3000; await x.say(m); }
+    for (const m of [{ t: 'letter', id: 'letter-09', ct: 'QUJD' }, { t: 'got', seqs: [1] }, { t: 'unsend', id: 'letter-01' }, { t: 'link', hash: 'a'.repeat(64), sign: p.A.sign, box: p.A.box, keys: WRAPPED }, { t: 'unlink' }, { t: 'where-on', min: 60 }]) { T += 3000; await x.say(m); }
     expect(JSON.stringify(store.m.get('state'))).toBe(was); expect(x.got.map((m) => m.t)).toEqual(['ask']);
   });
 });
@@ -461,16 +487,12 @@ describe('what the review before the release found', () => {
     let at = 0; room = createRoom({ store, conns: () => list.filter((c) => !c.gone), now: () => T, owner: OWNER, wake: (t) => { at = t; } });
     const p = await pair(); await go(p); await p.a.leave(); T += LIMITS.grace + 30; for (let i = 0; i < 20; i++) { T += 10; await connect(`9.9.9.${i}`); } expect(at).toBeLessThanOrEqual(T + 250); T = Math.max(T, at); await room.alarm(); expect(kept().left).toEqual({});
   });
-  it('a room with somebody waiting for an answer sleeps until there is something to do', async () => {
+  it('a room whose link nobody has opened yet sleeps until there is something to do', async () => {
     let at = 0; room = createRoom({ store, conns: () => list.filter((c) => !c.gone), now: () => T, owner: OWNER, wake: (t) => { at = t; } });
-    const r = await asOwner(await device()); await r.say({ t: 'invite', hash: await sha('s') }); await claim(await device(), 's'); T += LIMITS.patience + 1000; await room.alarm(); expect(at - T).toBeGreaterThan(60000);
-  });
-  it('while her new phone has his yes, another link does not take it back', async () => {
-    const p = await pair(), N = await device(); await p.a.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); await p.r.say({ t: 'invite', hash: await sha('two'), again: true }); const n = await claim(N, 'two'); await p.r.say({ t: 'approve', sign: N.sign }); expect(p.r.last('door').door.moving).toBe(true);
-    await p.r.say({ t: 'invite', hash: await sha('three'), again: true }); expect(p.r.last('no').why).toBe('gone'); await p.r.say({ t: 'got', seqs: [p.r.last('letter').seq] }); expect(n.last('you')).toMatchObject({ who: 'anji', paired: true });
+    await link(await asOwner(await device())); T += LIMITS.patience + 1000; at = 0; await room.alarm(); expect(at).toBe(0); // a link has no time of its own: nothing wakes the room for it
   });
   it('wrong links from his own network do not shut him out of his own code', async () => {
-    for (let i = 0; i < LIMITS.tries + 1; i++) await claim(await device(), 'guess', '5.5.5.5'); expect((await claim(await device(), 'guess', '5.5.5.5')).last('no').why).toBe('wait'); expect((await asOwner(await device(), OWNER, { ip: '5.5.5.5' })).last('you').who).toBe('ryan');
+    for (let i = 0; i < LIMITS.tries + 1; i++) await ask(`guess-${i}`, '5.5.5.5'); expect((await ask('guess', '5.5.5.5')).last('no').why).toBe('wait'); expect((await asOwner(await device(), OWNER, { ip: '5.5.5.5' })).last('you').who).toBe('ryan');
   });
   it('whoever wrote a letter that nobody fetched for thirty days is told, until their device has it', async () => {
     const p = await pair(); await p.a.leave(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); T += LIMITS.keep + 1; await room.alarm(); await room.settled(); expect(kept().notes.ryan.expired).toEqual(['letter-01']);

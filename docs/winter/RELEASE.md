@@ -1,4 +1,4 @@
-# Release notes: «الشتاء اللي ما نسيناه» and one shared world
+# Release notes: «الشتاء اللي ما نسيناه» and «حديقة أنجي», one shared world
 
 The released game stays as it is. This adds one button on its title screen, and the winter starts only when that button is pressed. Its files can come earlier: in a browser that can store the game for offline play, opening the game's page downloads the whole site in the background, also for those who never open the winter. That takes a browser with service workers that lets the site store data, and the page has to stay open until the download is done. It is about 4.6 MB, about 4.0 MB of it the winter; the version that is live now stores about 0.65 MB. The new sizes are approximate, calculated from the production files compressed with gzip.
 
@@ -12,8 +12,8 @@ The released game stays as it is. This adds one button on its title screen, and 
 
 The room is online since 2026-12-25, on Cloudflare's free plan, and `pair.config.json` names it. The game offers the part below from the first publication with that file filled in; empty, it is hidden ([TOGETHER.md](TOGETHER.md)). **Two real phones have not paired yet.**
 
-- Pairing by a link that works once for 30 minutes, with a yes or a no. She types nothing: Ryan says yes to her device from «لوحة ريان», hidden in the settings of his own device and opened with a password he chooses.
-- The door is Ryan's: he alone invites, lets in a new phone, shuts out a lost one or ends the pair. Inside, Anji asks nobody.
+- One private link: Ryan copies it from «لوحة ريان», hidden in the settings of his own device and opened with a password he chooses. Anji opens it and is in «حديقة أنجي», without a request, a number or his being online. The same link works until he stops it. Whoever has the link can come in with it.
+- The door is Ryan's: he alone copies the link, stops it, or ends the pair. Inside, Anji asks nobody.
 - A new phone for Anji keeps her seat, and her game comes back from a sealed copy the room cannot open. What does not come back is listed in [TOGETHER.md](TOGETHER.md#the-copy-of-a-save).
 - Letters sealed on the device, with honest marks under them: waiting, sent, arrived, opened.
 - Being in the world together: one seat each, missions for two, gifts, invitations, availability.

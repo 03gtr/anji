@@ -53,8 +53,9 @@ export function addDevice(g) {
   g.device = {
     get isOpen() { return Boolean(open); },
     /**
-     * { title, cls, time(): text of the clock, line(): what the network says, onClose() }. Returns { el, close, bar() }: `el`
-     * holds .w-ph-title, [data-back], [data-x] and .w-ph-body, which belong to whoever opened it.
+     * { title, cls, time(): text of the clock, line(): what the network says, onClose() }. Returns { el, close, bar(), settle(draw) }: `el`
+     * holds .w-ph-title, [data-back], [data-x] and .w-ph-body, which belong to whoever opened it. `settle` is for what arrives by
+     * itself: a page redrawn while a finger is on one of its buttons takes the button away, and the press was for nothing.
      */
     open({ title, cls = '', time, line: net = () => '', onClose = null }) {
       open?.close();
@@ -67,7 +68,10 @@ export function addDevice(g) {
       };
       // the world is drawn until the phone has come all the way up, and not after
       const up = setTimeout(() => { sheet.el.classList.remove('is-rising'); g.covered = true; }, slow ? RISE * 1000 : 0), tick = setInterval(bar, 5000);
-      const me = { el: sheet.el, close: () => sheet.close(), bar };
+      let held = false, owed = null, lifted = 0;
+      const free = () => { clearTimeout(lifted); held = false; const f = owed; owed = null; if (open === me) f?.(); }, soon = (ms) => { clearTimeout(lifted); lifted = setTimeout(free, ms); };
+      const me = { el: sheet.el, close: () => sheet.close(), bar, settle: (f) => { if (held) owed = f; else f(); } };
+      sheet.el.addEventListener('pointerdown', () => { held = true; soon(1500); }, true); sheet.el.addEventListener('pointerup', () => { if (held) soon(80); }, true); sheet.el.addEventListener('pointercancel', free, true); sheet.el.addEventListener('click', () => { if (held) soon(0); }, true);
       open = me; off = g.onHalt(() => sheet.close()); bar();
       return me;
     },

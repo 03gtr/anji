@@ -18,7 +18,7 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('timer')) gl
 // The page was reloaded inside the winter: its entries in the history lead nowhere now, so Back does not have to go through them.
 if (history.state?.winter) history.go(-history.state.winter);
 
-// An invitation to the shared winter (docs/winter/TOGETHER.md). The secret leaves the address bar at once and is written nowhere.
+// The one link into «حديقة أنجي» (docs/winter/TOGETHER.md). The secret leaves the address bar at once and is written nowhere.
 const takeInvite = () => {
   const m = /^#sg-[A-Za-z0-9_-]{43}\.[0-9a-f]{32}$/.exec(location.hash);
   if (m) history.replaceState(history.state, '', location.pathname + location.search);
@@ -28,7 +28,7 @@ const takeInvite = () => {
 const PAIRED = typeof __PAIR__ !== 'undefined' && Boolean(__PAIR__.server);
 const invite = PAIRED ? takeInvite() : (takeInvite(), null);
 // A notification that was pressed says which of the winter's shared pages it is about; news of the game only opens the game.
-const SHARED = ['letter', 'world', 'plan', 'activity', 'claim', 'joined', 'door'];
+const SHARED = ['letter', 'world', 'plan', 'activity', 'joined'];
 const takeKnock = () => {
   const m = /^#sg-open-([a-z]{4,8})$/.exec(location.hash);
   if (m) history.replaceState(history.state, '', location.pathname + location.search);

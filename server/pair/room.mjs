@@ -14,14 +14,14 @@
 import { act, cleanBody, freshDoc, gone, other, PROTOCOL, ROLES } from '../../src/game/winter/duo/rules.js';
 
 const MIN = 60000, DAY = 86400000;
-export const LIMITS = { invite: 30 * MIN, claim: 10 * MIN, letters: 500, letter: 12000, keep: 30 * DAY, frame: 16000, strangers: 24, each: 4, code: 20, patience: 40000, grace: 20000, silent: 150000, tries: 5, lock: 15 * MIN, session: 12 * 3600000, notes: 1000, part: 120000, parts: 16, wish: 10 * MIN, ring: 60 * MIN, panel: 30 * MIN };
+export const LIMITS = { letters: 500, letter: 12000, keep: 30 * DAY, frame: 16000, strangers: 24, each: 4, code: 20, patience: 40000, grace: 20000, silent: 150000, tries: 5, lock: 15 * MIN, session: 12 * 3600000, notes: 1000, part: 120000, parts: 16, panel: 30 * MIN, wrap: 1600 };
 /** What a device may put aside here, sealed with a key the room never has: the saves of the game, the letters, the pictures. */
 export const SLOTS = ['game', 'letters', 'album'];
 /** Where a browser's push address may point: the browsers' own services, so the room cannot be made to call anybody else. */
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^(updates|[a-z0-9-]+\.updates)\.push\.services\.mozilla\.com$/, /^[a-z0-9.-]+\.push\.apple\.com$/, /^[a-z0-9.-]+\.notify\.windows\.com$/];
 export const KINDS = ['letter', 'world', 'plan', 'mission', 'story', 'season', 'update', 'system'];
 /** Knocks that go by the switch of another kind. */
-const UNDER = { claim: 'system', joined: 'system', door: 'system', activity: 'plan' };
+const UNDER = { joined: 'system', activity: 'plan' };
 export const STATUS = ['free', 'busy', 'away'];
 /** What happens in the shared world that is worth a knock on a device nobody is looking at. */
 const WORTH = { plan: 'plan', accepted: 'activity', ask: 'activity', gift: 'activity' };
@@ -88,8 +88,8 @@ const cleanFx = (e) => {
 
 export function createRoom({ store, conns, now = Date.now, push = async () => 'error', owner = '', wake = () => {} }) {
   let S = null, saving = Promise.resolve(), due = 0;
-  const blank = () => ({ v: 1, devices: {}, invite: null, claim: null, doc: freshDoc(), acts: { ryan: [], anji: [] }, notes: { ryan: {}, anji: {} }, where: {}, seq: 0, left: {}, pushed: {}, status: {}, declined: 0, wish: null, bars: {}, pass: { ryan: {}, anji: {} }, saves: { ryan: {}, anji: {} }, up: { ryan: {}, anji: {} }, gen: 0, sigs: { ryan: {}, anji: {} }, panel: null });
-  const load = async () => { S ??= { ...blank(), ...(await store.get('state')) }; return S; };
+  const blank = () => ({ v: 1, devices: {}, link: null, doc: freshDoc(), acts: { ryan: [], anji: [] }, notes: { ryan: {}, anji: {} }, where: {}, seq: 0, left: {}, pushed: {}, status: {}, bars: {}, pass: { ryan: {}, anji: {} }, saves: { ryan: {}, anji: {} }, up: { ryan: {}, anji: {} }, gen: 0, sigs: { ryan: {}, anji: {} }, panel: null });
+  const load = async () => { if (!S) { S = { ...blank(), ...(await store.get('state')) }; for (const k of ['invite', 'claim', 'declined', 'wish', 'hush', 'rang']) delete S[k]; /* of the way in there was before the one link */ } return S; };
   const save = () => { const copy = structuredClone(S); saving = saving.catch(() => {}).then(() => store.put('state', copy)); return saving; }; // one that failed does not stop the next
   // one thing at a time: a check and what follows from it are never interrupted by the other device's message
   let line = Promise.resolve();
@@ -101,12 +101,12 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   /** A tap that lets `rate` through each second, `burst` at once. */
   const may = (c, k, rate, burst) => { const all = buckets.get(c) ?? buckets.set(c, {}).get(c), b = (all[k] ??= { n: burst, at: now() }); b.n = Math.min(burst, b.n + ((now() - b.at) / 1000) * rate); b.at = now(); if (b.n < 1) return false; b.n--; return true; };
   /** What the two of them write by asking has one measure for each person, whatever the number of their lines: a stolen phone cannot use up the day's writes. */
-  const PEN = { ryan: {}, anji: {} }, pen = (who) => may(PEN[who], 'pen', 0.5, 120), WRITES = ['eyes', 'prefs', 'push-on', 'push-off', 'where-on', 'where-off', 'world', 'drop-saves', 'uninvite', 'read', 'panel-set', 'panel-open', 'panel-reset'];
+  const PEN = { ryan: {}, anji: {} }, pen = (who) => may(PEN[who], 'pen', 0.5, 120), WRITES = ['eyes', 'prefs', 'push-on', 'push-off', 'where-on', 'where-off', 'world', 'drop-saves', 'leave', 'read', 'panel-set', 'panel-open', 'panel-reset'];
   const at = (who) => [...conns()].find((c) => c.meta.who === who && !c.meta.over && c.meta.dev === S.devices[who]?.id) ?? null;
   const tell = (who, m) => { const c = at(who); if (c) c.send(m); return Boolean(c); };
   const both = (m) => ROLES.forEach((w) => tell(w, m));
   /** The last sign of life. A page says «ping» every 20 seconds, once a minute behind another one: past `silent` nobody is there. */
-  const heard = (c) => (c.seen ? Math.max(c.seen(), c.heard ?? 0, c.meta.in ?? 0) : Infinity);
+  const heard = (c) => (c.seen ? Math.max(c.seen(), c.heard ?? 0, c.meta.in ?? 0, c.meta.since ?? 0) : Infinity);
   const inWorld = (who) => Boolean(at(who)?.meta.world);
   const shut = (c, code, why) => { c.meta.over = true; c.keep(); try { c.close(code, why); } catch { /* already closed */ } };
   const paired = () => Boolean(S.devices.ryan && S.devices.anji);
@@ -116,7 +116,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const online = () => Object.fromEntries(ROLES.map((w) => [w, { on: Boolean(at(w)), world: inWorld(w), build: at(w)?.meta.build ?? null, as: as(w), said: S.status?.[w] ?? 'free' }]));
   const where = () => Object.fromEntries(ROLES.map((w) => [w, S.where[w] > now() ? S.where[w] : 0]));
   const presence = () => both({ t: 'online', online: online() });
-  const later = () => { const t = [S.invite?.until, S.claim?.until, ...Object.values(S.left).map((l) => l.at + LIMITS.grace), ...Object.values(S.where), S.sweep, S.ended ? S.ended + LIMITS.keep : 0].filter((x) => x > 0); for (const c of conns()) if (!c.meta.over) { if (!c.meta.who) { if (!c.meta.claiming) t.push((c.meta.since ?? 0) + LIMITS.patience); } else if (Number.isFinite(heard(c))) t.push(Math.max(heard(c) + LIMITS.silent, now() + 1)); } if (!t.length) return; const w = Math.max(now() + 250, Math.min(...t) + 20); if (due > now() && due <= w) return; /* what is due already is never put off by somebody at the door */ due = w; wake(w); };
+  const later = () => { const t = [...Object.values(S.left).map((l) => l.at + LIMITS.grace), ...Object.values(S.where), S.sweep, S.ended ? S.ended + LIMITS.keep : 0].filter((x) => x > 0); for (const c of conns()) if (!c.meta.over) { if (!c.meta.who) t.push((c.meta.since ?? 0) + LIMITS.patience); else if (Number.isFinite(heard(c))) t.push(Math.max(heard(c) + LIMITS.silent, now() + 1)); } if (!t.length) return; const w = Math.max(now() + 250, Math.min(...t) + 20); if (due > now() && due <= w) return; /* what is due already is never put off by somebody at the door */ due = w; wake(w); };
 
   /** Knocks on a device that is not looking. Never twice for the same kind within a minute, never in quiet hours. */
   function knock(who, k) {
@@ -136,13 +136,13 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   }
 
   /**
-   * The door, which is Ryan's alone: which phone is hers and since when, whether it is locked out, and whether somebody asks
-   * for a new one. `sure`: asked from her own signed-in phone; otherwise anybody at all may have pressed that button.
+   * The door, which is Ryan's alone: since when her seat is taken, when she first came in (0: not yet), whether she is locked
+   * out or stepped out by her own word, and which link is good (its hash: he keeps the link itself).
    */
-  const door = () => { const d = S.devices.anji; return { at: d?.at ?? 0, locked: d?.locked ?? 0, why: d?.why ?? null, wish: S.wish?.at ?? 0, sure: S.wish?.sure === true, moving: S.claim?.yes === true }; };
+  const door = () => { const d = S.devices.anji; return { at: d?.at ?? 0, in: d?.in ?? 0, back: d?.back === true, locked: d?.locked ?? 0, why: d?.why ?? null, left: d?.left ?? 0, link: S.link?.hash ?? null }; };
   const tellDoor = () => tell('ryan', { t: 'door', door: door() });
   /**
-   * His panel. Holding his phone is not enough to invite, to let a phone in, or to end the pair: this line must also have
+   * His panel. Holding his phone is not enough to make the link or to end the pair: this line must also have
    * given the password he chose, not longer ago than `LIMITS.panel`. The room has a hash of a key his device stretched from
    * it, never the password. The count of wrong ones is stored, so neither sleep nor another network starts it again.
    */
@@ -157,32 +157,29 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const parting = (d) => (d.proof ? `${d.why} ${d.proof}` : d.why ?? 'moved');
   const dropUps = async (who) => { for (const [slot, u] of Object.entries(S.up[who])) await dropParts(who, slot, u.gen); S.up[who] = {}; };
   const dropSaves = async (who) => { S.saves[who] = {}; S.up[who] = {}; const l = await store.list(`s:${who}:`); if (l.size) await store.del([...l.keys()]); };
-  /** Her phone is shut out: its lines, its knocks, its place on the real map. Her seat, and all that is hers, stays hers. */
+  /** Her keys are shut out, on every phone that has them: the lines, the knocks, the place on the real map. Her seat, and all that is hers, stays hers. As lost, the link that carries them is over too. */
   async function lock(why, proof = null) {
     const d = S.devices.anji; if (!d) return; if (d.locked) return save(); // said again: the first time it may not have been written down
-    d.locked = now(); d.why = why; delete d.push; S.where = {}; /* his yes was for that phone too: the new one is a new question */ if (proof) d.proof = proof; bar(d, parting(d));
+    d.locked = now(); d.why = why; delete d.push; S.where = {}; /* his yes was for that phone too: the new one is a new question */ if (proof) d.proof = proof; if (why === 'revoked') S.link = null; bar(d, parting(d));
     // the lines first: they are cut also when nothing can be written down just now
     const mine = [...conns()].filter((x) => x.meta.who === 'anji' && !x.meta.over); for (const x of mine) { shut(x, 4003, parting(d)); if (x.meta.world) leaves('anji', x); }
     await save(); await dropUps('anji'); if (S.left.anji) await away('anji');
     both({ t: 'where-state', where: where() }); presence(); tellDoor();
   }
   /**
-   * The new phone takes her seat. Not before his device has what the old one had written: those letters are sealed with the
-   * old phone's key, and he could not open them once it is no longer hers. The rest waits for `got`.
+   * Whoever holds the link takes her seat with the keys in it: at its first use, and where an earlier phone still had keys of
+   * its own. What that phone had written stays here for him; his device knows the keys it was sealed with.
    */
-  async function move() {
-    const cl = S.claim, old = S.devices.anji;
-    if (!cl?.yes || Object.keys(S.pass.ryan).length || S.notes.ryan.unsend?.length || (await store.list('l:ryan:')).size) return false;
-    bar(old, parting(old)); await dropUps('anji');
-    S.devices.anji = { id: cl.id, sign: cl.sign, box: cl.box, at: now(), ...(old.prefs ? { prefs: old.prefs } : {}) };
-    Object.assign(S, { claim: null, wish: null }); S.acts.anji = []; S.pass.anji = {}; // what waits for her was sealed for the old phone: his device seals it again
-    const l = await store.list('l:anji:'); if (l.size) await store.del([...l.keys()]);
+  async function seat(l) {
+    const old = S.devices.anji; if (old) { await lock('moved'); await dropUps('anji'); }
+    S.devices.anji = { id: l.id, sign: l.sign, box: l.box, at: now(), in: 0, ...(old ? { back: old.in !== 0 || old.back === true, ...(old.prefs ? { prefs: old.prefs } : {}) } : {}) };
+    delete S.ended; S.acts.anji = []; S.pass.anji = {}; // what waits for her was sealed for the old phone: his device seals it again
+    const w = await store.list('l:anji:'); if (w.size) await store.del([...w.keys()]);
     await save();
-    tell('ryan', { t: 'paired', mate: mate('ryan'), again: true, door: door() });
-    for (const x of conns()) if (x.meta.claiming === cl.id && !x.meta.over) { x.meta.claiming = null; await welcome(x, 'anji'); }
-    presence(); knock('ryan', 'joined');
-    return true;
+    tell('ryan', { t: 'paired', mate: mate('ryan'), ...(old ? { again: true } : {}), door: door() });
   }
+  /** The first word her device says as one of the two. Only now has she really come in, and he is told. */
+  const arrived = async () => { S.devices.anji.in = now(); await save(); tellDoor(); knock('ryan', 'joined'); };
   /** What is put aside for somebody: when, how much, never what. */
   const shelf = (who) => Object.fromEntries(Object.entries(S.saves[who]).map(([k, v]) => [k, { gen: v.gen, at: v.at, parts: v.parts, size: v.size, sum: v.sum, old: v.old ? { gen: v.old.gen, at: v.old.at, parts: v.old.parts, size: v.old.size, sum: v.old.sum } : null }]));
   const partsOf = async (who, slot, gen) => { const l = await store.list(`s:${who}:${slot}:${gen}:`); return l; };
@@ -191,14 +188,14 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const welcome = async (c, who) => {
     for (const x of conns()) if (x !== c && x.meta.who === who && !x.meta.over) { shut(x, 4001, 'elsewhere'); if (x.meta.world) leaves(who, x); }
     const seen = hide(who); // her yes was for the line before this one
+    const back = who === 'anji' && S.devices.anji.left; if (back) delete S.devices.anji.left;
     Object.assign(c.meta, { who, dev: S.devices[who].id, n: null, eyes: true, world: false, in: now(), panel: 0 }); c.keep();
-    c.send({ t: 'you', who, v: PROTOCOL, now: now(), paired: paired(), mate: mate(who), invite: who === 'ryan' && S.invite ? S.invite.until : 0, ...(who === 'ryan' && S.invite ? { of: S.invite.hash } : {}), claim: who === 'ryan' && S.claim && !S.claim.yes ? { sign: S.claim.sign, box: S.claim.box, mac: S.claim.mac } : null, declined: who === 'ryan' ? S.declined ?? 0 : 0, push: Boolean(S.devices[who].push), prefs: S.devices[who].prefs ?? PREFS, where: where(), doc: S.doc, online: online(), saves: shelf(who), ...(who === 'ryan' ? { door: door(), panel: panel(c) } : {}) });
+    c.send({ t: 'you', who, v: PROTOCOL, now: now(), paired: paired(), mate: mate(who), push: Boolean(S.devices[who].push), prefs: S.devices[who].prefs ?? PREFS, where: where(), doc: S.doc, online: online(), saves: shelf(who), ...(who === 'ryan' ? { door: door(), panel: panel(c) } : {}) });
     for (const [k, p] of Object.entries(S.pass[who])) c.send({ t: 'pass', k, id: p.id, ct: p.ct });
     for (const [, l] of await store.list(`l:${who}:`)) c.send({ t: 'letter', id: l.id, seq: l.seq, at: l.at, ct: l.ct });
     for (const [t, ids] of Object.entries(S.notes[who])) for (let i = 0; i < ids.length; i += 200) c.send(note(who, t, ids.slice(i, i + 200)));
     looked(who);
-    await save(); presence(); if (seen) tell(other(who), { t: 'where-state', where: where() }); later();
-    if (who === 'ryan') await move(); // a move that was cut off after his yes goes on here
+    await save(); presence(); if (seen) tell(other(who), { t: 'where-state', where: where() }); if (back) tellDoor(); later();
   };
   /** Their place in the world, and the car they drove, are kept for a moment. */
   const leaves = (who, c) => { const b = c.last; S.left[who] = { at: now(), pos: b?.c && b.p === 'drive' ? [b.c[1], b.c[2], b.c[3]] : null }; };
@@ -221,9 +218,9 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   async function unpair(why) {
     const keep = S.doc; // what they finished together stays; who sat where does not
     delete S.devices.anji;
-    Object.assign(S, { invite: null, claim: null, wish: null, pass: { ryan: {}, anji: {} }, notes: { ryan: {}, anji: {} }, sigs: { ryan: {}, anji: {} }, ended: now(), acts: { ryan: [], anji: [] }, where: {}, left: {}, pushed: {}, declined: 0, status: { ryan: S.status?.ryan ?? 'free' }, doc: { ...freshDoc(), rev: keep.rev + 1, finished: keep.finished, count: keep.count, told: keep.told ?? 0 } });
+    Object.assign(S, { link: null, pass: { ryan: {}, anji: {} }, notes: { ryan: {}, anji: {} }, sigs: { ryan: {}, anji: {} }, ended: now(), acts: { ryan: [], anji: [] }, where: {}, left: {}, pushed: {}, status: { ryan: S.status?.ryan ?? 'free' }, doc: { ...freshDoc(), rev: keep.rev + 1, finished: keep.finished, count: keep.count, told: keep.told ?? 0 } });
     await wipeLetters(); await dropUps('anji'); await save(); later(); // her sealed copy waits a month for her to come back, then it goes
-    for (const c of conns()) if (c.meta.who === 'anji' || c.meta.claiming) { c.send({ t: 'unpaired', why }); shut(c, 4003, 'unpaired'); }
+    for (const c of conns()) if (c.meta.who === 'anji') { c.send({ t: 'unpaired', why }); shut(c, 4003, 'unpaired'); }
     tell('ryan', { t: 'unpaired', why, doc: S.doc, door: door() });
   }
   async function away(who) {
@@ -235,16 +232,10 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   // ── before anybody is known ──
   const word = (s) => (typeof s === 'string' ? s : '');
   const strikes = (ip) => { const s = tries.get(ip); return s && now() - s.at < LIMITS.lock ? s.n : 0; };
-  const strike = (ip) => { tries.set(ip, { n: strikes(ip) + 1, at: now() }); if (tries.size > 500) tries.delete(tries.keys().next().value); };
+  /** `what`: the wrong thing that was said. The same one again is no new guess: a link that is over may be pressed as often as she likes. */
+  const strike = (ip, what = null) => { if (what && strikes(ip) && tries.get(ip).what === what) return; tries.set(ip, { n: strikes(ip) + 1, at: now(), what }); if (tries.size > 500) tries.delete(tries.keys().next().value); };
   /** `of`: which invitation, or which device, was refused; so that nothing else is taken for it. */
   const refuse = (c, why, of) => { c.send({ t: 'no', why, ...(typeof of === 'string' ? { of } : {}) }); return null; };
-  /** The invitation this secret opens, or null with a strike. */
-  const invited = async (c, m) => {
-    const ip = net(c.meta.ip), v = S.invite;
-    if (strikes(ip) >= LIMITS.tries) return refuse(c, 'wait');
-    if (!v || v.until <= now() || !same(await sha(word(m.auth)), v.hash)) { strike(ip); return refuse(c, 'invite'); }
-    return v;
-  };
   const STRANGER = {
     /** The owner's own device, the first time or after a lost phone. A second time ends the pair and starts it again. */
     async owner(c, m) {
@@ -261,110 +252,43 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       await save();
       return welcome(c, 'ryan');
     },
-    /** She opened the link and only looks: is it still good, and whose device made it. Nothing is spent, nothing is kept. */
-    async peek(c, m) {
-      const v = await invited(c, m); if (v) c.send({ t: 'peeked', until: v.until, mate: mate('anji') });
-    },
-    /** «لا»: the link is over, and he is told so. No key and no name is asked of whoever said it. */
-    async decline(c, m) {
-      if (!(await invited(c, m))) return;
-      S.invite = null; S.declined = now(); await save();
-      c.send({ t: 'declined' });
-      tell('ryan', { t: 'declined', at: S.declined }); knock('ryan', 'claim');
-    },
-    /** She said yes: the link's secret is spent, whoever she is, and he is asked. */
-    async claim(c, m) {
-      const ip = net(c.meta.ip);
+    /**
+     * The link, on whatever phone it is opened: it gives the keys that are Anji's, wrapped with a part of the link this room
+     * never sees, and his keys, which the link names. Nothing is spent and nobody is asked: the link is good until he ends it.
+     */
+    async keys(c, m) {
+      const ip = net(c.meta.ip), v = S.link;
       if (strikes(ip) >= LIMITS.tries) return refuse(c, 'wait');
-      if (!isKey(m.sign) || !isKey(m.box) || !sealed(m.mac, 64) || !(await signedBy(m.sign, m.sig, said('claim', c.meta.n, m.sign, m.box)))) return refuse(c, 'bad');
-      // the same device again: the line broke before she heard that her yes was taken
-      const cl = S.claim;
-      if (cl && cl.until > now() && cl.sign === m.sign && cl.box === m.box && cl.mac === m.mac) { c.meta.claiming = cl.id; c.keep(); return c.send({ t: 'claimed', mate: mate('anji'), until: cl.until, ...(cl.n ? { n: cl.n, sig: cl.sig } : {}) }); }
-      // he said yes while her line was down, before she heard that hers was taken: the seat is this device's already
-      const d = S.devices.anji; if (d && !d.locked && d.sign === m.sign && d.box === m.box && pen('anji')) { c.send({ t: 'claimed', mate: mate('anji'), until: now() }); return welcome(c, 'anji'); }
-      const v = S.invite;
-      if (!v || v.until <= now() || !same(await sha(word(m.auth)), v.hash)) { strike(ip); return refuse(c, 'invite'); }
-      if (m.sign === S.devices.ryan?.sign) return refuse(c, 'self'); // his own device opened it: the link stays good
-      if (m.sign === S.devices.anji?.sign || Object.hasOwn(S.bars, await sha(m.sign))) return refuse(c, 'old'); // a phone that was shut out comes back with new keys, or not at all
-      S.invite = null;
-      S.claim = { id: await sha(m.sign), sign: m.sign, box: m.box, mac: m.mac, until: now() + LIMITS.claim, ...(v.again ? { again: true } : {}) };
-      await save();
-      c.meta.claiming = S.claim.id; c.keep();
-      c.send({ t: 'claimed', mate: mate('anji'), until: S.claim.until });
-      tell('ryan', { t: 'claim', claim: { sign: m.sign, box: m.box, mac: m.mac } }); knock('ryan', 'claim');
-      later();
+      const said1 = await sha(word(m.auth)); if (!v || !same(said1, v.hash)) { strike(ip, said1); return refuse(c, 'invite'); }
+      c.send({ t: 'keys', keys: v.keys, mate: mate('anji') });
     },
     async in(c, m) {
       if (typeof m.id !== 'string') return refuse(c, 'bad');
-      const who = ROLES.find((w) => S.devices[w]?.id === m.id), cl = S.claim?.id === m.id && S.claim.until > now() ? S.claim : null, d = who ? S.devices[who] : cl;
-      if (!who && !cl && Object.hasOwn(S.bars, m.id)) return refuse(c, S.bars[m.id]);
+      const who = ROLES.find((w) => S.devices[w]?.id === m.id), l = !who && S.link?.id === m.id ? S.link : null, d = who ? S.devices[who] : l;
+      if (!d && Object.hasOwn(S.bars, m.id)) return refuse(c, S.bars[m.id]);
       if (!d || !(await signedBy(d.sign, m.sig, said('in', c.meta.n, m.id)))) return refuse(c, 'unknown');
       if (who && d.locked) return refuse(c, parting(d));
-      if (who) return pen(who) ? welcome(c, who) : shut(c, 4008, 'busy');
-      c.meta.claiming = cl.id; c.keep();
-      c.send({ t: 'claimed', mate: mate('anji'), until: cl.until, ...(cl.n ? { n: cl.n, sig: cl.sig } : {}) });
-      await move();
+      if (!pen(who ?? 'anji')) return shut(c, 4008, 'busy');
+      if (l) await seat(l);
+      return welcome(c, who ?? 'anji');
     },
-    /**
-     * «تلفون جديد»: somebody without a device here asks him for a link. It opens nothing and says nothing back: the same
-     * word whether there is a pair or not. Anybody can press it, so he hears of one in ten minutes, his phone rings for one
-     * in an hour, and he can switch it off for a day.
-     */
-    async wish(c) { await wished(false); c.send({ t: 'wished' }); },
+    /** What a page from before the one link still says: it opens nothing any more. */
+    ...Object.fromEntries(['peek', 'claim', 'decline'].map((t) => [t, (c) => void refuse(c, 'invite')])),
   };
-  async function wished(sure) {
-    if (!paired() || (!sure && (S.hush ?? 0) > now())) return;
-    if (S.wish && !sure && (S.wish.sure || now() - S.wish.at < LIMITS.wish)) return; // what her own phone asked is not covered by what a stranger asks
-    if (S.wish?.sure && now() - S.wish.at < LIMITS.wish) return;
-    S.wish = { at: now(), sure }; const ring = sure || now() - (S.rang ?? 0) >= LIMITS.ring; if (ring) S.rang = now();
-    await save(); tellDoor(); if (ring) knock('ryan', 'door');
-  }
-
   // ── the two of them ──
   const KNOWN = {
-    async invite(c, who, m) {
+    /** The one link, which he makes from his opened panel: the hash of its secret, and the keys it carries, wrapped. It stands until he ends it. */
+    async link(c, who, m) {
       if (who !== 'ryan') return refuse(c, 'other');
       if (!opened(c)) return refuse(c, 'panel', m.hash);
-      if (S.claim?.yes) return refuse(c, 'gone', m.hash); // her new phone has his yes, and the old one is out: that comes first
-      if (S.devices.anji && m.again !== true) return refuse(c, 'paired', m.hash); // hers is taken: only a link meant for her new phone may move it
-      if (typeof m.hash !== 'string' || !/^[0-9a-f]{64}$/.test(m.hash) || !may(c, 'invite', 0.1, 6)) return refuse(c, 'bad', m.hash);
-      S.claim = null; S.declined = 0; S.invite = { hash: m.hash, until: now() + LIMITS.invite, ...(S.devices.anji ? { again: true } : {}) };
-      await save(); later();
-      c.send({ t: 'invited', until: S.invite.until, of: m.hash });
+      if (typeof m.hash !== 'string' || !/^[0-9a-f]{64}$/.test(m.hash) || !isKey(m.sign) || !isKey(m.box) || !sealed(m.keys, LIMITS.wrap) || !may(c, 'link', 0.1, 6)) return refuse(c, 'bad', m.hash);
+      const id = await sha(m.sign);
+      if (ROLES.some((w) => S.devices[w]?.id === id) || Object.hasOwn(S.bars, id)) return refuse(c, 'bad', m.hash); // new keys for every link: those that were shut out stay out
+      S.link = { hash: m.hash, id, sign: m.sign, box: m.box, keys: m.keys }; await save();
+      c.send({ t: 'linked', of: m.hash });
     },
-    async uninvite(c, who) { if (who !== 'ryan') return refuse(c, 'other'); const of = S.invite?.hash; S.invite = null; await save(); c.send({ t: 'invited', until: 0, of }); },
-    /** His device has seen who asks, and gives its part of the number, signed for those keys. */
-    async nonce(c, who, m) {
-      const cl = S.claim;
-      if (who !== 'ryan') return refuse(c, 'other');
-      if (!cl || cl.until <= now() || cl.sign !== m.sign || !sealed(m.n, 64) || !sealed(m.sig, 120)) return refuse(c, 'gone');
-      cl.n = m.n; cl.sig = m.sig; await save();
-      for (const x of conns()) if (x.meta.claiming === cl.id && !x.meta.over) x.send({ t: 'claimed', mate: mate('anji'), until: cl.until, n: cl.n, sig: cl.sig });
-    },
-    /** His yes to the very device he was shown, from his opened panel. */
-    async approve(c, who, m) {
-      if (who !== 'ryan') return refuse(c, 'other');
-      if (!opened(c)) return refuse(c, 'panel', m.sign);
-      const cl = S.claim;
-      if (!cl || cl.until <= now() || cl.sign !== m.sign || Boolean(S.devices.anji) !== Boolean(cl.again)) return refuse(c, 'gone', m.sign);
-      if (cl.again) { // her new phone: the old one is shut out this instant, and the seat moves as soon as nothing of it is under way
-        cl.yes = true; cl.until = now() + LIMITS.keep; await lock('moved'); await save();
-        if (!(await move())) tellDoor();
-        return;
-      }
-      S.devices.anji = { id: cl.id, sign: cl.sign, box: cl.box, at: now() };
-      S.claim = null; delete S.ended; await save();
-      c.send({ t: 'paired', mate: mate('ryan'), door: door() });
-      for (const x of conns()) if (x.meta.claiming === cl.id && !x.meta.over) { x.meta.claiming = null; await welcome(x, 'anji'); }
-      presence(); knock('ryan', 'joined'); // her browser cannot have said yes to knocks before this
-    },
-    async refuse(c, who) {
-      if (who !== 'ryan') return refuse(c, 'other');
-      if (S.claim?.yes) return refuse(c, 'gone'); // he has said yes to it, and the old one is out already
-      const id = S.claim?.id; S.claim = null; await save();
-      for (const x of conns()) if (id && x.meta.claiming === id) { x.send({ t: 'no', why: 'refused' }); shut(x, 4003, 'refused'); }
-      c.send({ t: 'refused' });
-    },
+    async unlink(c, who) { if (who !== 'ryan') return refuse(c, 'other'); if (!opened(c)) return refuse(c, 'panel'); S.link = null; await save(); tellDoor(); },
+    async invite(c, who, m) { return refuse(c, who === 'ryan' ? 'bad' : 'other', m.hash); }, // his page from before the one link
     /** The end of the pair is his to say. She may leave with her own phone whenever she likes: `leave`. */
     async unpair(c, who) { if (who !== 'ryan') return refuse(c, 'other'); return opened(c) ? unpair(who) : refuse(c, 'panel'); },
     /** The first password, or another one while the panel is open. */
@@ -400,9 +324,13 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       if (!sealed(m.sig, 120) || !(await signedBy(S.devices.ryan.sign, m.sig, said('lock', d.sign)))) return refuse(c, 'bad');
       await lock('revoked', m.sig); tellDoor();
     },
-    async leave(c, who) { if (who !== 'anji') return refuse(c, 'other'); await lock('left'); },
-    async wish(c, who) { if (who !== 'anji') return refuse(c, 'other'); await wished(true); c.send({ t: 'wished' }); },
-    async 'wish-no'(c, who) { if (who !== 'ryan') return refuse(c, 'other'); S.hush = now() + DAY; S.wish = null; await save(); tellDoor(); },
+    /** Her own word: this phone steps out. Her seat stays, and the same link brings her back. */
+    async leave(c, who) {
+      if (who !== 'anji') return refuse(c, 'other');
+      const d = S.devices.anji; if (S.link?.id !== d.id) return lock('left'); // keys that no link carries: nothing would bring them back
+      d.left = now(); delete d.push; const seen = hide('anji'), was = c.meta.world; shut(c, 4003, 'left'); if (was) { leaves('anji', c); await away('anji'); }
+      await save(); if (seen) both({ t: 'where-state', where: where() }); presence(); tellDoor();
+    },
 
     // ── what each one's own device put aside, for the day it is lost. Only ever their own: nobody can ask for the other's ──
     async keep(c, who, m) {
@@ -444,7 +372,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       S.pass[other(who)][m.k] = { id: m.id, ct: m.ct }; await save();
       c.send({ t: 'pass-ok', k: m.k, id: m.id }); tell(other(who), { t: 'pass', k: m.k, id: m.id, ct: m.ct });
     },
-    async passed(c, who, m) { const p = S.pass[who]; if (typeof m.k !== 'string' || !Object.hasOwn(p, m.k) || p[m.k].id !== m.id) return; delete p[m.k]; await save(); if (who === 'ryan') await move(); },
+    async passed(c, who, m) { const p = S.pass[who]; if (typeof m.k !== 'string' || !Object.hasOwn(p, m.k) || p[m.k].id !== m.id) return; delete p[m.k]; await save(); },
 
     async letter(c, who, m) {
       if (!paired()) return refuse(c, 'alone');
@@ -471,7 +399,6 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       if (!hit.length) return;
       await store.del(hit.map(([k]) => k));
       await leaveNote(other(who), 'got', hit.map(([, l]) => l.id));
-      if (who === 'ryan') await move();
     },
     async read(c, who, m) { if (!Array.isArray(m.ids) || !m.ids.length || m.ids.length > 200 || !m.ids.every(isId) || !paired()) return refuse(c, 'bad'); if (await leaveNote(other(who), 'read', m.ids)) c.send({ t: 'read-ok', ids: m.ids }); },
     async unsend(c, who, m) {
@@ -486,7 +413,6 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       const l = S.notes[who][m.k];
       if (!['got', 'read', 'unsend', 'expired'].includes(m.k) || !Array.isArray(m.ids) || m.ids.length > 200 || !l?.some((id) => m.ids.includes(id))) return;
       S.notes[who][m.k] = l.filter((id) => !m.ids.includes(id)); if (m.k === 'unsend') for (const id of m.ids) if (isId(id)) delete S.sigs[who][id]; await save();
-      if (who === 'ryan') await move();
     },
     typing(c, who, m) { if (may(c, 'typing', 1, 4)) tell(other(who), { t: 'typing', on: m.on === true }); },
     async eyes(c, who, m) { const on = m.on === true; if (c.meta.eyes === on) return; c.meta.eyes = on; c.keep(); if (on) { looked(who); await save(); } presence(); },
@@ -563,7 +489,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
     async open(c) {
       await load();
       // a full doorway never keeps the two of them out: whoever stands there longest makes room, from the most crowded address first
-      const idle = [...conns()].filter((x) => x !== c && !x.meta.who && !x.meta.claiming && !x.meta.over).sort((a, b) => (a.meta.since ?? 0) - (b.meta.since ?? 0)), from = Map.groupBy(idle, (x) => net(x.meta.ip)), mine = from.get(net(c.meta.ip)) ?? [];
+      const idle = [...conns()].filter((x) => x !== c && !x.meta.who && !x.meta.over).sort((a, b) => (a.meta.since ?? 0) - (b.meta.since ?? 0)), from = Map.groupBy(idle, (x) => net(x.meta.ip)), mine = from.get(net(c.meta.ip)) ?? [];
       if (mine.length >= LIMITS.each) shut(mine[0], 4008, 'busy'); else if (idle.length >= LIMITS.strangers) shut([...from.values()].sort((a, b) => b.length - a.length)[0][0], 4008, 'busy');
       c.meta.n = b64(crypto.getRandomValues(new Uint8Array(24))); c.meta.since = now(); c.keep();
       c.send({ t: 'ask', v: PROTOCOL, n: c.meta.n, now: now() });
@@ -573,6 +499,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       await load();
       if (c.meta.over) return;
       c.heard = now();
+      if (c.meta.who === 'anji' && S.devices.anji?.in === 0 && S.devices.anji.id === c.meta.dev && !S.devices.anji.locked) await arrived();
       if (raw === 'ping') return c.send('pong');
       // one thing may be larger, and only from the two of them: a part of what their own device puts aside
       if (typeof raw !== 'string' || raw.length > (c.meta.who && raw.startsWith('{"t":"keep-part"') ? LIMITS.part + 400 : LIMITS.frame)) return shut(c, 4009, 'size');
@@ -598,12 +525,9 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
     async alarm() {
       await load(); due = 0;
       const t = now();
-      for (const c of conns()) if (!c.meta.who && !c.meta.claiming && !c.meta.over && t - (c.meta.since ?? 0) > LIMITS.patience) shut(c, 4008, 'quiet');
+      for (const c of conns()) if (!c.meta.who && !c.meta.over && t - (c.meta.since ?? 0) > LIMITS.patience) shut(c, 4008, 'quiet');
       // a phone that lost its network says nothing: it is not «there» for ever, and what waits for it knocks
       for (const c of [...conns()]) if (c.meta.who && !c.meta.over && t - heard(c) >= LIMITS.silent) { const who = c.meta.who; shut(c, 4010, 'silent'); await broke(c); if (!at(who) && (await store.list(`l:${who}:`)).size) knock(who, 'letter'); }
-      if (S.invite && S.invite.until <= t) { const of = S.invite.hash; S.invite = null; tell('ryan', { t: 'invited', until: 0, of }); }
-      if (S.wish && S.wish.at + DAY <= t) { S.wish = null; tellDoor(); }
-      if (S.claim && S.claim.until <= t) { S.claim = null; tell('ryan', { t: 'refused', why: 'late' }); for (const c of conns()) if (c.meta.claiming) { c.send({ t: 'no', why: 'late' }); shut(c, 4003, 'late'); } }
       if (S.ended && t - S.ended >= LIMITS.keep) { delete S.ended; if (!S.devices.anji) await dropSaves('anji'); }
       let ended = false; for (const w of ROLES) if (S.where[w] && S.where[w] <= t) { delete S.where[w]; ended = true; }
       if (ended) both({ t: 'where-state', where: where() });
@@ -611,7 +535,6 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       let next = null;
       for (const w of ROLES) { const all = [...(await store.list(`l:${w}:`))], old = all.filter(([, l]) => t - l.at > LIMITS.keep); if (old.length) { await store.del(old.map(([k]) => k)); await leaveNote(other(w), 'expired', old.map(([, l]) => l.id)); } /* whoever wrote them is told, and can send them again */ for (const [, l] of all) if (t - l.at <= LIMITS.keep) next = Math.min(next ?? Infinity, l.at + LIMITS.keep + 1); }
       S.sweep = next; // the oldest one still waiting is what wakes the room next
-      await move();
       await save(); later();
     },
     /** From the owner's own computer: a new chapter, an update. A kind only; the words are in the game. */

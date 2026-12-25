@@ -57,11 +57,11 @@ self.addEventListener('message', (event) => {
 
 // A knock from the room of the two paired devices (docs/winter/TOGETHER.md). It carries one word, the kind; the
 // sentence is here, and it never says what was written: anybody may be looking at the screen. One of them names her, because
-// the owner asked to be told so: that she accepted his invitation.
+// the owner asked to be told so: that she came into the garden.
 const KNOCKS = {
-  letter: 'عندك رسالة.', world: 'أكو أحد بالعالم المشترك.', plan: 'وصلتك دعوة.', mission: 'مهمة جديدة بالقرية.',
+  letter: 'عندك رسالة.', world: 'أكو أحد ينتظرك بالحديقة.', plan: 'وصلتك دعوة.', mission: 'مهمة جديدة بالقرية.',
   story: 'فصل جديد من الحچاية.', season: 'الموسم بدا بالقرية.', update: 'أكو تحديث للعبة.', system: 'الإشعارات شغّالة على هذا الجهاز.',
-  claim: 'أكو جواب على دعوتك.', joined: 'أنجي قبلت دعوتك.', activity: 'نشاط مشترك ينتظرك.', door: 'أكو طلب ربط تلفون جديد.',
+  joined: 'أنجي دخلت الحديقة.', activity: 'نشاط مشترك ينتظرك.',
 };
 self.addEventListener('push', (event) => {
   let kind = 'system';

@@ -75,7 +75,7 @@ describe.skipIf(!X)('one’s own winter' + noPair(), () => {
     await A.ev(async () => { const g = window.__w.game; g.park('hers', 'market', {}); await g.enter('anji', 'hers', 'driver'); }); await A.until(() => window.__w.game.me.car);
     await R.ev(() => window.__w.game.duo.link.unpair()); await A.until(() => !window.__w.game.duo.on && window.__w.game.freeOn);
     // the phone opens by itself and says it; her hands are free once she has put it away, and not in the moment before it opens
-    await A.p.waitForSelector('.w-ph-body.is-pair'); expect(await A.p.textContent('.w-ph-body')).toContain('انفك الربط'); await A.p.click('.w-device [data-x]'); await A.until(() => window.__w.game.freeOn && !window.__w.game.busy && !window.__w.game.paused && !document.querySelector('.w-device'));
+    await A.p.waitForSelector('.w-ph-body.is-pair'); expect(await A.p.textContent('.w-ph-body')).toContain('انسدّت حديقة أنجي'); await A.p.click('.w-device [data-x]'); await A.until(() => window.__w.game.freeOn && !window.__w.game.busy && !window.__w.game.paused && !document.querySelector('.w-device'));
     expect(await A.ev(() => [Boolean(window.__w.game.me.car), Boolean(document.querySelector('.is-driving')), window.__w.game.duo.link.role])).toEqual([false, false, null]); expect((await stored(A)).who).toBe('anji');
   }, 60000);
 
