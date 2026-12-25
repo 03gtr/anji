@@ -24,12 +24,12 @@ const LINE = /^VAPID_PUBLIC = "([^"\r\n]*)"(?=\r?$)/m;
 export const publicKeyOf = (toml) => LINE.exec(toml)?.[1] ?? null;
 export const withPublicKey = (toml, key) => toml.replace(LINE, () => `VAPID_PUBLIC = "${key}"`);
 /** The address the Worker got, from what `wrangler deploy` prints. */
-export const addressOf = (out) => /https:\/\/(secret-garden-pair\.[a-z0-9-]+\.workers\.dev)/.exec(out)?.[1] ?? null;
+export const addressOf = (out, name = 'secret-garden-pair') => new RegExp(`https://(${name}\\.[a-z0-9-]+\\.workers\\.dev)`).exec(out)?.[1] ?? null;
 
 /** Something the owner has to know or do. The message is for them; it never holds a secret. */
 export class Stop extends Error {}
 const isKey = (k) => /^[A-Za-z0-9_-]{87}$/.test(k), b64 = (b) => Buffer.from(b).toString('base64url');
-async function makeKeys() {
+export async function makeKeys() {
   const k = await c.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   return { key: b64(await c.subtle.exportKey('raw', k.publicKey)), secrets: { VAPID_PRIVATE: (await c.subtle.exportKey('jwk', k.privateKey)).d, OWNER_CODE: b64(c.getRandomValues(new Uint8Array(18))) } };
 }
@@ -47,8 +47,8 @@ export function writeBoth(files, fs = { writeFileSync, renameSync, unlinkSync })
   }
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const health = async (url) => (await fetch(url, { signal: AbortSignal.timeout(5000) })).json();
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const health = async (url) => (await fetch(url, { signal: AbortSignal.timeout(5000) })).json();
 
 /**
  * The whole of it. Everything that reaches outside can be given instead, so all of it is tested with no account and no network:
@@ -113,7 +113,7 @@ export async function setup({ root, args = [], run = wranglerIn(root), get = hea
 }
 
 /** The owner's own wrangler. Its log files are off: what goes to it may be a secret. */
-function wranglerIn(root) {
+export function wranglerIn(root) {
   const bin = join(root, 'server/pair/node_modules/wrangler/bin/wrangler.js');
   return (args, input = '') => { const r = spawnSync(process.execPath, [bin, ...args], { cwd: join(root, 'server/pair'), encoding: 'utf8', input, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_WRITE_LOGS: 'false', WRANGLER_LOG_SANITIZE: 'true' } }); return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}` }; };
 }

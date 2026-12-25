@@ -15,6 +15,7 @@ import { check } from '../core/conditions.js';
 import { fillNames } from '../core/names.js';
 import { groupOf } from '../core/game.js';
 import { offlineText } from '../core/sw-client.js';
+import { whoHere } from '../core/who-here.js';
 import { importMemoriesText, clearImportedMemories, loadPersonal } from '../memories/registry.js';
 import { ACHIEVEMENTS } from '../progression/achievements.js';
 import { journalEntries, filterEntries, displayNo, evidenceView, FILTERS, STATUS_NAMES } from '../progression/journal-index.js';
@@ -113,10 +114,20 @@ export function openSettings(app) {
           <h3>بدون إنترنت</h3>
           <p class="offline-line" aria-live="polite"></p>
           <button type="button" class="btn btn-primary" data-update hidden>تحديث للنسخة الجديدة</button>
-          <p class="muted small">لعبة شخصية مصنوعة بحب. كل الشخصيات والأحداث بالقصة خيالية.</p>
+          <div class="stack" data-owner hidden><button type="button" class="btn btn-ghost" data-panel>لوحة ريان</button></div>
+          <p class="muted small" data-made>لعبة شخصية مصنوعة بحب. كل الشخصيات والأحداث بالقصة خيالية.</p>
         </div></section>`;
 
       scope.on(el.querySelector('[data-close]'), 'click', () => close());
+      // The shared winter's panel shows only on Ryan's own device. Five taps on the last line open the place where a device
+      // becomes his. Hiding is for quiet, not for safety: the owner's code, the password and the room decide (docs/winter/TOGETHER.md).
+      if (typeof __PAIR__ !== 'undefined' && __PAIR__.server) {
+        const panel = () => { close(); app.winter({ panel: true }); };
+        let taps = [];
+        whoHere().then((who) => { const row = el.querySelector('[data-owner]'); if (row) row.hidden = who !== 'ryan'; });
+        scope.on(el.querySelector('[data-panel]'), 'click', panel);
+        scope.on(el.querySelector('[data-made]'), 'click', () => { taps = [...taps, performance.now()].slice(-5); if (taps.length === 5 && taps[4] - taps[0] < 3000) panel(); });
+      }
       el.querySelectorAll('[data-toggle]').forEach((input) =>
         scope.on(input, 'change', () => {
           settings.set({ [input.dataset.toggle]: input.checked });

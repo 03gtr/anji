@@ -8,7 +8,7 @@ preview_urls = false
 [vars]
 ORIGINS = "https://03gtr.github.io"
 VAPID_SUBJECT = "https://03gtr.github.io/anji/"
-VAPID_PUBLIC = ""
+VAPID_PUBLIC = "BGjIvKoZvTwt5Pcq9inWGNoib4el1aU6pqg8a5cMBo3VNy2Bj1-ceMnfE9ggliyfdsOhWxVXIxN9UjyJiN4r2Q0"
 
 [[durable_objects.bindings]]
 name = "ROOM"

@@ -15,6 +15,7 @@ export async function addTogether(g, { pair, page = '' }) {
   const D = addDuo(g, L);
   addWatch(g, D, L); addDuoScreen(g, D, L, { push: pair.push, vault: V });
   D.vault = V;
-  V.load().then(() => L.start()).catch((e) => console.error('[winter] duo', e));
+  const say = (e) => console.error('[winter] duo', e);
+  V.load().catch(say).then(() => L.start()).catch(say);
   return D;
 }

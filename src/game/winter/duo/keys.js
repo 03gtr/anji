@@ -34,10 +34,15 @@ export async function macOf(token, theirs, print) { const k = await C().subtle.i
 /** Was it signed by the device these keys belong to? */
 export async function isSigned(key, sig, ...parts) { try { return await C().subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await C().subtle.importKey('raw', unb64(key), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']), unb64(sig), te.encode(['sg-pair-1', ...parts].join('|'))); } catch { return false; } }
 /**
- * Six digits both devices work out alone: read aloud by one, typed by the other. `n` is drawn by his device only after it has
+ * Six digits both devices work out alone and both show, for whoever wants to compare them by voice. `n` is drawn by his device only after it has
  * seen the keys that ask, and signed for those keys: nobody can look beforehand for keys that would give the same number.
  */
 export async function numberOf(token, ryan, anji, n) { const b = await stretch(token, `number|${ryan.sign}|${ryan.box}|${anji.sign}|${anji.box}|${n}`, 8); return String(Number(new DataView(b.buffer).getBigUint64(0) % 1000000n)).padStart(6, '0'); }
+
+/** The password of his panel never leaves his device: what is sent is this, slow to work out on purpose, and the room keeps only its hash. */
+export const panelKey = async (words, salt) => b64(await C().subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(salt), iterations: 600000 }, await C().subtle.importKey('raw', te.encode(String(words).normalize('NFKC')), 'PBKDF2', false, ['deriveBits']), 256));
+/** Eight characters at least, not one or two repeated, and nothing shaped like an e-mail address: that is no secret. */
+export const goodWord = (w) => { const s = String(w).normalize('NFKC'); return [...s].length >= 8 && new Set(s).size > 2 && !/\S@\S+\.\S/.test(s); };
 
 // ── sealing ──
 const point = async (k) => suite.kem.deserializePublicKey(unb64(k).buffer);

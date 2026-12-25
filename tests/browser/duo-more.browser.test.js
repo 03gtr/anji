@@ -32,7 +32,7 @@ describe.skipIf(!X)('two devices, the rest of the evening' + noPair(), () => {
   it('a gift is offered on one phone and taken on the other', async () => {
     await R.ev(() => window.__w.game.duo.open('games')); await R.p.click('[data-gift="narcissus"]'); await A.until(() => window.__w.game.duo.link.doc.gift);
     expect((await doc(R)).got.anji).toEqual({}); await A.ev(() => window.__w.game.duo.open()); await A.p.click('[data-a="gift"]');
-    await R.until(() => window.__w.game.duo.link.doc.got.anji.narcissus === 1); await A.ev(() => window.__w.game.duo.open('games')); expect(await A.p.textContent('.w-ph-body')).toContain('عندك من ريان: باقة نرجس');
+    for (const d of [R, A]) await d.until(() => window.__w.game.duo.link.doc.got.anji.narcissus === 1); /* each hears it on its own line */ await A.ev(() => window.__w.game.duo.open('games')); expect(await A.p.textContent('.w-ph-body')).toContain('عندك من ريان: باقة نرجس');
     for (const d of [R, A]) { await d.p.keyboard.press('Escape'); await d.until(() => !window.__w.game.hud.sheets.childElementCount); }
   }, 60000);
 

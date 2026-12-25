@@ -37,7 +37,7 @@ const PAIR = typeof __PAIR__ === 'undefined' ? { server: '', push: '' } : __PAIR
  * A screen for the game's shell: { el, enter, exit }.
  * opts: { storage, owner, husky, carColour, onExit(message?), reduced() }
  */
-export function createWinter({ storage, owner = null, husky = 'ثلجة', carColour = null, onExit = () => {}, reduced = () => false, pair = PAIR, invite = null, knock = null } = {}) {
+export function createWinter({ storage, owner = null, husky = 'ثلجة', carColour = null, onExit = () => {}, reduced = () => false, pair = PAIR, invite = null, knock = null, panel = false } = {}) {
   const el = h('<section class="winter" lang="ar" aria-label="الشتاء اللي ما نسيناه"><div class="w-look"></div><div class="w-load"><h2>الشتاء اللي ما نسيناه</h2><i><u></u></i><p>نجهّز القرية…</p></div></section>');
   const settings = createWinterSettings({ storage });
   const progress = createProgress({ storage, owner });
@@ -103,7 +103,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     setTimeout(() => el.querySelector('.w-load')?.remove(), 700);
     api.game = g;
     await g.opened?.();
-    if (invite && !gone) { if (g.duo) g.duo.accept(invite); else g.hud.toast('هذه النسخة بلا عالم مشترك. الرابط ما يشتغل هنا.', 'hint', 5000); } else if (knock && !gone) g.duo?.knock(knock);
+    if (invite && !gone) { if (g.duo) g.duo.accept(invite); else g.hud.toast('هذه النسخة بلا عالم مشترك. الرابط ما يشتغل هنا.', 'hint', 5000); } else if (knock && !gone) g.duo?.knock(knock); else if (panel && !gone) g.duo?.panel();
   }
   function exit() {
     if (gone) return;

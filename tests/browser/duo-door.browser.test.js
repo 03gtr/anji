@@ -4,7 +4,7 @@
  * a lost phone shut out, and Anji coming back on another one with her game. Simulated: separate browser profiles on one PC.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eventually, openPair, noPair } from './lib-pair.js';
+import { eventually, openPair, noPair, PANEL } from './lib-pair.js';
 
 const X = await openPair(5291);
 if (X) await X.start();
@@ -26,7 +26,7 @@ async function bring(name, o = {}) {
   await open(R, 'pair'); await press(R, 'replace'); await R.p.waitForSelector('.w-linkbox'); const link = await R.p.inputValue('.w-linkbox'); expect(link).toMatch(/#sg-/);
   const d = await X.device(name, { hash: `#${link.split('#')[1]}`, keep: true, w: 390, h: 844, ...o }); await d.p.waitForSelector('.w-card1.is-invite'); expect(await text(d)).toContain('إنتِ حرة');
   await d.p.click('text=أقبل الدعوة'); await d.p.waitForSelector('.w-code'); const n = await d.p.textContent('.w-code');
-  await R.p.waitForSelector('[data-f="check"]'); expect(await text(R)).toContain('ينقفل فوراً'); await R.p.fill('[data-f="check"] [name="t"]', n); await R.p.click('[data-f="check"] button'); await paired(d); return d;
+  await R.p.waitForSelector('[data-approve]'); expect(await text(R)).toContain('ينقفل فوراً'); expect(await R.p.textContent('.w-code')).toBe(n); await R.p.waitForTimeout(800); await R.p.click('[data-approve]'); await paired(d); return d;
 }
 
 describe.skipIf(!X)('the door is his, the garden is hers too' + noPair(), () => {
@@ -36,7 +36,7 @@ describe.skipIf(!X)('the door is his, the garden is hers too' + noPair(), () => 
   afterAll(async () => { await X?.stop(); });
 
   it('his page has the door; hers has a way to a new phone and a way out, and nothing of the door', async () => {
-    await open(R, 'pair'); expect(await R.p.textContent('.w-ph-title')).toBe('باب الحديقة'); for (const a of ['replace', 'asklock', 'askunpair']) expect(await R.p.isEnabled(`[data-a="${a}"]`), a).toBe(true);
+    await open(R, 'pair'); expect(await R.p.textContent('.w-ph-title')).toBe('لوحة ريان'); for (const a of ['replace', 'asklock', 'askunpair']) expect(await R.p.isEnabled(`[data-a="${a}"]`), a).toBe(true);
     await open(A, 'pair'); expect(await A.p.textContent('.w-ph-title')).toBe('ربط الجهازين'); for (const a of ['replace', 'asklock', 'lock', 'askunpair', 'unpair', 'invite', 'nowish']) expect(await A.p.$(`.w-ph-body [data-a="${a}"]`), a).toBe(null);
     for (const a of ['wish', 'askleavepair']) expect(await A.p.isEnabled(`[data-a="${a}"]`), a).toBe(true);
     // a yes that was not meant can be taken back
@@ -100,7 +100,7 @@ describe.skipIf(!X)('the door is his, the garden is hers too' + noPair(), () => 
 
   it('she leaves by her own hand, and her place stays', async () => {
     expect(await N.ev(() => window.__w.game.duo.on)).toBe(true); await open(N, 'pair'); await press(N, 'askleavepair'); await press(N, 'leavepair'); await N.until(() => !window.__w.game.duo.on && window.__w.game.inMenu); await N.p.waitForSelector('.w-ph-body.is-pair .is-bad:has-text("طلعتِ من العالم المشترك")'); // from inside the shared world: she is back where she entered from (the opening menu), and the phone says why
-     await R.until(() => window.__w.game.duo.link.locked && window.__w.game.duo.link.paired); await open(R, 'pair'); expect(await text(R)).toContain('طلعت بإيدها'); await press(N, 'askwipe'); await press(N, 'wipe'); await N.until(() => window.__w.game.duo.link.letters.length === 0); expect(await N.p.$('[data-a="askwipe"]')).toBe(null); /* the old letters can still be erased from a phone that is out */ expect(X.host.kv.get('state').saves.anji.game).toBeTruthy();
+     await R.until(() => window.__w.game.duo.link.locked && window.__w.game.duo.link.paired); await open(R, 'pair'); expect(await text(R)).not.toContain('طلعت بإيدها'); /* his page was opened again above: the panel is shut */ await R.p.fill('form[data-f="enter"] [name="t"]', PANEL); await R.p.click('form[data-f="enter"] [type="submit"]'); await R.p.waitForSelector('.w-ph-body :text("طلعت بإيدها")'); await press(N, 'askwipe'); await press(N, 'wipe'); await N.until(() => window.__w.game.duo.link.letters.length === 0); expect(await N.p.$('[data-a="askwipe"]')).toBe(null); /* the old letters can still be erased from a phone that is out */ expect(X.host.kv.get('state').saves.anji.game).toBeTruthy();
   }, 60000);
 
   it('nothing went wrong in either page', async () => { await eventually(() => true); expect(X.errors).toEqual([]); });

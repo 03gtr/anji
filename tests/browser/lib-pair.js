@@ -12,6 +12,8 @@ export const eventually = async (f, ms = 15000) => { const end = Date.now() + ms
 /** How a device stands, for a wait that ran out: its line, and whether the page still draws (a wait looks once a frame). */
 const told = (p) => p.evaluate(async () => { const L = window.__w?.game?.duo?.link, t = performance.now(), frame = await Promise.race([new Promise((r) => requestAnimationFrame(() => r(Math.round(performance.now() - t)))), new Promise((r) => setTimeout(r, 3000, 'none in 3 s'))]); return JSON.stringify({ line: L?.state, problem: L?.problem, network: navigator.onLine, hidden: document.hidden, frame }); }).catch((x) => x.message);
 
+/** The password of his panel in these tests. */
+export const PANEL = 'ثلج وفانوس ٧';
 let missing = '';
 /** Why there is no pair, for the name of the suite it takes along; '' when there is one. */
 export const noPair = () => skipped(missing);
@@ -29,6 +31,7 @@ export async function openPair(port) {
   const errors = [], X = { browser, errors, host: null, server: null, base: '' };
   X.start = async () => {
     X.host = await startHost({ owner: 'test-owner-code-for-tests' });
+    process.env.PAIR_SERVER = X.host.url; // the game's own front page, too, knows this room and never the real one
     X.server = await createServer({ root: ROOT, configFile: `${ROOT}vite.config.js`, mode: 'test', logLevel: 'silent', server: { port, strictPort: false, hmr: false } });
     await X.server.listen(); X.base = X.server.resolvedUrls.local[0];
   };
@@ -43,13 +46,18 @@ export async function openPair(port) {
     await p.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 90000 });
     return { name, ctx, p, ev: (f, a) => p.evaluate(f, a), until: (f, a, timeout = 20000) => p.waitForFunction(f, a, { timeout }).catch(async (e) => { e.message += `\n${name}, when it gave up: ${await told(p)}; the room has ${X.host.conns().map((c) => `${c.meta.who}${c.meta.world ? ' in the world' : ''}`).join(', ')}`; throw e; }) };
   };
+  /** His device, with his panel open. */
+  X.owner = async (R) => {
+    await R.ev(() => window.__w.game.duo.link.asOwner('test-owner-code-for-tests')); await R.until(() => window.__w.game.duo.link.state === 'on');
+    const r = await R.ev((w) => window.__w.game.duo.link.panelSet(w), PANEL); if (r !== 'ok') throw new Error(`his panel: ${r}`);
+  };
   /** The quick way in, for what comes after pairing: the same calls the pages make. */
   X.pair = async (o = {}) => {
     const [R, A] = await Promise.all([X.device('ryan', o.ryan), X.device('anji', o.anji)]);
-    await R.ev(() => window.__w.game.duo.link.asOwner('test-owner-code-for-tests')); await R.until(() => window.__w.game.duo.link.state === 'on');
+    await X.owner(R);
     const link = await R.ev(async () => (await window.__w.game.duo.link.newInvite()).link);
     await A.ev((l) => window.__w.game.duo.link.accept(l), link); await A.until(() => window.__w.game.duo.link.number); await R.until(() => window.__w.game.duo.link.claim);
-    await R.ev((n) => window.__w.game.duo.link.check(n), await A.ev(() => window.__w.game.duo.link.number));
+    await R.ev(() => { const L = window.__w.game.duo.link; return L.approve(L.claim.sign); });
     for (const d of [R, A]) await d.until(() => window.__w.game.duo.link.paired && window.__w.game.duo.link.state === 'on');
     return [R, A];
   };

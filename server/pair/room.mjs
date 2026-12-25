@@ -14,7 +14,7 @@
 import { act, cleanBody, freshDoc, gone, other, PROTOCOL, ROLES } from '../../src/game/winter/duo/rules.js';
 
 const MIN = 60000, DAY = 86400000;
-export const LIMITS = { invite: 30 * MIN, claim: 10 * MIN, letters: 500, letter: 12000, keep: 30 * DAY, frame: 16000, strangers: 24, each: 4, code: 20, patience: 40000, grace: 20000, silent: 150000, tries: 5, lock: 15 * MIN, session: 12 * 3600000, notes: 1000, part: 120000, parts: 16, wish: 10 * MIN, ring: 60 * MIN };
+export const LIMITS = { invite: 30 * MIN, claim: 10 * MIN, letters: 500, letter: 12000, keep: 30 * DAY, frame: 16000, strangers: 24, each: 4, code: 20, patience: 40000, grace: 20000, silent: 150000, tries: 5, lock: 15 * MIN, session: 12 * 3600000, notes: 1000, part: 120000, parts: 16, wish: 10 * MIN, ring: 60 * MIN, panel: 30 * MIN };
 /** What a device may put aside here, sealed with a key the room never has: the saves of the game, the letters, the pictures. */
 export const SLOTS = ['game', 'letters', 'album'];
 /** Where a browser's push address may point: the browsers' own services, so the room cannot be made to call anybody else. */
@@ -35,6 +35,7 @@ export const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', typeof
 const same = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 const isKey = (k) => typeof k === 'string' && /^[A-Za-z0-9_-]{87}$/.test(k); // 65 bytes: a point on P-256
 const isId = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(s);
+const isStretched = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{43}$/.test(s); // 32 bytes
 const sealed = (s, max) => typeof s === 'string' && s.length > 0 && s.length <= max && /^[A-Za-z0-9_-]+$/.test(s);
 export const said = (...parts) => te.encode(['sg-pair-1', ...parts].join('|'));
 async function signedBy(key, sig, bytes) {
@@ -87,7 +88,7 @@ const cleanFx = (e) => {
 
 export function createRoom({ store, conns, now = Date.now, push = async () => 'error', owner = '', wake = () => {} }) {
   let S = null, saving = Promise.resolve(), due = 0;
-  const blank = () => ({ v: 1, devices: {}, invite: null, claim: null, doc: freshDoc(), acts: { ryan: [], anji: [] }, notes: { ryan: {}, anji: {} }, where: {}, seq: 0, left: {}, pushed: {}, status: {}, declined: 0, wish: null, bars: {}, pass: { ryan: {}, anji: {} }, saves: { ryan: {}, anji: {} }, up: { ryan: {}, anji: {} }, gen: 0, sigs: { ryan: {}, anji: {} } });
+  const blank = () => ({ v: 1, devices: {}, invite: null, claim: null, doc: freshDoc(), acts: { ryan: [], anji: [] }, notes: { ryan: {}, anji: {} }, where: {}, seq: 0, left: {}, pushed: {}, status: {}, declined: 0, wish: null, bars: {}, pass: { ryan: {}, anji: {} }, saves: { ryan: {}, anji: {} }, up: { ryan: {}, anji: {} }, gen: 0, sigs: { ryan: {}, anji: {} }, panel: null });
   const load = async () => { S ??= { ...blank(), ...(await store.get('state')) }; return S; };
   const save = () => { const copy = structuredClone(S); saving = saving.catch(() => {}).then(() => store.put('state', copy)); return saving; }; // one that failed does not stop the next
   // one thing at a time: a check and what follows from it are never interrupted by the other device's message
@@ -100,7 +101,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   /** A tap that lets `rate` through each second, `burst` at once. */
   const may = (c, k, rate, burst) => { const all = buckets.get(c) ?? buckets.set(c, {}).get(c), b = (all[k] ??= { n: burst, at: now() }); b.n = Math.min(burst, b.n + ((now() - b.at) / 1000) * rate); b.at = now(); if (b.n < 1) return false; b.n--; return true; };
   /** What the two of them write by asking has one measure for each person, whatever the number of their lines: a stolen phone cannot use up the day's writes. */
-  const PEN = { ryan: {}, anji: {} }, pen = (who) => may(PEN[who], 'pen', 0.5, 120), WRITES = ['eyes', 'prefs', 'push-on', 'push-off', 'where-on', 'where-off', 'world', 'drop-saves', 'uninvite', 'read'];
+  const PEN = { ryan: {}, anji: {} }, pen = (who) => may(PEN[who], 'pen', 0.5, 120), WRITES = ['eyes', 'prefs', 'push-on', 'push-off', 'where-on', 'where-off', 'world', 'drop-saves', 'uninvite', 'read', 'panel-set', 'panel-open', 'panel-reset'];
   const at = (who) => [...conns()].find((c) => c.meta.who === who && !c.meta.over && c.meta.dev === S.devices[who]?.id) ?? null;
   const tell = (who, m) => { const c = at(who); if (c) c.send(m); return Boolean(c); };
   const both = (m) => ROLES.forEach((w) => tell(w, m));
@@ -140,6 +141,16 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
    */
   const door = () => { const d = S.devices.anji; return { at: d?.at ?? 0, locked: d?.locked ?? 0, why: d?.why ?? null, wish: S.wish?.at ?? 0, sure: S.wish?.sure === true, moving: S.claim?.yes === true }; };
   const tellDoor = () => tell('ryan', { t: 'door', door: door() });
+  /**
+   * His panel. Holding his phone is not enough to invite, to let a phone in, or to end the pair: this line must also have
+   * given the password he chose, not longer ago than `LIMITS.panel`. The room has a hash of a key his device stretched from
+   * it, never the password. The count of wrong ones is stored, so neither sleep nor another network starts it again.
+   */
+  const opened = (c) => (c.meta.panel ?? 0) > now();
+  const panel = (c, why) => ({ set: Boolean(S.panel), salt: S.panel?.salt ?? null, open: opened(c) ? c.meta.panel : 0, ...(why ? { why } : {}) });
+  /** `q`: which question this answers, so that a late answer is not taken for the one to the next. */
+  const answer = (c, m, why) => c.send({ t: 'panel', q: Number.isInteger(m.q) ? m.q : 0, ...panel(c, why) });
+  const unlock = (c) => { c.meta.panel = now() + LIMITS.panel; c.keep(); }, relock = (c) => { c.meta.panel = 0; c.keep(); };
   /** A key that was shut out stays out, and is told why when it comes again. The last forty are remembered. */
   const bar = (d, why) => { if (d) S.bars = Object.fromEntries([...Object.entries(S.bars).filter(([id]) => id !== d.id), [d.id, why]].slice(-40)); };
   /** Why it is out; and where he shut it out as lost, his own signature on that: her phone erases nothing on the room's word alone. */
@@ -180,8 +191,8 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const welcome = async (c, who) => {
     for (const x of conns()) if (x !== c && x.meta.who === who && !x.meta.over) { shut(x, 4001, 'elsewhere'); if (x.meta.world) leaves(who, x); }
     const seen = hide(who); // her yes was for the line before this one
-    Object.assign(c.meta, { who, dev: S.devices[who].id, n: null, eyes: true, world: false, in: now() }); c.keep();
-    c.send({ t: 'you', who, v: PROTOCOL, now: now(), paired: paired(), mate: mate(who), invite: who === 'ryan' && S.invite ? S.invite.until : 0, claim: who === 'ryan' && S.claim && !S.claim.yes ? { sign: S.claim.sign, box: S.claim.box, mac: S.claim.mac } : null, declined: who === 'ryan' ? S.declined ?? 0 : 0, push: Boolean(S.devices[who].push), prefs: S.devices[who].prefs ?? PREFS, where: where(), doc: S.doc, online: online(), saves: shelf(who), ...(who === 'ryan' ? { door: door() } : {}) });
+    Object.assign(c.meta, { who, dev: S.devices[who].id, n: null, eyes: true, world: false, in: now(), panel: 0 }); c.keep();
+    c.send({ t: 'you', who, v: PROTOCOL, now: now(), paired: paired(), mate: mate(who), invite: who === 'ryan' && S.invite ? S.invite.until : 0, ...(who === 'ryan' && S.invite ? { of: S.invite.hash } : {}), claim: who === 'ryan' && S.claim && !S.claim.yes ? { sign: S.claim.sign, box: S.claim.box, mac: S.claim.mac } : null, declined: who === 'ryan' ? S.declined ?? 0 : 0, push: Boolean(S.devices[who].push), prefs: S.devices[who].prefs ?? PREFS, where: where(), doc: S.doc, online: online(), saves: shelf(who), ...(who === 'ryan' ? { door: door(), panel: panel(c) } : {}) });
     for (const [k, p] of Object.entries(S.pass[who])) c.send({ t: 'pass', k, id: p.id, ct: p.ct });
     for (const [, l] of await store.list(`l:${who}:`)) c.send({ t: 'letter', id: l.id, seq: l.seq, at: l.at, ct: l.ct });
     for (const [t, ids] of Object.entries(S.notes[who])) for (let i = 0; i < ids.length; i += 200) c.send(note(who, t, ids.slice(i, i + 200)));
@@ -225,7 +236,8 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const word = (s) => (typeof s === 'string' ? s : '');
   const strikes = (ip) => { const s = tries.get(ip); return s && now() - s.at < LIMITS.lock ? s.n : 0; };
   const strike = (ip) => { tries.set(ip, { n: strikes(ip) + 1, at: now() }); if (tries.size > 500) tries.delete(tries.keys().next().value); };
-  const refuse = (c, why) => { c.send({ t: 'no', why }); return null; };
+  /** `of`: which invitation, or which device, was refused; so that nothing else is taken for it. */
+  const refuse = (c, why, of) => { c.send({ t: 'no', why, ...(typeof of === 'string' ? { of } : {}) }); return null; };
   /** The invitation this secret opens, or null with a strike. */
   const invited = async (c, m) => {
     const ip = net(c.meta.ip), v = S.invite;
@@ -245,7 +257,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       if (S.devices.ryan && m.again !== true) return refuse(c, 'exists');
       if (Object.hasOwn(S.bars, await sha(m.sign))) return refuse(c, 'old'); // a phone he moved away from comes back with new keys, or not at all
       if (S.devices.ryan) { await unpair('restarted'); if (S.devices.ryan.sign !== m.sign) bar(S.devices.ryan, 'replaced'); await dropUps('ryan'); for (const x of conns()) if (x.meta.who === 'ryan') shut(x, 4003, 'replaced'); }
-      S.devices.ryan = { id: await sha(m.sign), sign: m.sign, box: m.box, at: now() };
+      S.devices.ryan = { id: await sha(m.sign), sign: m.sign, box: m.box, at: now() }; S.panel = null; // whoever has the owner's code chooses the panel's password afresh
       await save();
       return welcome(c, 'ryan');
     },
@@ -268,6 +280,8 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       // the same device again: the line broke before she heard that her yes was taken
       const cl = S.claim;
       if (cl && cl.until > now() && cl.sign === m.sign && cl.box === m.box && cl.mac === m.mac) { c.meta.claiming = cl.id; c.keep(); return c.send({ t: 'claimed', mate: mate('anji'), until: cl.until, ...(cl.n ? { n: cl.n, sig: cl.sig } : {}) }); }
+      // he said yes while her line was down, before she heard that hers was taken: the seat is this device's already
+      const d = S.devices.anji; if (d && !d.locked && d.sign === m.sign && d.box === m.box && pen('anji')) { c.send({ t: 'claimed', mate: mate('anji'), until: now() }); return welcome(c, 'anji'); }
       const v = S.invite;
       if (!v || v.until <= now() || !same(await sha(word(m.auth)), v.hash)) { strike(ip); return refuse(c, 'invite'); }
       if (m.sign === S.devices.ryan?.sign) return refuse(c, 'self'); // his own device opened it: the link stays good
@@ -310,14 +324,15 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const KNOWN = {
     async invite(c, who, m) {
       if (who !== 'ryan') return refuse(c, 'other');
-      if (S.claim?.yes) return refuse(c, 'gone'); // her new phone has his yes, and the old one is out: that comes first
-      if (S.devices.anji && m.again !== true) return refuse(c, 'paired'); // hers is taken: only a link meant for her new phone may move it
-      if (typeof m.hash !== 'string' || !/^[0-9a-f]{64}$/.test(m.hash) || !may(c, 'invite', 0.1, 6)) return refuse(c, 'bad');
+      if (!opened(c)) return refuse(c, 'panel', m.hash);
+      if (S.claim?.yes) return refuse(c, 'gone', m.hash); // her new phone has his yes, and the old one is out: that comes first
+      if (S.devices.anji && m.again !== true) return refuse(c, 'paired', m.hash); // hers is taken: only a link meant for her new phone may move it
+      if (typeof m.hash !== 'string' || !/^[0-9a-f]{64}$/.test(m.hash) || !may(c, 'invite', 0.1, 6)) return refuse(c, 'bad', m.hash);
       S.claim = null; S.declined = 0; S.invite = { hash: m.hash, until: now() + LIMITS.invite, ...(S.devices.anji ? { again: true } : {}) };
       await save(); later();
-      c.send({ t: 'invited', until: S.invite.until });
+      c.send({ t: 'invited', until: S.invite.until, of: m.hash });
     },
-    async uninvite(c, who) { if (who !== 'ryan') return refuse(c, 'other'); S.invite = null; await save(); c.send({ t: 'invited', until: 0 }); },
+    async uninvite(c, who) { if (who !== 'ryan') return refuse(c, 'other'); const of = S.invite?.hash; S.invite = null; await save(); c.send({ t: 'invited', until: 0, of }); },
     /** His device has seen who asks, and gives its part of the number, signed for those keys. */
     async nonce(c, who, m) {
       const cl = S.claim;
@@ -326,11 +341,12 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       cl.n = m.n; cl.sig = m.sig; await save();
       for (const x of conns()) if (x.meta.claiming === cl.id && !x.meta.over) x.send({ t: 'claimed', mate: mate('anji'), until: cl.until, n: cl.n, sig: cl.sig });
     },
-    /** He compared the number on her screen with the one his device worked out. */
+    /** His yes to the very device he was shown, from his opened panel. */
     async approve(c, who, m) {
       if (who !== 'ryan') return refuse(c, 'other');
+      if (!opened(c)) return refuse(c, 'panel', m.sign);
       const cl = S.claim;
-      if (!cl || cl.until <= now() || cl.sign !== m.sign || Boolean(S.devices.anji) !== Boolean(cl.again)) return refuse(c, 'gone');
+      if (!cl || cl.until <= now() || cl.sign !== m.sign || Boolean(S.devices.anji) !== Boolean(cl.again)) return refuse(c, 'gone', m.sign);
       if (cl.again) { // her new phone: the old one is shut out this instant, and the seat moves as soon as nothing of it is under way
         cl.yes = true; cl.until = now() + LIMITS.keep; await lock('moved'); await save();
         if (!(await move())) tellDoor();
@@ -350,8 +366,34 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       c.send({ t: 'refused' });
     },
     /** The end of the pair is his to say. She may leave with her own phone whenever she likes: `leave`. */
-    async unpair(c, who) { return who === 'ryan' ? unpair(who) : refuse(c, 'other'); },
-    /** A lost or stolen phone: shut out for good. Her seat waits for the next one. */
+    async unpair(c, who) { if (who !== 'ryan') return refuse(c, 'other'); return opened(c) ? unpair(who) : refuse(c, 'panel'); },
+    /** The first password, or another one while the panel is open. */
+    async 'panel-set'(c, who, m) {
+      if (who !== 'ryan') return refuse(c, 'other');
+      if (S.panel && !opened(c)) return refuse(c, 'panel');
+      if (!isStretched(m.salt) || !isStretched(m.key)) return refuse(c, 'bad');
+      S.panel = { salt: m.salt, hash: await sha(m.key), n: 0, at: 0 }; await save(); unlock(c); answer(c, m);
+    },
+    async 'panel-open'(c, who, m) {
+      if (who !== 'ryan') return refuse(c, 'other');
+      const p = S.panel; if (!p) return answer(c, m);
+      if (p.n >= LIMITS.tries) { if (now() - p.at < LIMITS.lock) { relock(c); return answer(c, m, 'wait'); } p.n = 0; }
+      if (same(await sha(word(m.key)), p.hash)) { if (p.n) { p.n = 0; await save(); } unlock(c); return answer(c, m); }
+      p.n++; p.at = now(); await save(); relock(c); answer(c, m, p.n >= LIMITS.tries ? 'wait' : 'wrong');
+    },
+    /** Forgotten: the owner's code clears it. The pair, the letters and the saves are not touched. */
+    async 'panel-reset'(c, who, m) {
+      if (who !== 'ryan') return refuse(c, 'other');
+      const ip = `own ${net(c.meta.ip)}`;
+      if (strikes(ip) >= LIMITS.tries) return answer(c, m, 'wait');
+      if (owner.length < LIMITS.code || !same(await sha(word(m.code)), await sha(owner))) { strike(ip); return answer(c, m, 'code'); }
+      S.panel = null; relock(c); await save(); answer(c, m);
+    },
+    'panel-close'(c, who, m) { if (who !== 'ryan') return refuse(c, 'other'); relock(c); answer(c, m); },
+    /**
+     * A lost or stolen phone: shut out for good. Her seat waits for the next one. It opens nothing to anybody and carries his
+     * device's own signature, so it does not wait for the panel: an order given with no line goes out with the next one.
+     */
     async lock(c, who, m) {
       if (who !== 'ryan') return refuse(c, 'other');
       const d = S.devices.anji; if (!d || m.sign !== d.sign) return refuse(c, 'gone'); // meant for a phone that is not hers any more
@@ -559,9 +601,9 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       for (const c of conns()) if (!c.meta.who && !c.meta.claiming && !c.meta.over && t - (c.meta.since ?? 0) > LIMITS.patience) shut(c, 4008, 'quiet');
       // a phone that lost its network says nothing: it is not «there» for ever, and what waits for it knocks
       for (const c of [...conns()]) if (c.meta.who && !c.meta.over && t - heard(c) >= LIMITS.silent) { const who = c.meta.who; shut(c, 4010, 'silent'); await broke(c); if (!at(who) && (await store.list(`l:${who}:`)).size) knock(who, 'letter'); }
-      if (S.invite && S.invite.until <= t) { S.invite = null; tell('ryan', { t: 'invited', until: 0 }); }
+      if (S.invite && S.invite.until <= t) { const of = S.invite.hash; S.invite = null; tell('ryan', { t: 'invited', until: 0, of }); }
       if (S.wish && S.wish.at + DAY <= t) { S.wish = null; tellDoor(); }
-      if (S.claim && S.claim.until <= t) { S.claim = null; tell('ryan', { t: 'refused' }); for (const c of conns()) if (c.meta.claiming) { c.send({ t: 'no', why: 'late' }); shut(c, 4003, 'late'); } }
+      if (S.claim && S.claim.until <= t) { S.claim = null; tell('ryan', { t: 'refused', why: 'late' }); for (const c of conns()) if (c.meta.claiming) { c.send({ t: 'no', why: 'late' }); shut(c, 4003, 'late'); } }
       if (S.ended && t - S.ended >= LIMITS.keep) { delete S.ended; if (!S.devices.anji) await dropSaves('anji'); }
       let ended = false; for (const w of ROLES) if (S.where[w] && S.where[w] <= t) { delete S.where[w]; ended = true; }
       if (ended) both({ t: 'where-state', where: where() });

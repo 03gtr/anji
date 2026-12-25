@@ -1,5 +1,5 @@
 /** What this device keeps of the two of them: its keys (which cannot be read out), who the other one is, and their letters. */
-const NAME = 'snooki-game-duo';
+import { NAME } from '../../core/who-here.js';
 
 /** The same thing in memory, for tests and for a browser that keeps nothing (then nothing survives closing the page). */
 export function memoryBox() {

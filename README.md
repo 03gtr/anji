@@ -15,8 +15,8 @@ creator, Ryan, disappeared, and why the garden seems to know her.
 - **Private by design**: no accounts, analytics or trackers. Progress lives only
   in the player's browser; backups are files she exports herself. The game makes
   no network calls, with one optional exception: two paired devices can share the
-  3D winter through a small private room (`docs/winter/TOGETHER.md`). It is off
-  until the owner puts a server address in `pair.config.json`.
+  3D winter through a small private room (`docs/winter/TOGETHER.md`). Its address
+  is in `pair.config.json`; with that file empty nothing of it is offered.
 - Vanilla JavaScript modules + Vite. No game engine, no runtime dependencies
   except a bundled font.
 
