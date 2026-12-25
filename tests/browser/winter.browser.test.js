@@ -286,9 +286,9 @@ describe.skipIf(!browser)(`the winter in a browser${skipped(why)}`, () => {
     expect(errors).toEqual([]);
   }, 120000);
 
-  it('the family photograph stays on the wall and out of every picture that is taken; alone, the real map speaks of no other player', async () => {
+  it('the family photograph stays on the wall and out of every picture that is taken; the real map speaks of the other player only where there can be one', async () => {
     const ctx = await browser.newContext({ viewport: { width: 900, height: 520 } }); contexts.push(ctx); const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${base}dev/winter.html?tier=low`); await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 90000 });
+    const open = async (pair) => { await page.goto(`${base}dev/winter.html?tier=low&pair=${encodeURIComponent(pair)}`); await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 90000 }); }; await open(''); // said outright, whatever pair.config.json holds: no shared world
     const r = await page.evaluate(async () => {
       const g = window.__w.game; g.w.done = ['dawn']; g.menu.close(); await g.free({ from: 'menu' }); const H = g.house, cam = g.stage.camera;
       const c = document.createElement('canvas'); c.width = 200; c.height = 140; const x = c.getContext('2d'); x.fillStyle = '#ff00ff'; x.fillRect(0, 0, 200, 140);
@@ -301,7 +301,9 @@ describe.skipIf(!browser)(`the winter in a browser${skipped(why)}`, () => {
       return { before, after, taken: pink(i), photos: g.album().length };
     });
     expect(r.before).toBeGreaterThan(5000); expect(r.after).toBeGreaterThan(5000); expect(r.photos).toBe(1); expect(r.taken).toBe(0);
-    await page.evaluate(() => { window.__w.game.photo(false); window.__w.game.realMap(); }); const words = await page.textContent('.w-real'); expect(words).toContain('موقعك يبقى على هذا الجهاز'); expect(words).not.toMatch(/اللاعب الآخر|other player/); expect(errors).toEqual([]);
+    await page.evaluate(() => { window.__w.game.photo(false); window.__w.game.realMap(); }); const words = await page.textContent('.w-real'); expect(words).toContain('موقعك يبقى على هذا الجهاز'); expect(words).not.toMatch(/اللاعب الآخر|other player/);
+    // and with one: it says that being found shares nothing
+    await open('wss://room.example/room'); await page.evaluate(() => window.__w.game.realMap()); expect(await page.textContent('.w-real')).toContain('لن تتم مشاركة موقعك مع اللاعب الآخر إلا إذا وافقت على ذلك بشكل مستقل'); expect(errors).toEqual([]);
   }, 120000);
 
   it('opens also when the graphics driver never says that its shaders are ready', async () => {

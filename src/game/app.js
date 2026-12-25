@@ -266,7 +266,7 @@ export function createGameApp(root, opts = {}) {
    * playthrough of the garden: a new game never touches it.
    */
   let opening = false;
-  async function winter({ invite = null, knock = null } = {}) {
+  async function winter({ invite = null, knock = null, panel = false } = {}) {
     if (opening) return;
     opening = true;
     try {
@@ -274,7 +274,7 @@ export function createGameApp(root, opts = {}) {
       audio.stopBed();
       await show(() => createWinter({
         storage: opts.storage, owner: 1, husky: huskyName(game), carColour: carColor(game),
-        reduced: () => app.reduced(), onExit: (message) => toTitle({ message }), invite, knock,
+        reduced: () => app.reduced(), onExit: (message) => toTitle({ message }), invite, knock, panel,
       }), 'winter');
     } catch (e) {
       console.error('[winter]', e);

@@ -26,7 +26,11 @@ async function connect(ip = '1.1.1.1') {
   c.leave = async () => { c.gone = true; await room.close(c); };
   return c;
 }
-const asOwner = async (d, code = OWNER, o = {}) => { const c = await connect(o.ip); await c.say({ t: 'owner', code, sign: d.sign, box: d.box, sig: await d.by('owner', c.meta.n, d.sign, d.box), again: o.again }); return c; };
+/** What his device makes of the password he chose (keys.js, panelKey): the room only ever sees this. */
+const SALT = 's'.repeat(43), KEY = 'k'.repeat(43), reopen = async (c, key = KEY) => { await c.say({ t: 'panel-open', key }); return c.last('panel'); };
+/** His device, with his panel open as after choosing its password; `bare`: before that. */
+const asOwner = async (d, code = OWNER, o = {}) => { const c = await bare(d, code, o); if (c.last('you')) await c.say({ t: 'panel-set', salt: SALT, key: KEY }); return c; };
+const bare = async (d, code = OWNER, o = {}) => { const c = await connect(o.ip); await c.say({ t: 'owner', code, sign: d.sign, box: d.box, sig: await d.by('owner', c.meta.n, d.sign, d.box), again: o.again }); return c; };
 const enter = async (d) => { const c = await connect(); await c.say({ t: 'in', id: d.id, sig: await d.by('in', c.meta.n, d.id) }); return c; };
 const claim = async (d, auth, ip) => { const c = await connect(ip); await c.say({ t: 'claim', auth, sign: d.sign, box: d.box, mac: 'bWFj', sig: await d.by('claim', c.meta.n, d.sign, d.box) }); return c; };
 async function pair() {
@@ -39,6 +43,43 @@ let n = 0;
 const move = async (c, m, id = `move-${++n}-xx`) => { await c.say({ t: 'do', id, move: m }); return c.last('done'); };
 const go = async (p) => { await p.r.say({ t: 'world', on: true, build: 'x' }); await p.a.say({ t: 'world', on: true, build: 'x' }); };
 
+describe('his panel', () => {
+  const invites = async (c, s = 'x') => { const n = c.got.length; await c.say({ t: 'invite', hash: await sha(s) }); return c.got.slice(n).map((m) => m.t === 'no' ? m.why : m.t)[0]; };
+  it('his phone alone invites nobody, lets nobody in and ends nothing: the password he chose has to be given on that very line', async () => {
+    const R = await device(), A = await device(), r = await bare(R); expect(r.last('you').panel).toEqual({ set: false, salt: null, open: 0 }); expect(await invites(r)).toBe('panel');
+    await r.say({ t: 'panel-set', salt: SALT, key: KEY }); expect(r.last('panel')).toMatchObject({ set: true, salt: SALT, open: T + LIMITS.panel }); expect(await invites(r, 'secret-1')).toBe('invited');
+    const a = await claim(A, 'secret-1'); await r.leave(); const again = await enter(R); expect(again.last('you').panel).toEqual({ set: true, salt: SALT, open: 0 });
+    await again.say({ t: 'approve', sign: A.sign }); expect(again.last('no').why).toBe('panel'); expect(a.last('you')).toBeUndefined(); expect(store.m.get('state').devices.anji).toBeUndefined();
+    await reopen(again); await again.say({ t: 'approve', sign: A.sign }); expect(a.last('you')).toMatchObject({ who: 'anji', paired: true });
+    T += LIMITS.panel + 1; await again.say({ t: 'unpair' }); expect(again.last('no').why).toBe('panel'); expect(store.m.get('state').devices.anji).toBeTruthy(); // it closes by itself
+    await reopen(again); await again.say({ t: 'panel-close' }); expect(await invites(again)).toBe('panel');
+  });
+  it('five wrong ones shut it for a quarter of an hour, also for the right one, also from another network and after the room slept', async () => {
+    const R = await device(), r = await asOwner(R); await r.say({ t: 'panel-close' }); const bad = 'b'.repeat(43);
+    for (let i = 0; i < LIMITS.tries - 1; i++) expect((await reopen(r, bad)).why).toBe('wrong'); expect((await reopen(r, bad)).why).toBe('wait'); expect((await reopen(r)).why).toBe('wait');
+    await r.leave(); room = make(); const again = await enter(R); expect((await reopen(again)).why).toBe('wait'); expect(await invites(again)).toBe('panel');
+    T += LIMITS.lock + 1; for (let i = 0; i < LIMITS.tries - 1; i++) expect((await reopen(again, bad)).why).toBe('wrong'); expect(await reopen(again)).toMatchObject({ set: true, open: T + LIMITS.panel }); expect(await reopen(again, bad)).toMatchObject({ why: 'wrong', open: 0 }); // the right one starts the count again; a wrong one shuts what was open
+  });
+  it('the room keeps no password and not even what his device made of it; without the old one it cannot be changed', async () => {
+    const r = await asOwner(await device()); expect(JSON.stringify(store.m.get('state'))).not.toContain(KEY); await r.say({ t: 'panel-close' });
+    const other1 = 'o'.repeat(43); await r.say({ t: 'panel-set', salt: SALT, key: other1 }); expect(r.last('no').why).toBe('panel'); expect((await reopen(r, other1)).why).toBe('wrong');
+    await reopen(r); await r.say({ t: 'panel-set', salt: SALT, key: other1 }); await r.say({ t: 'panel-close' }); expect((await reopen(r)).why).toBe('wrong'); expect((await reopen(r, other1)).open).toBeGreaterThan(T);
+    for (const m of [{ salt: SALT }, { salt: SALT, key: 'short' }, { key: KEY }, { salt: [], key: {} }]) { await r.say({ t: 'panel-set', ...m }); expect(r.last('no').why).toBe('bad'); } expect((await reopen(r, other1)).open).toBeGreaterThan(T);
+  });
+  it('forgotten: only the owner’s code clears it, five wrong codes wait, and the pair stays', async () => {
+    const p = await pair(), r = p.r; await r.say({ t: 'panel-close' }); for (let i = 0; i < LIMITS.tries; i++) { await r.say({ t: 'panel-reset', code: 'wrong-wrong-wrong-wrong' }); expect(r.last('panel')).toMatchObject({ why: 'code', set: true }); }
+    await r.say({ t: 'panel-reset', code: OWNER }); expect(r.last('panel').why).toBe('wait'); T += LIMITS.lock + 1; await r.say({ t: 'panel-reset', code: OWNER }); expect(r.last('panel')).toEqual({ t: 'panel', q: 0, set: false, salt: null, open: 0 });
+    expect(store.m.get('state').devices.anji.sign).toBe(p.A.sign); expect(await invites(r)).toBe('panel'); await r.say({ t: 'panel-set', salt: SALT, key: 'n'.repeat(43) }); expect((await reopen(r)).why).toBe('wrong');
+  });
+  it('a new device of his chooses its own; hers and a stranger’s have no panel at all', async () => {
+    const p = await pair(); for (const m of [{ t: 'panel-set', salt: SALT, key: 'h'.repeat(43) }, { t: 'panel-open', key: KEY }, { t: 'panel-reset', code: OWNER }, { t: 'panel-close' }]) { await p.a.say(m); expect(p.a.last('no').why).toBe('other'); } expect(p.a.last('panel')).toBeUndefined(); expect(p.a.last('you').panel).toBeUndefined();
+    const x = await connect('8.8.8.8'); await x.say({ t: 'panel-open', key: KEY }); await x.say({ t: 'panel-set', salt: SALT, key: KEY }); expect(x.got.map((m) => m.t)).toEqual(['ask']);
+    expect((await reopen(p.r)).open).toBeGreaterThan(T); const n = await bare(await device(), OWNER, { again: true }); expect(n.last('you').panel).toEqual({ set: false, salt: null, open: 0 }); expect(p.r.closed[1]).toBe('replaced');
+  });
+  it('a lost phone is shut out without waiting for the password: his own signature is on the order', async () => {
+    const p = await pair(); await p.r.say({ t: 'panel-close' }); await p.r.say({ t: 'lock', sign: p.A.sign, sig: 'QUJD' }); expect(p.r.last('no').why).toBe('bad'); await p.r.say({ t: 'lock', sign: p.A.sign, sig: await p.R.by('lock', p.A.sign) }); expect(p.a.closed[1]).toMatch(/^revoked /);
+  });
+});
 describe('pairing', () => {
   it('opens only to the owner’s code, and stops listening after a few wrong ones', async () => {
     const X = await device();
@@ -66,7 +107,7 @@ describe('pairing', () => {
   });
   it('the link ends after its time, when withdrawn, and when a newer one is made', async () => {
     const r = await asOwner(await device());
-    await r.say({ t: 'invite', hash: await sha('one') }); T += LIMITS.invite + 1;
+    await r.say({ t: 'invite', hash: await sha('one') }); T += LIMITS.invite + 1; await reopen(r);
     expect((await claim(await device(), 'one', '2')).last('no').why).toBe('invite');
     await r.say({ t: 'invite', hash: await sha('two') }); await r.say({ t: 'uninvite' });
     expect((await claim(await device(), 'two', '3')).last('no').why).toBe('invite');
@@ -104,6 +145,7 @@ describe('pairing', () => {
     await p.a.leave(); await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' });
     const s = store.m.get('state'); s.doc.finished = { star: 1 }; store.m.set('state', s); room = make();
     const r = await enter(p.R), a = await enter(p.A);
+    await r.say({ t: 'unpair' }); expect(r.last('no').why).toBe('panel'); expect(a.closed).toBeNull(); await reopen(r);
     await r.say({ t: 'unpair' });
     expect(a.closed[1]).toBe('unpaired'); expect((await enter(p.A)).last('no').why).toBe('unknown');
     expect([...store.m.keys()]).toEqual(['state']); expect(store.m.get('state').doc.finished).toEqual({ star: 1 });
@@ -259,7 +301,7 @@ describe('an invitation, before any yes', () => {
   it('a no ends it and reaches him, also when he was away; the link is dead after', async () => {
     const { R, r } = await ready(), c = await connect(); await c.say({ t: 'decline', auth: 'secret-1' });
     expect(c.last('declined')).toBeTruthy(); expect(r.last('declined').at).toBe(T); expect((await claim(await device(), 'secret-1')).last('no').why).toBe('invite');
-    await r.leave(); const back = await enter(R); expect(back.last('you').declined).toBe(T); await back.say({ t: 'invite', hash: await sha('secret-2') }); await back.leave(); expect((await enter(R)).last('you').declined).toBe(0);
+    await r.leave(); const back = await enter(R); expect(back.last('you').declined).toBe(T); await reopen(back); await back.say({ t: 'invite', hash: await sha('secret-2') }); await back.leave(); expect((await enter(R)).last('you').declined).toBe(0);
   });
   it('neither can be used to guess, nor by somebody without the secret', async () => {
     const { r } = await ready(); for (let i = 0; i < LIMITS.tries; i++) { const c = await connect('8.8.8.8'); await c.say({ t: i % 2 ? 'peek' : 'decline', auth: 'nope' }); expect(c.last('no').why).toBe('invite'); }
@@ -340,7 +382,14 @@ describe('what the review of 2026-12-23 found, in the room', () => {
     const R = await device(), A = await device(), X = await device(), r = await asOwner(R); await r.say({ t: 'invite', hash: await sha('secret-1') });
     const a = await claim(A, 'secret-1'); await a.leave(); const b = await claim(A, 'secret-1'); expect(b.last('claimed').mate.sign).toBe(R.sign); expect(b.last('no')).toBeUndefined();
     const x = await claim(X, 'secret-1', '9.9.9.9'); expect(x.last('claimed')).toBeUndefined(); expect(x.last('no').why).toBe('invite'); await r.say({ t: 'approve', sign: A.sign }); expect(b.last('you').who).toBe('anji');
-    T += LIMITS.claim + 1; const late = await claim(A, 'secret-1'); expect(late.last('claimed')).toBeUndefined();
+    // the seat is hers by now: with her own signature she is let in to it, however late; nobody else is
+    T += LIMITS.claim + 1; const late = await claim(A, 'secret-1'); expect(late.last('claimed').mate.sign).toBe(R.sign); expect(late.last('you').who).toBe('anji'); expect(store.m.get('state').claim).toBe(null);
+    const y = await claim(X, 'secret-1', '8.8.8.8'); expect(y.last('claimed')).toBeUndefined(); expect(y.last('you')).toBeUndefined(); expect(y.last('no').why).toBe('invite');
+    await r.say({ t: 'lock', sign: A.sign, sig: await R.by('lock', A.sign) }); const out = await claim(A, 'secret-1', '7.7.7.7'); expect(out.last('claimed')).toBeUndefined(); expect(out.last('you')).toBeUndefined();
+  });
+  it('a yes that he never answered is worth nothing after its ten minutes, to the same device too', async () => {
+    const R = await device(), A = await device(), r = await asOwner(R); await r.say({ t: 'invite', hash: await sha('secret-1') }); await claim(A, 'secret-1');
+    T += LIMITS.claim + 1; const late = await claim(A, 'secret-1'); expect(late.last('claimed')).toBeUndefined(); expect(late.last('you')).toBeUndefined(); expect(late.last('no').why).toBe('invite');
   });
   it('«sent» is said only when the letter is stored, and one that could not be stored is not passed on', async () => {
     const p = await pair(), order = [], put = store.put; store.put = async (k, v) => { await Promise.resolve(); if (k.startsWith('l:')) { if (order.length === 0) { order.push('broken'); throw new Error('storage'); } order.push('stored'); } return put(k, v); };

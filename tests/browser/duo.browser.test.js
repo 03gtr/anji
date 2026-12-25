@@ -4,7 +4,7 @@
  * (server/pair/room.mjs) over real sockets. Skipped, and says why, where no Edge or Chrome with WebGL 2 can be opened.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { eventually, openPair, noPair } from './lib-pair.js';
+import { eventually, openPair, noPair, PANEL } from './lib-pair.js';
 
 const X = await openPair(5270), browser = X?.browser;
 let host, R, A;
@@ -13,11 +13,13 @@ beforeAll(async () => { await X?.start(); host = X?.host; }, 60000);
 afterAll(async () => { await X?.stop(); }, 60000);
 
 describe.skipIf(!browser)('two devices' + noPair(), () => {
-  it('are joined by a link and a number, through the pages', async () => {
+  it('are joined by a link and his yes, through the pages: she types nothing', async () => {
     R = await device('ryan');
-    await R.p.click('[data-m="duo"]');
+    await R.p.click('[data-m="duo"]'); expect(await R.p.$('form[data-f="owner"]')).toBe(null); // the page everybody can open says nothing of a code
+    await R.p.click('.w-device [data-x]'); await R.ev(() => window.__w.game.duo.panel());
     await R.p.fill('form[data-f="owner"] [name="t"]', 'test-owner-code-for-tests');
     await R.p.click('form[data-f="owner"] [type="submit"]');
+    for (const n of ['t', 'again']) await R.p.fill(`form[data-f="word"] [name="${n}"]`, PANEL); await R.p.click('form[data-f="word"] [type="submit"]');
     await R.p.click('[data-a="invite"]');
     const link = await R.p.inputValue('.w-linkbox');
     expect(link).toMatch(/#sg-[\w-]{43}\.[0-9a-f]{32}$/);
@@ -25,8 +27,10 @@ describe.skipIf(!browser)('two devices' + noPair(), () => {
     await A.p.click('form[data-f="accept"] [type="submit"]');
     const n = (await A.p.textContent('.w-code')).replace(/\D/g, '');
     expect(n).toMatch(/^\d{6}$/);
-    await R.p.fill('form[data-f="check"] [name="t"]', n);
-    await R.p.click('form[data-f="check"] [type="submit"]');
+    expect(await A.p.$$eval('.w-ph-body input:not([type="hidden"])', (l) => l.length)).toBe(0); // no code, no password, no number to type
+    await R.p.waitForSelector('[data-approve]'); expect((await R.p.textContent('.w-code')).replace(/\D/g, '')).toBe(n);
+    expect(await A.ev(() => window.__w.game.duo.link.paired)).toBe(false); await R.p.waitForTimeout(800); // a press meant for what stood there before is not a yes
+    await R.p.click('[data-approve]');
     for (const d of [R, A]) await d.until(() => window.__w.game.duo.link.paired);
     expect(await A.ev(() => window.__w.game.duo.link.role)).toBe('anji');
     for (const d of [R, A]) await d.p.waitForSelector('[data-a="enter"]'); // and both are taken straight to what they can do

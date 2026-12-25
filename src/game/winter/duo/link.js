@@ -4,7 +4,7 @@
  *   state: 'off' (never paired or left) | 'connecting' | 'on' | 'elsewhere' (open on another page) | 'changed' (the other
  *          one's keys are not the ones that were agreed on: nothing is sent)
  */
-import { authOf, isSigned, linkOf, macOf, newDevice, newId, newToken, numberOf, open, printOf, readLink, seal, sha, signed } from './keys.js';
+import { authOf, goodWord, isSigned, linkOf, macOf, newDevice, newId, newToken, numberOf, open, panelKey, printOf, readLink, seal, sha, signed } from './keys.js';
 import { freshDoc, other, ROLES } from './rules.js';
 
 const WAIT = [600, 1500, 3000, 6000, 12000, 25000];
@@ -19,9 +19,10 @@ const queued = (l) => (l.me && l.st === 'wait' && !l.gone ? 1 : 0), inOrder = (a
 
 export function createLink({ server, box, page = '', Socket = globalThis.WebSocket, beat = 20000 }) {
   const subs = new Map(), pending = new Map();
-  const L = { door: null, locked: false, locking: false, saves: {}, again: false, state: 'off', loaded: false, role: null, mate: null, paired: false, online: { ryan: {}, anji: {} }, doc: freshDoc(), where: { ryan: 0, anji: 0 }, push: false, prefs: null, letters: [], claim: null, number: null, waiting: false, invite: null, problem: null, typing: false, skew: 0, invited: null, declined: 0, share: { read: true, typing: true } };
+  const L = { door: null, locked: false, locking: false, saves: {}, again: false, state: 'off', loaded: false, role: null, mate: null, paired: false, online: { ryan: {}, anji: {} }, doc: freshDoc(), where: { ryan: 0, anji: 0 }, push: false, prefs: null, letters: [], claim: null, number: null, waiting: false, invite: null, problem: null, typing: false, skew: 0, invited: null, declined: 0, panel: { set: false, salt: null }, share: { read: true, typing: true } };
   let me = null, ws = null, tries = 0, timer = 0, pulse = 0, heard = 0, alive = true, inWorld = null, doing = null, shown = true, busy = Promise.resolve(), typeT = 0, probe = 0;
-  let agreed = null; // the keys whose number he typed: no others can become the pair
+  let agreed = null; // the keys he said yes to: no others can become the pair
+  let proof = null, answer = null, asks = 0; // his panel, open on this page until `proof.until`; and who waits for the room's word about it
   let spent = { ids: [], floor: 0 }; // letters that were wiped from here: an old copy of one is not a new letter
   let order = null; // his «shut her phone out», signed, until the room has done it
   let sharing = 0; // until when she said yes to being seen on the real map, by this page's own clock. The room's word is not enough
@@ -40,14 +41,16 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
 
   // ── what this device remembers ──
   const keep = async () => { await box.put('who', { role: L.role, mate: L.mate, claiming: doing?.claim ?? null, share: L.share, agreed }); };
-  const recall = async () => {
+  let read, begun = new Promise((ok) => { read = ok; }); // until this device has read what it remembers, nobody knows whose it is: what is asked before waits for that
+  const recall = () => (begun = remember().finally(read));
+  const remember = async () => {
     me = (await box.get('me')) ?? null;
     const w = await box.get('who');
     L.letters = (await box.letters()).sort(inOrder);
     L.role = w?.role ?? null; L.mate = w?.mate ?? null; L.share = { ...L.share, ...w?.share }; agreed = w?.agreed ?? null; doing = w?.claiming ? { claim: w.claiming } : null;
     spent = { ids: [], floor: 0, ...(await box.get('spent')) };
     order = (await box.get('lock')) ?? null; L.locking = Boolean(order);
-    const v = await box.get('invite'); L.invite = null; if (v?.until > Date.now()) L.invite = v; else if (v && !(v.until > Date.now() - 10 * 60000)) await box.del('invite'); // over, but somebody may have said yes in its last minutes
+    const v = await box.get('invite'); L.invite = null; proof = null; if (v?.until > Date.now()) L.invite = v; else if (v && !(v.until > Date.now() - 10 * 60000)) await box.del('invite'); // over, but somebody may have said yes in its last minutes
     await L.onRecall?.(); L.loaded = true; emit('change'); emit('letters');
     if (me && (L.role || doing)) connect();
     return L;
@@ -71,6 +74,7 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
   const drop = (s) => { if (ws === s) ws = null; clearInterval(pulse); try { s.close(); } catch { /* it was closing */ } };
   function again(soon = false) { if (!alive || ws || !(L.role || doing)) return; set({ state: 'connecting', online: { ryan: {}, anji: {} } }); clearTimeout(timer); timer = setTimeout(connect, soon ? 60 : WAIT[Math.min(tries++, WAIT.length - 1)] * (0.8 + Math.random() * 0.4)); }
   async function closed(code, why) {
+    ended('line');
     if (L.state === 'on') emit('lost'); // once, not at every try that fails
     if (code === 4001) return set({ state: 'elsewhere', online: { ryan: {}, anji: {} } });
     if (code === 4003) return OUT.includes(String(why).split(' ')[0]) ? shutOut(why) : forget(why);
@@ -109,13 +113,17 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
   /** Said again on every line until the room answers that her phone is out; over when it is, or when that phone is not hers any more. */
   const press = async () => { if (!order) return; if (L.locked || (L.mate && order.sign !== L.mate.sign)) { await noOrder(); return emit('change'); } if (ready()) say({ t: 'lock', ...order }); };
   async function forget(why) {
-    doing = null; agreed = null; sharing = 0; await noOrder(); pending.forEach((p) => p.end({ ok: false, why: 'unpaired' })); pending.clear();
+    doing = null; agreed = null; proof = null; sharing = 0; await noOrder(); pending.forEach((p) => p.end({ ok: false, why: 'unpaired' })); pending.clear();
     const wasRyan = L.role === 'ryan' && why !== 'replaced';
     set({ paired: false, mate: null, claim: null, number: null, waiting: false, role: wasRyan ? 'ryan' : null, state: 'off', problem: why || 'unpaired', doc: freshDoc() });
     await keep(); emit('unpaired', why);
     if (wasRyan) again(true); else { const s = ws; ws = null; try { s?.close(1000); } catch { /* gone */ } }
   }
 
+  /** The link shown here is no good any more; `of`: only if it is that one. */
+  const noInvite = async (of = L.invite?.hash) => { if (L.invite && L.invite.hash !== of) return; L.invite = null; await box.del('invite'); };
+  /** Whoever asked with it is gone: the room had spent it on them. One that nobody has asked with yet stays. */
+  const spentInvite = async () => { if (L.invite?.asked) await noInvite(); };
   const HEAR = {
     async ask(m) {
       L.skew = m.now - Date.now(); L.n = m.n;
@@ -150,12 +158,14 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
       const moved = m.paired && L.mate && !alike(L.mate, m.mate) && alike(agreed, m.mate); if (moved) { L.mate = agreed; agreed = null; }
       const first = L.role !== m.who || moved, mates = L.mate; tries = 0;
       L.role = m.who; L.skew = m.now - Date.now(); L.number = null; L.waiting = false; doing = null;
+      if (m.panel) { L.panel = { set: m.panel.set === true, salt: m.panel.salt }; if (proof && L.panel.set && proof.until > Date.now()) say({ t: 'panel-open', key: proof.key }); else proof = null; } // a new line knows nothing of the panel that is open here; and it is his way out also when the keys are wrong
       if (m.paired && mates && !alike(m.mate, mates)) { set({ state: 'changed', paired: false, problem: 'keys' }); return; }
-      if (m.paired && !mates) { set({ state: 'changed', paired: false, problem: 'keys' }); return; } // never agreed on here: only the number makes a pair
+      if (m.paired && !mates) { set({ state: 'changed', paired: false, problem: 'keys' }); return; } // never agreed on here: only his yes to the keys he was shown makes a pair
       if (!m.paired && mates) { L.mate = null; }
+      if (m.claim && agreed?.sign === m.claim.sign) agreed = null; // his yes never got there: it is asked again
       set({ state: 'on', paired: m.paired, doc: m.doc, online: m.online, where: mine(m.where), push: m.push, prefs: m.prefs, claim: null, declined: m.declined || 0, invited: null, problem: null, saves: m.saves ?? {}, door: m.door ?? null, locked: Boolean(m.door?.locked) });
       await keep();
-      if (!m.invite && L.invite && !m.claim) { L.invite = null; await box.del('invite'); }
+      if (!m.claim && L.role === 'ryan' && (!m.invite || m.of !== L.invite?.hash)) { await noInvite(); if (m.invite) say({ t: 'uninvite' }); } // what is shown here and what is good there are one and the same
       if (m.claim) await HEAR.claim({ claim: m.claim });
       if (!shown) say({ t: 'eyes', on: false });
       if (inWorld) say({ t: 'world', on: true, build: inWorld });
@@ -168,28 +178,33 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
     },
     async claim(m) {
       const v = (await box.get('invite')) ?? null;
-      if (!v || (await macOf(v.token, m.claim, await printOf(me.pub))) !== m.claim.mac) { say({ t: 'refuse' }); return set({ claim: null, problem: 'claim' }); }
+      if (!v || (await macOf(v.token, m.claim, await printOf(me.pub))) !== m.claim.mac) { say({ t: 'refuse' }); await spentInvite(); return set({ claim: null, problem: 'claim' }); }
       const k = `${m.claim.sign}|${m.claim.box}`; v.asked ??= {};
       // one link, one device: a room that keeps coming with others is trying numbers
       if (!v.asked[k] && Object.keys(v.asked).length >= 3) { say({ t: 'refuse' }); await L.dropInvite(); return set({ claim: null, problem: 'claim' }); }
-      v.asked[k] ??= { n: newToken(), tries: 0 }; await box.put('invite', v); L.invite = v;
+      v.asked[k] ??= { n: newToken() }; await box.put('invite', v); L.invite = v;
       const { n } = v.asked[k];
       say({ t: 'nonce', sign: m.claim.sign, n, sig: await signed(me, 'number', n, m.claim.sign, m.claim.box) });
-      set({ claim: { ...m.claim, n } }); emit('asked');
+      set({ claim: { ...m.claim, n, number: await numberOf(v.token, me.pub, m.claim, n) } }); emit('asked');
     },
-    invited(m) { if (!m.until && !L.claim) (L.invite = null), box.del('invite'); else if (L.invite && m.until) L.invite.until = m.until; emit('change'); },
+    async invited(m) { if (!m.until) { if (!L.claim && m.of) await noInvite(m.of); } else if (L.invite?.hash === m.of) L.invite.until = m.until; emit('change'); },
     async paired(m) {
       if (L.paired && alike(L.mate, m.mate)) return m.door ? set({ door: m.door, locked: Boolean(m.door.locked) }) : null;
       if (L.role !== 'ryan' || !alike(agreed, m.mate)) return set({ state: 'changed', paired: false, problem: 'keys' }); // not the ones he agreed to
       L.mate = agreed; agreed = null; L.invite = null; await box.del('invite'); set({ paired: true, claim: null, again: m.again === true, door: m.door ?? null, locked: false }); await press(); await keep(); await waiting(); emit('paired'); emit('hello', true); flush();
     },
-    refused() { set({ claim: null }); },
+    async refused(m) { await spentInvite(); set({ claim: null, ...(m.why === 'late' ? { problem: 'gone' } : {}) }); },
+    panel(m) {
+      const mine = answer && m.q === answer.q;
+      if (!m.open) proof = null; else if (mine && answer.key) proof = { key: answer.key, until: m.open - L.skew };
+      set({ panel: { set: m.set === true, salt: m.salt } }); if (mine) ended(m.why ?? 'ok');
+    },
     async door(m) { const was = L.door; if (m.door?.locked) sharing = 0; Object.assign(L, { door: m.door, locked: Boolean(m.door?.locked), ...(m.door?.moving ? { claim: null } : {}) }); if (L.locked) await press(); emit('change'); emit('door', was); },
     'wished'() { if (doing?.ask === 'wish') { const q = doing; doing = null; drop(ws); set({ state: 'off', problem: null }); q.end('ok'); } else emit('wished'); },
     /** What the vault (duo/vault.js) asked the room, and what the other device keeps for it. */
     ...Object.fromEntries(['keep-ok', 'keep-no', 'keep-got', 'kept', 'part', 'saves', 'pass-ok'].map((t) => [t, (m) => { if (m.saves) set({ saves: m.saves }); emit('vault', m); }])),
     async pass(m) { if (!ready() || !['hold', 'yours'].includes(m.k)) return; let v = null; try { v = await open(me, L.mate, m.k, m.id, m.ct); } catch { /* not from the other one: thrown away */ } if (v) await L.onPass?.(m.k, v); say({ t: 'passed', k: m.k, id: m.id }); },
-    async unpaired(m) { await noOrder(); agreed = null; sharing = 0; if (m.doc) L.doc = m.doc; L.invite = null; await box.del('invite'); if (L.role === 'ryan') { set({ paired: false, mate: null, claim: null, locked: false, door: m.door ?? null, problem: null }); await keep(); emit('unpaired', m.why); } },
+    async unpaired(m) { await noOrder(); if (L.state === 'changed') L.state = 'on'; agreed = null; sharing = 0; if (m.doc) L.doc = m.doc; L.invite = null; await box.del('invite'); if (L.role === 'ryan') { set({ paired: false, mate: null, claim: null, locked: false, door: m.door ?? null, problem: null }); await keep(); emit('unpaired', m.why); } },
     async no(m) {
       if (doing?.ask) { const q = doing; doing = null; drop(ws); set({ state: 'off', problem: m.why, invited: null }); return q.end(m.why); }
       if (OUT.includes(String(m.why).split(' ')[0])) { drop(ws); if (doing?.claim) doing = null; return shutOut(m.why); }
@@ -198,6 +213,9 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
       if (['invite', 'self', 'wait'].includes(m.why) && doing?.claim) { doing = null; await keep(); drop(ws); return set({ state: 'off', problem: m.why }); }
       if (m.why === 'refused' || m.why === 'late') { doing = null; L.mate = null; await keep(); drop(ws); return set({ state: 'off', number: null, waiting: false, problem: m.why }); }
       if (m.why === 'unknown') { drop(ws); if (doing?.claim) { doing = null; L.mate = null; await keep(); return set({ state: 'off', number: null, waiting: false, problem: 'late' }); } L.role = null; return forget('replaced'); }
+      if (m.of && m.of === L.invite?.hash) { await noInvite(); set({ problem: m.why === 'bad' ? 'often' : L.problem }); }
+      if (m.of && m.of === agreed?.sign) { agreed = null; await keep(); if (m.why === 'gone') { await spentInvite(); set({ claim: null, problem: 'gone' }); } }
+      if (m.why === 'panel') { proof = null; ended('panel'); emit('change'); }
       emit('refused', m.why);
     },
     online(m) { set({ online: m.online }); },
@@ -244,36 +262,46 @@ export function createLink({ server, box, page = '', Socket = globalThis.WebSock
   // ── pairing ──
   const fresh = async (d) => { if (!d.ask) await identity(); doing = d; if (d.claim) await keep(); /* a page closed before the answer says the same yes again when it is opened */ tries = 0; const s = ws; if (s) drop(s); connect(); };
   /** His device, with the code only the owner has. */
-  L.asOwner = (code, twice = false) => fresh({ owner: { code: String(code).trim(), again: twice } });
-  /** `again`: a link for her new phone. The old one goes on working until he has confirmed the number of the new one. */
-  L.newInvite = async (again = false) => { if (L.role !== 'ryan' || L.state !== 'on' || L.paired !== again || L.door?.moving) return null; agreed = null; await keep(); const token = newToken(); L.invite = { token, link: await linkOf(token, me.pub, page), until: Date.now() + 30 * 60000 }; await box.put('invite', L.invite); L.claim = null; say({ t: 'invite', hash: await sha(await authOf(token)), ...(again ? { again: true } : {}) }); L.declined = 0; emit('change'); return L.invite; };
+  L.asOwner = async (code, twice = false) => { await begun.catch(() => {}); return fresh({ owner: { code: String(code).trim(), again: twice } }); };
+  /** `again`: a link for her new phone. The old one goes on working until he has said yes to the new one. */
+  L.newInvite = async (again = false) => { if (L.role !== 'ryan' || L.state !== 'on' || L.paired !== again || L.door?.moving || !L.panelOn()) return null; agreed = null; await keep(); const token = newToken(), hash = await sha(await authOf(token)); L.problem = null; L.invite = { token, hash, link: await linkOf(token, me.pub, page), until: Date.now() + 30 * 60000 }; await box.put('invite', L.invite); L.claim = null; say({ t: 'invite', hash, ...(again ? { again: true } : {}) }); L.declined = 0; emit('change'); return L.invite; };
   L.dropInvite = async () => { L.invite = null; await box.del('invite'); say({ t: 'uninvite' }); emit('change'); };
   /** Before any yes: is the link good, and was it made by the device it names? No key is made and nothing is kept here for it. */
-  const askRoom = (ask, link) => new Promise((ok) => { const v = readLink(link); if (!v) { set({ problem: 'link' }); return ok('link'); } if (L.role || L.paired || (doing && !doing.ask)) { set({ problem: 'already' }); return ok('already'); } fresh({ ask, link, ...v, end: ok }); });
+  const askRoom = (ask, link) => begun.catch(() => {}).then(() => new Promise((ok) => { const v = readLink(link); if (!v) { set({ problem: 'link' }); return ok('link'); } if (L.role || L.paired || (doing && !doing.ask)) { set({ problem: 'already' }); return ok('already'); } fresh({ ask, link, ...v, end: ok }); }));
   /** A phone that is not paired asks him for a link. It opens nothing. From her own signed-in phone the room says so to him. */
-  L.wish = () => new Promise((ok) => { if (L.role === 'anji') return ok(say({ t: 'wish' }) ? 'ok' : 'line'); if (L.role || L.paired || doing || !server) return ok('already'); const t = setTimeout(() => { if (doing?.ask === 'wish') { doing = null; if (ws) drop(ws); set({ state: 'off' }); ok('line'); } }, 15000); fresh({ ask: 'wish', end: (r) => { clearTimeout(t); ok(r); } }); });
+  L.wish = () => begun.catch(() => {}).then(() => new Promise((ok) => { if (L.role === 'anji') return ok(say({ t: 'wish' }) ? 'ok' : 'line'); if (L.role || L.paired || doing || !server) return ok('already'); const t = setTimeout(() => { if (doing?.ask === 'wish') { doing = null; if (ws) drop(ws); set({ state: 'off' }); ok('line'); } }, 15000); fresh({ ask: 'wish', end: (r) => { clearTimeout(t); ok(r); } }); }));
   L.look = (link) => askRoom('peek', link);
   L.decline = (link) => askRoom('decline', link);
   /** Her device, with the link he sent. A device that belongs to a pair already does not take another. */
-  L.accept = async (link) => { const v = readLink(link); if (!v) { set({ problem: 'link' }); return false; } if (L.role || L.paired) { set({ problem: 'already' }); return false; } await fresh({ claim: { ...v, sent: false } }); return true; };
-  /** The number she reads out. Five wrong ones and the invitation is over. */
-  L.check = async (n) => {
-    const c = L.claim; if (!c) return 'gone';
-    const v = await box.get('invite'), q = v?.asked?.[`${c.sign}|${c.box}`]; if (!q) return 'gone';
-    const right = await numberOf(v.token, me.pub, c, c.n);
-    if (String(n).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '') === right) { agreed = { sign: c.sign, box: c.box }; await keep(); say({ t: 'approve', sign: c.sign }); return 'ok'; }
-    q.tries++; await box.put('invite', v);
-    if (q.tries >= 5) { say({ t: 'refuse' }); await L.dropInvite(); set({ claim: null }); return 'over'; }
-    return 'wrong';
+  L.accept = async (link) => { await begun.catch(() => {}); const v = readLink(link); if (!v) { set({ problem: 'link' }); return false; } if (L.role || L.paired) { set({ problem: 'already' }); return false; } await fresh({ claim: { ...v, sent: false } }); return true; };
+  /**
+   * His yes, to the device he was shown (`sign`) and to no other. That it holds his link was checked when it asked (HEAR.claim).
+   * `L.claim.number` stands on both screens: comparing it by voice shows whether somebody else got hold of the link first.
+   */
+  L.approve = async (sign) => {
+    const c = L.claim; if (!c || c.sign !== sign) return 'gone';
+    if (!L.panelOn()) return 'panel';
+    if (!(await box.get('invite'))?.asked?.[`${c.sign}|${c.box}`]) return 'gone';
+    agreed = { sign: c.sign, box: c.box }; await keep();
+    return say({ t: 'approve', sign: c.sign }) ? 'ok' : 'line';
   };
-  L.refuse = async () => { say({ t: 'refuse' }); set({ claim: null }); };
+  // ── his panel: 'ok', or why not: 'wrong' | 'wait' | 'weak' | 'code' | 'panel' (it closed meanwhile) | 'line' ──
+  const ended = (r) => { const f = answer; answer = null; f?.(r); };
+  const ask = (m, key = null) => new Promise((ok) => { ended('line'); const t = setTimeout(() => { if (answer === end) ended('line'); }, 15000), end = (r) => { clearTimeout(t); ok(r); }; end.key = key; end.q = ++asks; answer = end; if (!say({ ...m, q: end.q })) ended('line'); });
+  /** Open on this page, whether or not the line is there just now. The room decides for itself, by its own clock. */
+  L.panelOn = () => L.role === 'ryan' && Boolean(proof) && proof.until > Date.now();
+  L.panelSet = async (words) => { if (!goodWord(words)) return 'weak'; const salt = newToken(), key = await panelKey(words, salt); return ask({ t: 'panel-set', salt, key }, key); };
+  L.panelOpen = async (words) => { if (!L.panel.salt) return 'line'; const key = await panelKey(words, L.panel.salt); return ask({ t: 'panel-open', key }, key); };
+  L.panelReset = (code) => ask({ t: 'panel-reset', code: String(code).trim() });
+  L.panelShut = () => { proof = null; say({ t: 'panel-close' }); emit('change'); };
+  L.refuse = async () => { say({ t: 'refuse' }); await spentInvite(); set({ claim: null }); };
   L.giveUp = async () => {
     if (L.role && L.mate) { doing = null; if (ws) drop(ws); tries = 0; return again(); } // the two are a pair: giving up on a try is not giving up on that
     doing = null; L.mate = null; await keep(); if (ws) drop(ws); clearTimeout(timer); set({ state: 'off', number: null, waiting: false, problem: null }); };
   /** His alone: to end the pair, to shut out a lost phone, to say no to who asks. The room refuses them from anybody else. */
-  L.unpair = () => L.role === 'ryan' && say({ t: 'unpair' });
+  L.unpair = () => L.panelOn() && say({ t: 'unpair' });
   /** Written down before it is said: with no line, or one that has died unnoticed, it goes with the next. True only means that it was taken down here; `L.locked` is the room's own word. */
-  L.lock = async (on = true) => { if (L.role !== 'ryan' || !L.mate) return false; if (!on) { await noOrder(); emit('change'); return true; } order = { sign: L.mate.sign, sig: await signed(me, 'lock', L.mate.sign) }; L.locking = true; sharing = 0; await box.put('lock', order); emit('change'); await press(); return true; };
+  L.lock = async (on = true) => { if (L.role !== 'ryan' || !L.mate) return false; if (!on) { await noOrder(); emit('change'); return true; } order = { sign: L.mate.sign, sig: await signed(me, 'lock', L.mate.sign) }; L.locking = true; sharing = 0; await box.put('lock', order); emit('change'); if (L.state === 'elsewhere') await L.here(); /* the other page knows nothing of it, and this one has no line */ else await press(); return true; };
   L.noWish = () => L.role === 'ryan' && say({ t: 'wish-no' });
   /** Hers: this phone steps out, by her own word. Her seat stays. */
   L.leave = () => L.role === 'anji' && say({ t: 'leave' });

@@ -30,12 +30,15 @@ const device = async (name, hash = '') => {
 };
 try {
   const R = await device('ryan'); await R.p.getByRole('button', { name: /الشتاء اللي ما نسيناه/ }).first().click();
-  await R.p.click('[data-m="duo"]', { timeout: 60000 }); await R.p.fill('form[data-f="owner"] [name="t"]', 'test-owner-code-for-tests'); await R.p.click('form[data-f="owner"] [type="submit"]'); await R.p.click('[data-a="invite"]');
+  await R.p.waitForSelector('[data-m="duo"]', { timeout: 60000 }); await R.p.reload(); // the front page again: his way in is hidden in the game's settings
+  const settings = async (d) => { await d.p.click('[data-act="settings"]', { timeout: 60000 }); await d.p.waitForSelector('[data-made]'); await d.p.waitForTimeout(300); }, row = (d) => d.p.isVisible('[data-panel]');
+  await settings(R); ok('nobody’s device is shown a panel', !(await row(R))); for (let i = 0; i < 5; i++) await R.p.click('[data-made]', { delay: 10 });
+  await R.p.fill('form[data-f="owner"] [name="t"]', 'test-owner-code-for-tests'); await R.p.click('form[data-f="owner"] [type="submit"]'); for (const n of ['t', 'again']) await R.p.fill(`form[data-f="word"] [name="${n}"]`, 'ثلج وفانوس ٧'); await R.p.click('form[data-f="word"] [type="submit"]'); await R.p.click('[data-a="invite"]');
   const link = await R.p.inputValue('.w-linkbox'); ok('the link leads to this site', link.startsWith(`${page}#sg-`));
   const A = await device('anji', link.slice(page.length));
   await A.p.click('form[data-f="accept"] [type="submit"]', { timeout: 60000 });
   ok('the secret has left the address bar', !A.p.url().includes('sg-'));
-  const n = (await A.p.textContent('.w-code')).replace(/\D/g, ''); await R.p.fill('form[data-f="check"] [name="t"]', n); await R.p.click('form[data-f="check"] [type="submit"]');
+  const n = (await A.p.textContent('.w-code')).replace(/\D/g, ''); await R.p.waitForSelector('[data-approve]'); ok('the same number on both screens, and nothing to type', (await R.p.textContent('.w-code')).replace(/\D/g, '') === n); await R.p.waitForTimeout(800); await R.p.click('[data-approve]');
   for (const d of [R, A]) await d.p.waitForSelector('[data-a="enter"]');
   ok('paired through the pages, under the site’s own policy', true);
   await Promise.all([R, A].map((d) => d.p.click('[data-a="enter"]'))); for (const d of [R, A]) await d.p.waitForFunction(() => /م$/.test(document.querySelector('.w-duochip span')?.textContent ?? ''), null, { timeout: 40000 });

@@ -12,7 +12,7 @@ const invite = async () => { await R.ev(() => window.__w.game.duo.link.newInvite
 
 describe.skipIf(!X)('the phone of two' + noPair(), () => {
   it('an invitation says who asks and asks nothing of the device; a no ends it, and he is told', async () => {
-    R = await X.device('ryan'); await R.ev(() => window.__w.game.duo.link.asOwner('test-owner-code-for-tests')); await R.until(() => window.__w.game.duo.link.state === 'on');
+    R = await X.device('ryan'); await X.owner(R);
     const hash = await invite();
     // the room's answers are held back: until they arrive the page says it is still looking, and invites nobody yet
     const ctx = await X.browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -29,11 +29,11 @@ describe.skipIf(!X)('the phone of two' + noPair(), () => {
     const C = await X.device('late', { hash, ...PHONE }); await C.p.waitForSelector('.is-bad:not(:empty)'); expect(await C.p.$('.w-card1.is-invite')).toBe(null); await C.ctx.close();
   }, 90000);
 
-  it('her yes, the number, and only then «accepted» on his side; each permission has its own button', async () => {
+  it('her yes, his yes, and only then «accepted» on his side; each permission has its own button', async () => {
     A = await X.device('anji', { hash: await invite(), ...PHONE }); await A.p.click('form[data-f="accept"] [type="submit"]');
     const n = (await A.p.textContent('.w-code')).replace(/\D/g, ''); await R.until(() => window.__w.game.duo.link.claim);
     expect(await R.ev(() => document.querySelector('.winter').textContent.includes('أنجي قبلت دعوتك'))).toBe(false);
-    await R.ev(() => window.__w.game.duo.open('pair')); await R.p.fill('form[data-f="check"] [name="t"]', n); await R.p.click('form[data-f="check"] [type="submit"]');
+    await R.ev(() => window.__w.game.duo.open('pair')); await R.p.waitForSelector('[data-approve]'); expect((await R.p.textContent('.w-code')).replace(/\D/g, '')).toBe(n); await R.p.waitForTimeout(800); await R.p.click('[data-approve]');
     await R.p.waitForSelector('text=أنجي قبلت دعوتك'); await A.p.waitForSelector('text=دخلتِ عالم ريان المشترك'); await A.p.waitForSelector('[data-a="askgps"]');
     expect(await A.ev(() => window.__w.game.duo.link.where)).toEqual({ ryan: 0, anji: 0 }); // nothing is shared by being paired
   }, 90000);

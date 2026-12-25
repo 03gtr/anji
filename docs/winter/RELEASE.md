@@ -12,7 +12,7 @@ The released game stays as it is. This adds one button on its title screen, and 
 
 The room is online since 2026-12-25, on Cloudflare's free plan, and `pair.config.json` names it. The game offers the part below from the first publication with that file filled in; empty, it is hidden ([TOGETHER.md](TOGETHER.md)). **Two real phones have not paired yet.**
 
-- Pairing by a link that works once for 30 minutes, with a yes or a no, confirmed by six digits.
+- Pairing by a link that works once for 30 minutes, with a yes or a no. She types nothing: Ryan says yes to her device from «لوحة ريان», hidden in the settings of his own device and opened with a password he chooses.
 - The door is Ryan's: he alone invites, lets in a new phone, shuts out a lost one or ends the pair. Inside, Anji asks nobody.
 - A new phone for Anji keeps her seat, and her game comes back from a sealed copy the room cannot open. What does not come back is listed in [TOGETHER.md](TOGETHER.md#the-copy-of-a-save).
 - Letters sealed on the device, with honest marks under them: waiting, sent, arrived, opened.
@@ -26,7 +26,7 @@ The room is online since 2026-12-25, on Cloudflare's free plan, and `pair.config
 | Two real phones, an iPhone, Arabic keyboards of real phones | Everything for two devices was played in Edge and in Playwright's WebKit on a computer only |
 | A notification on a phone | One went through a real push service to Edge on Windows, with the page closed. No phone has had one yet |
 | Cloudflare's sleep and wake over days | The room was restarted by a new deployment, and both devices came back. Nobody has left it alone for a day |
-| The eight 3D suites on GitHub's machines | They have no graphics card. The suites are skipped there and reported as SKIPPED with the reason, never as passed (seen in run 51525155750). They have to be played on a computer with a card before every release: `npm test` fails there when one of them is skipped |
+| The 3D suites on GitHub's machines | They have no graphics card. The suites are skipped there and reported as SKIPPED with the reason, never as passed (seen in run 51525155750). They have to be played on a computer with a card before every release: `npm test` fails there when one of them is skipped |
 
 ## The gate
 

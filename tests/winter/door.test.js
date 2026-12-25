@@ -28,10 +28,14 @@ const phone = async ({ box = memoryBox(), store = shop() } = {}) => {
   const v = createVault({ L: l, box, store }); vaults.push(v); await v.load(); await l.start();
   return Object.assign(l, { box, store, v });
 };
-const owner = async (o) => { const r = await phone(o); await r.asOwner(CODE); await until(() => r.state === 'on', 'his line'); return r; };
+const WORDS = 'ثلج وفانوس ٧';
+const unlocked = async (r) => { expect(await r.panelSet(WORDS)).toBe('ok'); return r; };
+const yes = (r, a) => { expect(r.claim.number).toBe(a.number); return r.approve(r.claim.sign); };
+const owner = async (o) => { const r = await phone(o); await r.asOwner(CODE); await until(() => r.state === 'on', 'his line'); return unlocked(r); };
 const into = async (r, a, again = false) => {
+  if (!r.panelOn()) expect(await r.panelOpen(WORDS)).toBe('ok'); // a page opened again asks for his password again
   const v = await r.newInvite(again); expect(v).toBeTruthy(); await until(() => state().invite?.hash, 'the invitation'); await a.accept(v.link);
-  await until(() => a.number && r.claim, 'the number'); expect(await r.check(a.number)).toBe('ok');
+  await until(() => a.number && r.claim, 'the number'); expect(await yes(r, a)).toBe('ok');
   await until(() => a.paired && a.state === 'on' && r.paired && !r.locked, 'the pair'); return v;
 };
 async function pair(o = {}) { const r = await owner(o.ryan), a = await phone(o.anji); await into(r, a); return { r, a }; }
@@ -85,7 +89,7 @@ describe('a new phone, the same Anji', () => {
   it('the old phone goes on until the number is confirmed, and a link nobody uses changes nothing', async () => {
     const { r, a } = await pair(); await r.newInvite(true); await until(() => state().invite); expect(await r.newInvite(false)).toBeNull(); await a.write('بعدني'); await until(() => r.letters.length === 1);
     ahead += 31 * 60000; a.lost(); r.lost(); await until(() => a.state !== 'on' && r.state !== 'on'); await until(() => a.paired && a.state === 'on' && r.state === 'on', 'both, after the jump of the clock'); host.room.alarm(); await until(() => !state().invite); await a.act({ do: 'prefer', k: 'snow', on: true }); expect(a.state).toBe('on'); expect(state().devices.anji.locked).toBeUndefined();
-    const n = await phone(), v = await r.newInvite(true); await until(() => state().invite); await n.accept(v.link); await until(() => n.number && r.claim); expect(await r.check(n.number === '111111' ? '222222' : '111111')).toBe('wrong'); expect(a.paired).toBe(true); await r.refuse(); await until(() => n.problem === 'refused'); expect(a.paired && a.state === 'on').toBe(true);
+    const n = await phone(), v = await r.newInvite(true); await until(() => state().invite); await n.accept(v.link); await until(() => n.number && r.claim); expect(await r.approve('some-other-device')).toBe('gone'); expect(a.paired).toBe(true); await r.refuse(); await until(() => n.problem === 'refused'); expect(a.paired && a.state === 'on').toBe(true);
   });
   it('letters under way on both sides arrive once, though the keys changed between', async () => {
     const { r, a } = await pair(); r.stop(); await until(() => !a.theirs().on); await a.write('من القديم'); await until(() => a.letters[0].st === 'sent');
@@ -95,13 +99,13 @@ describe('a new phone, the same Anji', () => {
   it('his line breaks between the confirmation and the last old letter: the move is finished when he is back', async () => {
     const { r, a } = await pair(), v = await r.newInvite(true), n = await phone(); await until(() => state().invite); await n.accept(v.link); await until(() => n.number && r.claim);
     // his device cannot write the old phone's letter down yet: it stays in the room, and the seat does not move over it
-    const keep = r.box.keep; r.box.keep = async () => { throw new Error('full'); }; await a.write('آخر رسالة'); await until(() => a.letters[0].st === 'sent'); await r.check(n.number);
+    const keep = r.box.keep; r.box.keep = async () => { throw new Error('full'); }; await a.write('آخر رسالة'); await until(() => a.letters[0].st === 'sent'); await yes(r, n);
     await until(() => state().claim?.yes && state().devices.anji.locked); await until(() => r.door?.moving); expect(n.paired).toBe(false); await until(() => a.problem === 'moved');
     r.box.keep = keep; host.forget(); await until(() => n.paired && r.paired && !r.locked && r.state === 'on', 'the move'); expect(r.letters.map((l) => l.t)).toEqual(['آخر رسالة']); expect(r.letters[0].bad).toBeUndefined();
     await n.write('وصلت'); await until(() => r.letters.length === 2);
   });
   it('his answer lost: his device knows the phone he confirmed, and takes no other', async () => {
-    const { r } = await pair(), n = await phone(), v = await r.newInvite(true); await until(() => state().invite); await n.accept(v.link); await until(() => n.number && r.claim); const c = r.claim, num = n.number; await r.check(num); await until(() => n.paired); const box = r.box; r.stop();
+    const { r } = await pair(), n = await phone(), v = await r.newInvite(true); await until(() => state().invite); await n.accept(v.link); await until(() => n.number && r.claim); const c = r.claim; await yes(r, n); await until(() => n.paired); const box = r.box; r.stop();
     // as if «paired» had never been heard: the old phone's keys still on his device, the new one's only agreed to
     const w = await box.get('who'); await box.put('who', { ...w, mate: { sign: 'x'.repeat(87), box: 'y'.repeat(87) }, agreed: { sign: c.sign, box: c.box } }); const r2 = await phone({ box }); await until(() => r2.paired); expect(r2.mate.sign).toBe(c.sign);
     r2.stop(); await box.put('who', { ...w, mate: { sign: 'x'.repeat(87), box: 'y'.repeat(87) }, agreed: null }); const r3 = await phone({ box }); await until(() => r3.state === 'changed');
@@ -145,7 +149,7 @@ describe('what an independent review found', () => {
   });
   it('a letter that left while the seat was changing hands is not delivered to a phone that cannot open it: he seals it again', async () => {
     const { r, a } = await pair(); const n = await phone(), v = await r.newInvite(true); await until(() => state().invite); await n.accept(v.link); await until(() => n.number && r.claim);
-    const c = line('ryan'), send = c.send, held = []; c.send = (m) => { held.push(m); }; expect(await r.check(n.number)).toBe('ok'); await until(() => n.paired); // she is in; his device has not heard it yet
+    const c = line('ryan'), send = c.send, held = []; c.send = (m) => { held.push(m); }; expect(await yes(r, n)).toBe('ok'); await until(() => n.paired); // she is in; his device has not heard it yet
     const l = await r.write('بالنص'); await until(() => held.some((m) => m.t === 'letter-no' && m.id === l.id)); expect(n.letters).toEqual([]); expect(r.letters[0].st).toBe('wait');
     c.send = send; held.forEach((m) => send(m)); await until(() => n.letters.length === 1); expect(n.letters[0]).toMatchObject({ t: 'بالنص' }); expect(n.letters[0].bad).toBeUndefined(); await until(() => r.letters[0].st === 'got'); expect(a.role).toBeNull();
   });
@@ -171,7 +175,7 @@ describe('what an independent review found', () => {
   });
   it('his page closed in the middle of the move, and the link forgotten: his yes stands, and the move is finished when he is back', async () => {
     const { r, a } = await pair(), v = await r.newInvite(true), n = await phone(); await until(() => state().invite); await n.accept(v.link); await until(() => n.number && r.claim);
-    r.box.keep = async () => { throw new Error('full'); }; await a.write('معلّقة'); await until(() => a.letters[0].st === 'sent'); await r.check(n.number); await until(() => r.door?.moving); expect(r.claim).toBeNull(); r.stop(); delete r.box.keep; const box = memoryBox(); for (const k of ['me', 'who', 'vault']) await box.put(k, await r.box.get(k));
+    r.box.keep = async () => { throw new Error('full'); }; await a.write('معلّقة'); await until(() => a.letters[0].st === 'sent'); await yes(r, n); await until(() => r.door?.moving); expect(r.claim).toBeNull(); r.stop(); delete r.box.keep; const box = memoryBox(); for (const k of ['me', 'who', 'vault']) await box.put(k, await r.box.get(k));
     const r2 = await phone({ box }); await until(() => n.paired && r2.paired && !r2.locked, 'the move'); expect(r2.letters.map((l) => l.t)).toEqual(['معلّقة']); expect(r2.mate.sign).toBe((await n.box.get('me')).pub.sign);
   });
   it('the room stopped between his yes and the move: it goes on by itself', async () => {
@@ -219,7 +223,7 @@ describe('what an independent review found', () => {
     await n.v.fresh(); await until(() => lost); await until(() => n.state === 'on' && !n.v.busy && sealedAway('anji').gen > old); await pause(100); await n.v.run(); clearInterval(t); expect(sealedAway('anji').old.gen).toBe(old);
   });
   it('his own copy waits for his decision: that does not hold up her move', async () => {
-    const { r, a } = await pair(); await a.write('ترجع'); await until(() => a.letters[0].st === 'got'); r.hold = true; const v = await r.newInvite(true), n = await phone(); await until(() => state().invite); await n.accept(v.link); await until(() => n.number && r.claim); await a.remove(a.letters[0].id, true); await r.check(n.number); await until(() => n.paired && !r.locked, 'the move'); expect(r.letters[0].gone).toBe(true);
+    const { r, a } = await pair(); await a.write('ترجع'); await until(() => a.letters[0].st === 'got'); r.hold = true; const v = await r.newInvite(true), n = await phone(); await until(() => state().invite); await n.accept(v.link); await until(() => n.number && r.claim); await a.remove(a.letters[0].id, true); await until(() => r.letters[0].gone || state().notes.ryan.unsend?.length, 'her taking back, at the room'); await yes(r, n); await until(() => n.paired && !r.locked, 'the move'); expect(r.letters[0].gone).toBe(true);
   });
   it('the way back has the safety copies too', async () => {
     const { r, a } = await pair(); played(a.store, 'anji'); await a.v.run(); await until(() => r.v.holds); a.stop(); a.v.stop(); const n = await phone(), old = { [S3_KEY]: '{"v":1,"rev":3}', [`${S3_KEY}:backup`]: '{"v":1,"rev":2}', [`${S3_KEY}:previous`]: '{"v":1,"rev":1}' }; n.store.setItem(`${S3_KEY}:backup`, old[`${S3_KEY}:backup`]); n.store.setItem(`${S3_KEY}:previous`, old[`${S3_KEY}:previous`]);
@@ -303,7 +307,7 @@ describe('the sealed copy', () => {
   });
   it('his own lost phone: the code, her yes, and his game comes back from the key her phone kept', async () => {
     const { r, a } = await pair(); played(r.store, 'ryan'); await r.v.run(); await until(() => a.v.holds); r.stop(); r.v.stop(); const hers = new Map(a.store.m);
-    const n = await phone(); await n.asOwner(CODE, true); await until(() => n.state === 'on' && !a.paired && a.role === null); await until(() => n.v.st === 'offer'); await into(n, a); await until(() => n.v.key); expect((await n.v.restore()).ok).toBe(true); expect(main(n.store).flags.who).toBe('ryan'); expect(new Map(a.store.m)).toEqual(hers);
+    const n = await phone(); await n.asOwner(CODE, true); await until(() => n.state === 'on' && !a.paired && a.role === null); await unlocked(n); await until(() => n.v.st === 'offer'); await into(n, a); await until(() => n.v.key); expect((await n.v.restore()).ok).toBe(true); expect(main(n.store).flags.who).toBe('ryan'); expect(new Map(a.store.m)).toEqual(hers);
   });
   it('switched off, nothing of it is left in the room', async () => {
     const { a } = await pair(); played(a.store, 'anji'); await a.v.run(); expect(await a.v.off()).toBe(true); expect([...host.kv.keys()].filter((k) => k.startsWith('s:anji'))).toEqual([]); expect(state().saves.anji).toEqual({}); played(a.store, 'anji', 5); expect(await a.v.run()).toBe('off'); await a.v.turnOn(); expect(sealedAway('anji')).toBeTruthy();
