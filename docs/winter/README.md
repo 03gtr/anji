@@ -27,6 +27,8 @@ A 3D story inside Secret Garden, and what the first button of the title screen o
 - **Jojo** admits he "was not accurate". He gives no motive, and Anji is never pushed to accept a reading.
 - **Anji's car** has no fixed colour: the player chooses it.
 - **The family photograph** is not shipped. The player can add it from their device; it stays in that browser.
+- **Each device plays its own person** (`play/self.js`). The story is one, written with a lead for every scene; the hands are the player's own. Where the two differ the lead comes along beside, and says and does what is written. Where somebody is written to be elsewhere they walk along unseen, and are out of the picture while the scene speaks. Who a device belongs to comes from the garden of the two; without one it is asked once.
+- **Reasons before questions** (`ui/first.js`). The first time, one page says what notifications and location are for. Each is asked for by a press of its own, a refusal is kept and explained, and both can be changed in the settings. «وصل» is said only when the service worker reports that a notification was shown.
 - **Arabic only**, like the rest of the game, which has no translation layer.
 
 ## Saves
@@ -37,6 +39,7 @@ A 3D story inside Secret Garden, and what the first button of the title screen o
 | `snooki-game:w1:backup` | The last good copy, used when the main one cannot be read |
 | `snooki-game:w1:broken` | An unreadable file, kept for inspection |
 | `snooki-game:winter-settings` | Quality, sound, camera, steering, text size |
+| `snooki-game:winter-device` | What is true of this device only: who plays on it, whether the first page was seen, whether notifications and location were wanted. Never in a copy that goes to another device, and never a position |
 | `snooki-game:w1:album`, `snooki-game:w1:keepsake` | Photographs taken in the game; the added family photograph |
 
 No other key is ever written. A save from a newer version is read but never overwritten. New versions add a step to `W_MIGRATIONS` in `play/save.js`.

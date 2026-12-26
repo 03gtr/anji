@@ -26,7 +26,7 @@ export function addHelp(g) {
       if (g.car) { const c = g.car; c.d.v = 0; if (l.site) g.park(c.id, l.site); else { const a = Math.atan2(x - c.d.x, z - c.d.z); g.putCar(c.id, x - Math.sin(a) * 11, z - Math.cos(a) * 11, a); } g.settle(c.d.x, c.d.z); } else {
         const [px, pz] = g.pos(g.who), a = Math.atan2(x - px, z - pz), d = Math.hypot(x - px, z - pz), k = Math.min(d, 3);
         g.settle(x, z); g.put(g.who, x - Math.sin(a) * k, z - Math.cos(a) * k, a);
-        for (const f of Object.values(g.actors)) if (f.follow?.of === g.who && f.space === g.space.name) { f.x = g.me.x - Math.sin(a) * 1.4; f.z = g.me.z - Math.cos(a) * 1.4; f.y = g.me.y; }
+        for (const f of Object.values(g.actors)) if ((f.follow?.of === g.who || (g.tied && f === g.star)) && f.space === g.space.name) { f.x = g.me.x - Math.sin(a) * 1.4; f.z = g.me.z - Math.cos(a) * 1.4; f.y = g.me.y; }
       }
       g.cam.recentre(g.car ? g.car.d.yaw : g.me.yaw);
     }, { hold: 0.5 });

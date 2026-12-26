@@ -5,11 +5,14 @@ import { world } from '../engine/materials.js';
 
 export const ticket = { head: 'فانوس الشتا · سوگ القوش', rows: [['رقم', '١٧'], ['ليلة', '٢٣ كانون الأول، قبل شتائين'], ['الحساب', 'مدفوع'], ['التسليم', 'إيد بإيد: أنجي']], foot: 'ريان' };
 
+const ROAD = [{ s: 'ryan', wait: 7, t: 'زفيرو بعده يعرف الدرب أحسن مني.' }, { s: 'ryan', wait: 9, t: 'نفس الشوارع. بس أني مو نفس الشخص اللي طلع منها.' }];
+
 export const back = {
   id: 'back', chapter: 'c1', title: 'الحچاية القديمة', kicker: 'الفصل الأول',
   async play(g) {
+    const waits = g.self === 'anji'; // the same morning from her side of it: she is at the garden, and he comes
     await g.black(async () => {
-      g.time2(9.4, 'cloudy'); g.setWho('ryan');
+      g.time2(9.4, 'cloudy'); g.setWho('ryan'); g.split = waits;
       g.park('zefiro', 'ryanHome', { shift: 2 }); g.park('hers', 'garden', { shift: -9 });
       g.putAt('ryan', 'ryanHome', 0.1, 6, 0); g.putAt('snooki', 'ryanHome', 1.2, 5.4, 0); g.dogFollow('snooki');
       g.putAt('anji', 'garden', 0.7, 14.5, 0); g.putAt('husky', 'garden', -0.7, 13.6, 0.3); g.dogFollow('husky');
@@ -17,15 +20,23 @@ export const back = {
     });
     g.sound.song('still');
     await g.card({ kicker: 'الفصل الأول', title: 'الحچاية القديمة', text: '٢٢ كانون الأول' });
+    if (waits) {
+      g.goal('انتظري ريان بالحديقة', () => g.spot('garden', 0.7, 14.5), 'هو بالطريق. راح تسمعين زفيرو أول.');
+      g.sound.song('road');
+      g.safe(g.tell(ROAD.map((l, i) => ({ ...l, wait: [3, 4][i] }))));
+      await g.comes('anji', { car: 'zefiro', from: 260 });
+      g.goal(null);
+    } else {
     g.goal('اركب زفيرو', () => [g.cars.zefiro.d.x, g.cars.zefiro.d.z], 'زفيرو واگف گدام البيت. تقرّب من بابه.');
     await g.until(() => g.car?.id === 'zefiro');
     g.sound.song('road');
     g.hud.toast(g.hud.el.classList.contains('is-touch') ? 'العصا للستيرن، وبنزين وبريك على اليمين.' : 'W بنزين، S بريك وراجع، Space هاندبريك، V الكاميرا.', 'hint', 7000);
     g.goal('سوگ لبيت الحديقة', 'garden', ['اتبع الخط البرتقالي بالخريطة.', 'بيت الحديقة بشرق القرية، على الطريق اللي يصعد للجبل.']);
-    g.safe(g.tell([{ s: 'ryan', wait: 7, t: 'زفيرو بعده يعرف الدرب أحسن مني.' }, { s: 'ryan', wait: 9, t: 'نفس الشوارع. بس أني مو نفس الشخص اللي طلع منها.' }]));
+    g.safe(g.tell(ROAD));
     await arrive(g, 'garden');
     g.goal('أنجي بباب الحديقة', () => g.pos('anji'));
     await g.until(() => g.dist('ryan', 'anji') < 3.4);
+    }
     g.sound.song('warm');
     await g.facing('anji', 'ryan');
     await g.say([
@@ -44,7 +55,7 @@ export const back = {
 export const lanterns = {
   id: 'lanterns', chapter: 'c1', title: 'ثلاثة فوانيس',
   async play(g) {
-    if (g.dist('ryan', 'garden') > 40 || g.me?.car) await g.black(async () => { yard(g); });
+    if (g.dist('ryan', 'garden') > 40 || g.me?.car || g.cam.directed) await g.black(async () => { yard(g); }); // continued from the menu, its picture is still up: without this the camera never comes back to the player
     g.actors.anji.follow = null;
     const spots = [[-19, -6.2], [18.4, 8.1], [-16.4, 15.8]], left = new Map();
     spots.forEach(([x, z], i) => { const [wx, wz] = g.spot('garden', x, z); const p = g.prop('lantern', { x: wx, z: wz, yaw: i, on: false }); left.set(i, { x: wx, z: wz, p }); });
@@ -60,7 +71,7 @@ export const lanterns = {
       }
     } finally { g.onWhistle = null; for (const [i, l] of left) (g.drop(`lan${i}`), l.p.remove()); g.dogFollow('husky'); }
     if (!led) g.hud.toast('لگيتهم بلا ما تسأل المتهمة.', 'good');
-    g.goal('رجّع الفوانيس لأنجي', () => g.pos('anji'));
+    if (g.who === 'anji') g.goal(null); else g.goal('رجّع الفوانيس لأنجي', () => g.pos('anji')); // played by herself, she has them already
     await g.until(() => g.dist('ryan', 'anji') < 3);
     await g.facing('anji', 'ryan');
     await g.say([
@@ -80,19 +91,21 @@ export const lanterns = {
 export const boot = {
   id: 'boot', chapter: 'c1', title: 'رقم ١٧',
   async play(g) {
-    if (g.dist('ryan', 'garden') > 40 || g.me?.car) await g.black(async () => { yard(g); });
+    if (g.dist('ryan', 'garden') > 40 || g.me?.car || g.cam.directed) await g.black(async () => { yard(g); }); // continued from the menu, its picture is still up: without this the camera never comes back to the player
+    if (g.who === 'anji') g.unseen = true; // she is not at the car when he finds it: not until he comes back to her
     const tail = () => { const d = g.cars.zefiro.d; return [d.x - Math.sin(d.yaw) * 2.8, d.z - Math.cos(d.yaw) * 2.8]; };
     g.goal('جيب الحبل من صندوق زفيرو', tail, 'صندوق السيارة، من ورا.');
     await g.use({ id: 'boot', at: tail, r: 2, label: 'افتح الصندوق' });
     g.sound.play('doorOpen'); g.sound.song(null);
-    await g.direct(async () => { const d = g.cars.zefiro.d; await g.face('ryan', d.x, d.z, 0.4); g.frame('ryan', null, 'close', { ease: 0.8, turn: -1 }); g.me.h.gesture('explain'); await g.sleep(1.1); });
+    await g.direct(async () => { const d = g.cars.zefiro.d; await g.face('ryan', d.x, d.z, 0.4); g.frame('ryan', null, 'close', { ease: 0.8, turn: -1 }); g.star.h.gesture('explain'); await g.sleep(1.1); });
     await paper(g, { ...ticket, note: 'جوّه الحبل، ورقة صغيرة صارلها شتائين.' });
     g.clue('ticket', 'وصل الفانوس رقم ١٧');
     await g.say([
       { s: 'ryan', m: 'think', t: 'مدفوع. وإيد بإيد. لأنجي.', c: 'close', away: true },
       { s: 'ryan', m: 'worried', t: '«محد حجز لكم فانوس»…', c: 'close', away: true, wait: 0.7 },
     ]);
-    g.goal('ارجع لأنجي', () => g.pos('anji'));
+    g.unseen = false;
+    if (g.who === 'anji') g.goal(null); else g.goal('ارجع لأنجي', () => g.pos('anji'));
     await g.until(() => g.dist('ryan', 'anji') < 3);
     await g.facing('anji', 'ryan');
     await g.say([{ s: 'anji', m: 'think', t: 'لگيت الحبل؟ … شبيك؟ وجهك تغيّر.', c: 'mid' }]);
@@ -110,13 +123,13 @@ export const boot = {
   },
 };
 
-function yard(g) { g.setWho('ryan'); g.park('zefiro', 'garden', { shift: 9 }); g.park('hers', 'garden', { shift: -9 }); g.putAt('ryan', 'garden', 0.6, 13, Math.PI); g.putAt('anji', 'garden', -1.2, 11, 0.2); g.putAt('snooki', 'garden', 2, 13, 0); g.putAt('husky', 'garden', -3, 10, 0); g.dogFollow('snooki'); g.dogFollow('husky'); if (g.sky.state.hour < 9 || g.sky.state.hour > 15) g.time2(10.4, 'cloudy'); g.settle(g.me.x, g.me.z); g.cam.recentre(g.me.yaw); }
+function yard(g) { g.setWho('ryan'); g.park('zefiro', 'garden', { shift: 9 }); g.park('hers', 'garden', { shift: -9 }); g.putAt('ryan', 'garden', 0.6, 13, Math.PI); g.putAt('anji', 'garden', -1.2, 11, 0.2); g.putAt('snooki', 'garden', 2, 13, 0); g.putAt('husky', 'garden', -3, 10, 0); g.dogFollow('snooki'); g.dogFollow('husky'); if (g.sky.state.hour < 9 || g.sky.state.hour > 15) g.time2(10.4, 'cloudy'); g.settle(g.me.x, g.me.z); g.cam.mode('walk', { time: 0 }); g.cam.recentre(g.me.yaw); }
 
 /** The market: three small things that should not be there. */
 export const market = {
   id: 'market', chapter: 'c1', title: 'سوگ القوش',
   async play(g) {
-    if (!g.me || g.me.space !== 'world') yard(g);
+    if (!g.me || g.star.space !== 'world' || g.cam.directed) await g.black(async () => { yard(g); }); // as above
     await g.bring('hanna', { from: 'jojo', bare: true, dye: '#7f9bb0' });
     g.putAt('hanna', 'market', -6.6, -4.4, 0);
     const hooks = g.build((b, f) => { for (let i = 0; i < 18; i++) { b.box(f, -4.25 + i * 0.5, 0, 0.03, 0.12, 2.05, 2.1, [0.05, 0.045, 0.045], 3); if (i !== 16) b.box(f, -4.25 + i * 0.5, 0.012, 0.1, 0.012, 1.78, 2.02, [0.3, 0.2, 0.1], 6); else b.box(f, -4.25 + i * 0.5, 0.012, 0.24, 0.012, 1.5, 2.04, [0.75, 0.66, 0.5], 6); } }, wallSpot(g));

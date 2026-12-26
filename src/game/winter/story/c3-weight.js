@@ -110,7 +110,8 @@ export const prints = {
       await g.facing('ryan', 'anji');
       await g.say([{ s: 'ryan', m: 'firm', t: 'الثلج بعده جديد. أثرها يبين. أني أدور صفحة الجبل، وإنتِ الشارع.' }, { s: 'ryan', m: 'calm', t: 'سنوكي يجي وياچ.' }]);
       g.actors.snooki.follow = { of: 'anji', side: 0.9, back: 0.4, gap: 1.3 };
-      g.walkTo('ryan', 'garden', 8, 24, { speed: 3.6 }).then(() => { g.actors.ryan.space = 'away'; }, () => {});
+      if (g.who === 'ryan') g.unseen = true; // he is on the other side of the hill from here on
+      else g.walkTo('ryan', 'garden', 8, 24, { speed: 3.6 }).then(() => { g.actors.ryan.space = 'away'; }, () => {});
       const T = easier(g, 0, 190, 120);
       let lead = false;
       const help = () => { if (lead) return; lead = true; g.hud.toast('سنوكي شم الأثر. اتبعيه.', 'hint', 5200); const s = g.actors.snooki; g.sound.play('bark', { deep: true }); s.follow = null; let d = nearest(path, s, END); const go = () => { d = Math.min(END - 4, Math.max(d, nearest(path, g.me, END)) + 13); const [x, z] = trailAt(path, d); return g.walk('snooki', x, z, { speed: 3.4, near: 0.8, timeout: 9 }); }; const run = async () => { while (d < END - 5) { if (g.dist('snooki', 'anji') < 16) await go(); else await g.sleep(0.4); } }; run().catch(() => {}); g.goal(`اتبعي سنوكي`, () => g.pos('snooki')); };

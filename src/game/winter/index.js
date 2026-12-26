@@ -6,6 +6,7 @@ import './ui/winter.css';
 import './ui/device.css';
 import { Vector3 } from 'three';
 import { h } from '../ui/dom.js';
+import { whoHere } from '../core/who-here.js';
 import { createStage, webglReady } from './engine/stage.js';
 import { createControls } from './engine/input.js';
 import { createSound } from './engine/sound.js';
@@ -13,6 +14,7 @@ import { createHud } from './ui/hud.js';
 import { createProgress, createWinterSettings } from './play/save.js';
 import { createCore } from './play/core.js';
 import { addDirector } from './play/direct.js';
+import { addSelf } from './play/self.js';
 import { addLife } from './play/life.js';
 import { addStory } from './story/index.js';
 import { addFree } from './play/free.js';
@@ -26,6 +28,7 @@ import { addGarage } from './play/garage.js';
 import { addPhoto } from './play/photo.js';
 import { addMenu } from './ui/menu.js';
 import { addGps } from './ui/gps.js';
+import { addFirst } from './ui/first.js';
 import { addTogether } from './duo/index.js';
 import { addDevice } from './ui/device.js';
 import { addApps } from './ui/apps.js';
@@ -90,9 +93,15 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     addDirector(g, { names });
     await addLife(g, at);
     if (gone) return;
-    addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addHelp(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g);
+    addSelf(g);
+    addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addHelp(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g); addFirst(g);
     await addTogether(g, { pair, page: globalThis.location ? new URL('garden.html', `${globalThis.location.origin}${globalThis.location.pathname}`).href : '' }); // garden.html: vite.config.js says why
     if (gone) return core.dispose();
+    // whose device this is: what the garden of the two of them says, always; else what was answered here once
+    const mine = (r = g.duo?.link.role) => { if (r && settings.get().self !== r) settings.set({ self: r }); g.setSelf(r ?? (settings.get().self || null)); };
+    mine(g.duo?.link.role ?? (g.duo ? await whoHere() : null)); // read here and now: the garden's own reading is still under way
+    if (gone) return core.dispose();
+    g.duo?.link.on('change', () => { if (!gone && g.duo.link.role) mine(); });
     at(100);
     // the world is put together and every shader compiled side by side before the first frame asks for one
     g.update(1 / 60);

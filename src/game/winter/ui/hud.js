@@ -132,7 +132,7 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
       if (sub.hidden === false && performance.now() > subT) sub.hidden = true;
       if (hud.hidden) return;
       api.slow(g.pace < 1);
-      const ph = $('.w-phb'), has = Boolean(g.freeOn && g.who === 'anji' && !g.asleep); if (ph.hidden === has) ph.hidden = !has;
+      const ph = $('.w-phb'), has = Boolean((g.freeOn || (g.running && !g.busy)) && g.who === 'anji' && !g.asleep && !g.dreams.on); if (ph.hidden === has) ph.hidden = !has;
       const me = g.me;
       if (!me) return;
       const [x, z] = g.pos(g.who);

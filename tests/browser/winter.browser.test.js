@@ -56,6 +56,7 @@ async function title({ w = 900, h = 520, touch = false } = {}) {
   await ctx.addInitScript(() => {
     if (localStorage.getItem('snooki-game:winter-settings')) return;
     localStorage.setItem('snooki-game:settings', JSON.stringify({ tips: false }));
+    localStorage.setItem('snooki-game:winter-device', JSON.stringify({ asked: true })); /* the first page has its own test: hero.browser.test.js */
     localStorage.setItem('snooki-game:winter-settings', JSON.stringify({ quality: 'low', sound: false }));
   });
   const page = await ctx.newPage();

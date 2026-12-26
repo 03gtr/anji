@@ -15,7 +15,7 @@ export function addCompanion(g) {
   const phone = new Mesh(new BoxGeometry(0.012, 0.145, 0.07), new MeshStandardMaterial({ color: '#15171c', roughness: 0.35 }));
   /** Held to the ear for as long as the line is open. */
   const hold = (on) => {
-    const a = held ?? (on && !g.me.car ? g.me : null);
+    const by = g.tied ? g.star : g.me, a = held ?? (on && !by.car ? by : null); // in a story it is the lead who rings
     if (on && a) { held = a; a.h.headBone.add(phone); phone.position.set(-0.092, 0.05, 0.025); phone.rotation.set(0.35, 0, -0.12); }
     if (!on && a) { phone.removeFromParent(); a.h.reach(null); held = null; }
   };

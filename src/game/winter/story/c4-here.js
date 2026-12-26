@@ -5,10 +5,11 @@ export const here = {
   id: 'here', chapter: 'c4', title: 'أني هنا', kicker: 'الفصل الرابع',
   async play(g) {
     let lan = null;
+    const waits = g.self === 'anji'; // on her device she is the one who sits there, and he comes by himself
     try {
       await g.black(async () => {
         g.time2(19.4, 'snow'); g.park('zefiro', 'garden', { shift: 9 }); g.park('hers', 'garden', { shift: -9 });
-        g.setWho('ryan'); g.putAt('ryan', 'garden', 0.6, -5.4, 0); g.putAt('snooki', 'garden', 1.6, -5.6, 0); g.dogFollow('snooki');
+        g.setWho('ryan'); g.split = waits; g.putAt('ryan', 'garden', 0.6, -5.4, 0); g.putAt('snooki', 'garden', 1.6, -5.6, 0); g.dogFollow('snooki');
         g.putAt('anji', 'garden', -5, 10, 0); await sitOn(g, 'anji', 'path', 1, { walk: false }); g.actors.anji.h.feel({ sad: 0.7 });
         const [hx, hz, hy] = benchSpot('path', 1); g.put('husky', hx + Math.sin(hy) * 0.95 + 0.5, hz + Math.cos(hy) * 0.95, hy + Math.PI); g.dogStay('husky', 'lie');
         g.settle(g.me.x, g.me.z); g.cam.mode('walk', { time: 0 }); g.cam.recentre(g.me.yaw);
@@ -16,9 +17,12 @@ export const here = {
       g.sound.song(null);
       await g.card({ kicker: 'الفصل الرابع', title: 'أني هنا', ms: 2200 });
       const seat = benchSpot('path', -1);
+      if (waits) { const free = g.hold(); try { await g.sleep(5); } finally { free(); } } // she stays where she sits
+      else {
       g.goal('أنجي على الدچة', [seat[0], seat[1]], 'الدچة يم ممر الحديقة. روح واگعد يمها، بس.');
       await g.use({ id: 'sit', at: [seat[0] + Math.sin(seat[2]) * 0.8, seat[1] + Math.cos(seat[2]) * 0.8], r: 2.1, label: 'اگعد يمها' });
       g.goal(null);
+      }
       await g.direct(async () => {
         const wide = () => { const [x, z] = g.spot('garden', -0.6, 10.6), [tx, tz] = g.spot('garden', -5.4, 9.5); g.shot({ abs: true, from: [x, g.space.height(x, z) + 1.35, z], to: [x - (x - tx) * 0.16, g.space.height(x, z) + 1.25, z - (z - tz) * 0.16], look: [tx, g.space.height(tx, tz) + 0.95, tz], time: 16, fov: 38 }, { ease: 1.4 }); };
         wide();
@@ -52,17 +56,19 @@ export const here = {
       // into the winter garden, side by side
       const [px, pz] = g.spot('garden', -12.3, -5.4), y = g.space.floor(px, pz);
       lan = g.prop('lantern', { x: px, z: pz, y: y + 1.68, yaw: g.SITES.garden.yaw + 0.3, on: false, s: 1.25 });
-      g.actors.anji.follow = { of: 'ryan', side: -0.75, back: 0, gap: 0.7 }; g.dogFollow('snooki'); g.dogFollow('husky');
+      g.split = false;
+      if (!waits) g.actors.anji.follow = { of: 'ryan', side: -0.75, back: 0, gap: 0.7 }; g.dogFollow('snooki'); g.dogFollow('husky');
       g.goal('امشوا للعريشة', [px, pz], 'العريشة بآخر الحديقة، صفحة البيت. الفانوس معلّگ بيها.');
       g.pace = 0.8;
       await g.until(() => g.dist('ryan', [px, pz]) < 3.4 && g.dist('anji', [px, pz]) < 5);
       g.actors.anji.follow = null;
       const side = (k) => g.spot('garden', -12.3 + k * 0.85, -4.75);
-      g.walk('anji', ...side(1), { near: 0.2, timeout: 6 }).then(() => g.face('anji', px, pz, 0.4), () => {});
+      const hers = () => g.walk('anji', ...side(1), { near: 0.2, timeout: 6 }).then(() => g.face('anji', px, pz, 0.4), () => {});
+      if (!waits) hers();
       await g.use({ id: 'light', at: [px, pz], r: 2.8, label: 'شعلوه سوة' });
       g.goal(null);
       await g.direct(async () => {
-        await g.walk('ryan', ...side(-1), { near: 0.2, timeout: 6 });
+        await Promise.all([g.walk('ryan', ...side(-1), { near: 0.2, timeout: 6 }), waits ? hers() : null]);
         g.face('anji', px, pz, 0.4); await g.face('ryan', px, pz, 0.4);
         const [cx, cz] = g.spot('garden', -12.3, -1.7);
         g.shot({ abs: true, from: [cx, y + 1.55, cz], look: [px, y + 1.72, pz], fov: 42 }, { ease: 1.4 });

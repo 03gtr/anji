@@ -2,7 +2,7 @@
 import { esc, h } from '../../ui/dom.js';
 import { openSheet } from './papers.js';
 import { num } from './hud.js';
-import { apart, createGps, heading, metres, realRoads, spots } from '../duo/gps.js';
+import { allowed, apart, createGps, heading, metres, realRoads, spots } from '../duo/gps.js';
 
 const far = (m) => (m >= 950 ? `${num(Math.round(m / 100) / 10)} كم` : `${num(Math.round(m / 10) * 10)} م`);
 const WAY = { 3: ['#e0a24a', 5], 2: ['#e9c98e', 3.6], 1: ['#ffffff', 2.4], 0: ['#ffffff', 1.4], '-1': ['#c8c2b2', 1] };
@@ -16,7 +16,7 @@ export function addGps(g) {
     const st = { x: 0, y: 0, k: 0.12, goal: null, follow: true, theirs: null, sentAt: 0 }, all = spots(), lines = realRoads();
     const mid = all.find((s) => s.id === 'alqosh').at; [st.x, st.y] = mid;
     const s = (sheet = openSheet(g, h('<div class="w-page w-real"><div class="w-head"><h2>خريطة القوش الحقيقية</h2><button type="button" class="w-b" data-x>سد الخريطة</button></div><div class="w-realbody"></div></div>'), { title: 'خريطة القوش الحقيقية', onClose: () => { gps.stop(true); off.forEach((f) => f()); L()?.whereOff(); sheet = null; } }));
-    const body = s.el.querySelector('.w-realbody'), gps = createGps({ onChange: () => { if (sheet !== s) return; if (gps.state === 'on') found(); paint(); } }), off = [g.onHalt(() => s.close())];
+    const body = s.el.querySelector('.w-realbody'), gps = createGps({ onChange: () => { if (sheet !== s) return; if (gps.state === 'on') { if (g.settings.get().geo !== 'on') g.settings.set({ geo: 'on' }); found(); } if (gps.state === 'denied' && g.settings.get().geo) g.settings.set({ geo: '' }); paint(); } }), off = [g.onHalt(() => s.close())];
     let view = 'ask', note = '';
     // the consent, in full, before the browser is asked for anything
     const pages = {
@@ -38,6 +38,7 @@ export function addGps(g) {
     function words() {
       const p = mine(), a = gps.at;
       if (gps.state === 'asking') return 'نسأل جهازك عن موقعه…';
+      if (gps.state === 'denied' && gps.off) return `المتصفح مسموح له، بس خدمة الموقع مطفية بالجهاز نفسه. شغّلها من إعدادات الجهاز: بالويندوز الخصوصية ← الموقع، وبالتلفون الإعدادات ← الموقع. وبعدين «جرّب مرة ثانية». باقي اللعبة شغّالة.`;
       if (gps.state === 'denied') return `الموقع مرفوض من المتصفح، فالاستكشاف بالموقع ما يشتغل. باقي اللعبة كلها شغّالة وتقدمك محفوظ. ${HELP}`;
       if (gps.state === 'none') return 'هذا المتصفح ما يعطي الموقع. الخريطة تبقى تتصفحها بإيدك.';
       if (gps.state === 'late') return 'الجهاز تأخر بالجواب. جرّب بمكان مفتوح.';
@@ -92,6 +93,8 @@ export function addGps(g) {
     const l0 = L(); if (l0) off.push(l0.on('where', (p) => { if (Number.isFinite(p?.la) && Number.isFinite(p?.lo) && Math.abs(p.la) <= 90 && Math.abs(p.lo) <= 180) { st.theirs = { la: p.la, lo: p.lo, ac: Number(p.ac) || 0, t: Number(p.t) || 0 }; paint(); } }), l0.on('where-state', () => { const o = l0.role === 'ryan' ? 'anji' : 'ryan'; if (!(l0.where[o] > l0.now())) st.theirs = null; if (l0.where[l0.role] > l0.now() && gps.at) { st.sentAt = 0; found(); } paint(); }));
     const tick = setInterval(paint, 2000); off.push(() => clearInterval(tick));
     const size = () => paint(); globalThis.addEventListener('resize', size); off.push(() => globalThis.removeEventListener('resize', size));
-    void note; go('ask');
+    // said yes here before, and the browser still agrees: straight to the map. Otherwise the reason comes first
+    if (g.settings.get().geo === 'on') { void allowed().then((a) => { if (sheet !== s) return; if (a === 'granted') { go('map'); gps.start(); } else go('ask'); }); } else go('ask');
+    void note;
   };
 }
