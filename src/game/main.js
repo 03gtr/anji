@@ -55,7 +55,7 @@ if (import.meta.env.DEV) {
     if (q.get('puzzle')) app.ui.puzzle(q.get('puzzle'));
   };
   if (q.get('scene')) app.go(q.get('scene')).then(open);
-  else app.toTitle().then(open);
+  else app.toTitle().then(() => (invite ? app.winter({ invite }) : open()));
 } else {
   app.toTitle().then(() => { if (invite) app.winter({ invite }); else if (knock) app.winter({ knock }); });
   // the page was open already: inside the winter it hears this itself (ui/duo.js)

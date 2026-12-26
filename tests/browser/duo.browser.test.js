@@ -13,7 +13,7 @@ beforeAll(async () => { await X?.start(); host = X?.host; }, 60000);
 afterAll(async () => { await X?.stop(); }, 60000);
 
 describe.skipIf(!browser)('two devices' + noPair(), () => {
-  it('one link: he copies it, she opens it, and she stands in the garden. Nothing to press, nothing to type, nobody to wait for', async () => {
+  it('one link: he copies it, she opens it, and her winter begins. Nothing to press, nothing to type, nobody to wait for', async () => {
     R = await device('ryan');
     await R.p.click('[data-m="duo"]'); expect(await R.p.$('form[data-f="owner"]')).toBe(null); // the page everybody can open says nothing of a code
     await R.p.click('.w-device [data-x]'); await R.ev(() => window.__w.game.duo.panel());
@@ -24,10 +24,10 @@ describe.skipIf(!browser)('two devices' + noPair(), () => {
     const copy = '[data-a="copy"]:not([disabled])'; await R.p.waitForSelector(copy); expect((await R.p.textContent(copy)).trim()).toBe('نسخ رابط حديقة أنجي'); await R.p.click(copy); await R.p.waitForSelector('text=انسخ رابط حديقة أنجي. دزّه إلها.');
     const [link] = await R.ev(() => window.copied); expect(link).toMatch(/^https?:\/\/[^#]+\/garden\.html#sg-[\w-]{43}\.[0-9a-f]{32}$/); expect(await R.p.$('.w-linkbox')).toBe(null); expect(await R.p.textContent('.w-ph-body')).not.toMatch(/sg-|\d{6}/);
     A = await device('anji', link.slice(link.indexOf('#')));
-    await A.until(() => window.__w.game.duo.on && window.__w.game.freeOn && !document.querySelector('.w-device'), null, 60000); // inside, and no page in front of it
+    await X.begun(A); expect(await A.ev(() => window.__w.game.w.scene)).toBe('dawn'); // its first scene, and no page in front of it
     expect(await A.ev(() => { const L = window.__w.game.duo.link; return [L.role, L.paired]; })).toEqual(['anji', true]); await R.until(() => window.__w.game.duo.link.paired);
     await R.p.waitForSelector('.w-ph-body :text("دخلت الحديقة")'); await R.p.click(copy); expect(new Set(await R.ev(() => window.copied))).toEqual(new Set([link])); // the same one, before and after
-    await A.ev(() => window.__w.game.duo.leave());
+    await X.walkIn(A); await A.ev(() => window.__w.game.duo.leave()); // the garden of the two of them is hers to walk into from there
   }, 240000);
   it('a third device with a link that is not his gets nowhere, and is told so', async () => {
     const T = await device('third', `#sg-${'A'.repeat(43)}.${'0'.repeat(32)}`);

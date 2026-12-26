@@ -22,7 +22,7 @@ describe.skipIf(!X)('the phone of two' + noPair(), () => {
     await B.p.click('[data-a="giveup"]'); await B.until(() => !document.querySelector('.w-device')); answer(); await B.p.waitForTimeout(500); expect(await B.ev(() => [window.__w.game.duo.link.role, window.__w.game.duo.on])).toEqual([null, false]); expect(X.host.kv.get('state').devices.anji).toBeUndefined(); await B.ctx.close();
   }, 90000);
   it('the link opens the garden on her phone, and does so again after the page was closed; each permission has its own button', async () => {
-    const hash = await hashOf(), inside = () => A.until(() => window.__w.game.duo.on && window.__w.game.freeOn && !document.querySelector('.w-device'), null, 60000);
+    const hash = await hashOf(), inside = async () => { await X.begun(A); await X.walkIn(A); };
     A = await X.device('anji', { hash, ...PHONE }); await inside(); await R.p.waitForSelector('text=أنجي دخلت الحديقة'); const url = A.p.url().split('#')[0];
     await A.p.goto('about:blank'); await A.p.goto(url + hash); await A.p.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 90000 }); await inside(); expect(await hashOf()).toBe(hash);
     // the same link pressed again while she is in there: nothing breaks, and she stays

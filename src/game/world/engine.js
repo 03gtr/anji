@@ -704,10 +704,12 @@ export async function createWorld(host, scene, app, { spawnX, onProgress } = {})
     // player control
     let dir = 0;
     let jump = false;
+    let fast = false;
     if (playing) {
       if (input.down('left')) dir -= 1;
       if (input.down('right')) dir += 1;
       jump = input.take('jump') || input.take('up');
+      fast = input.down('run') && !(autoWalk && Math.abs(autoWalk.x - player.x) < 60); // slows for the spot she was sent to
       // a direction takes over from a tap-to-walk; a jump does not: she jumps on the way and
       // keeps walking to where she was going (on a phone, tapping «قفزة» while walking used to
       // stop her dead — the jump went up on the spot)
@@ -724,7 +726,7 @@ export async function createWorld(host, scene, app, { spawnX, onProgress } = {})
     }
     const world = { minX: 0, maxX: width, platforms: platforms(), solids: solids() };
     if (player.moveTo) dir = 0;
-    const ev = stepBody(player, { dir, jump }, world, dt);
+    const ev = stepBody(player, { dir, jump, run: fast }, world, dt);
     if (ev.jumped) audio.play('jump');
     if (ev.landed) audio.play('land');
     // her steps: one sound per stride on the ground (quieter and slower when walking, firmer when running)

@@ -98,7 +98,7 @@ export function openSettings(app) {
           ${seg('raceDifficulty', [['easy', 'سهلة'], ['normal', 'عادية'], ['hard', 'صعبة']])}
           <p class="muted small">«سهلة»: سيارات أقل، والمقود يساعدچ ترجعين للطريق، والوقت ما يأثر على تقدم القصة.</p>
           <h3>الحفظ</h3>
-          <p class="muted">التقدم ينحفظ تلقائياً على هذا الجهاز فقط. ماكو حساب ولا إنترنت.</p>
+          <p class="muted">التقدم ينحفظ تلقائياً على هذا الجهاز. هذي الأزرار للحچايات السابقة؛ الشتا حفظه وحده وما ينمسح من هنا.</p>
           <div class="stack">
             <button type="button" class="btn btn-ghost" data-export>⬇️ نسخة احتياطية من التقدم</button>
             <label class="btn btn-ghost file-btn">⬆️ استرجاع من نسخة احتياطية<input type="file" accept="application/json,.json" data-import hidden></label>
@@ -177,7 +177,7 @@ export function openSettings(app) {
         }
       });
       scope.on(el.querySelector('[data-clear]'), 'click', async () => {
-        const first = await confirmBox(app, { title: 'مسح التقدم؟', text: 'راح ينمسح كل التقدم على هذا الجهاز. تگدرين تاخذين نسخة احتياطية قبل.', yes: 'كمّلي للمسح', danger: true });
+        const first = await confirmBox(app, { title: 'مسح التقدم؟', text: 'راح ينمسح تقدم الحچايات السابقة على هذا الجهاز. تقدم الشتا يبقى. تگدرين تاخذين نسخة احتياطية قبل.', yes: 'كمّلي للمسح', danger: true });
         if (!first) return;
         const second = await confirmBox(app, { title: 'متأكدة؟', text: 'هاي آخر خطوة. ما تگدرين ترجعين بعدها بدون نسخة احتياطية.', yes: 'امسحي نهائياً', danger: true });
         if (!second) return;
@@ -525,11 +525,12 @@ export function mapPath(from, to) {
  *   one of them was chosen), and the panel says what to do there (or how it opens).
  *   Tapping a place still travels, as before.
  */
-export function openMap(app, { focus: asked, place } = {}) {
+export function openMap(app, { focus: asked, place, region: page } = {}) {
   const { game } = app;
   return app.overlays.open(
     (el, { close, scope }) => {
       const here = game.location().scene;
+      const inside = app.sceneId !== 'title'; // from the first screen the place she left is somewhere to go as well
       // the same mission state as the journal and the HUD: without an explicit focus, the map
       // shows the current objective; each place says what it holds (open story / side / done)
       const entries = journalEntries(game);
@@ -557,8 +558,8 @@ export function openMap(app, { focus: asked, place } = {}) {
       // that it does not exist for her)
       const pages = REGIONS.filter((r) => r.id === 'garden' || WORLDS.some((w) => regionOf(w) === r.id && open(w)));
       const deepOpen = pages.length > 1;
-      let region = regionOf(target ?? hereWorld);
-      if (!pages.some((r) => r.id === region) && !target) region = 'garden';
+      let region = page ?? regionOf(target ?? hereWorld);
+      if (!pages.some((r) => r.id === region) && (page || !target)) region = 'garden';
       // "not visited yet" is recorded for the later pages only (older saves never recorded visits)
       const unvisited = (w) => regionOf(w) !== 'garden' && open(w) && !game.flag(`visited:${w.scene}`);
       const lines = (r) =>
@@ -577,7 +578,7 @@ export function openMap(app, { focus: asked, place } = {}) {
           : focus.status === 'locked'
             ? `🔒 ${focus.locked}`
             : `${focus.status === 'available' ? 'للبدء:' : 'الخطوة الجاية:'} ${fillNames(focus.next, game) ?? ''}`;
-      const canGo = target && open(target) && target.ready && target.scene && target.scene !== here;
+      const canGo = target && open(target) && target.ready && target.scene && !(inside && target.scene === here);
       // where to keep exploring: the hidden deep garden, missions left, locked places left, or all done
       const explore = exploreText(game, entries, current);
       el.innerHTML = `<section class="panel map ${focus ? 'has-focus' : ''}">
@@ -656,7 +657,7 @@ export function openMap(app, { focus: asked, place } = {}) {
         app.audio.play('whoosh');
         close();
         if (w.game) app.ui.minigame(w.game);
-        else if (w.scene !== here) app.go(w.scene, { spawnX: w.spawn });
+        else if (!(inside && w.scene === here)) app.go(w.scene, { spawnX: w.spawn });
       }
       drawBoard();
     },

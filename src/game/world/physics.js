@@ -6,6 +6,7 @@ import { GROUND } from './props.js';
 
 export const MOVE = {
   speed: 155,
+  run: 245, // on the ground only: in the air she is held to `speed`, so running never reaches a ledge that walking cannot
   accel: 1100,
   decel: 1500,
   airControl: 0.75,
@@ -22,7 +23,7 @@ export const approach = (v, target, delta) => (v < target ? Math.min(v + delta, 
 /**
  * Advance one body by dt.
  * body: { x, y, vx, vy, onGround, coyote, buffer, w }
- * intent: { dir: -1|0|1, jump: boolean (pressed this frame) }
+ * intent: { dir: -1|0|1, run: boolean (held), jump: boolean (pressed this frame) }
  * Jumps are always full height: a quick tap on a phone must be enough.
  * world: { minX, maxX, platforms: [{x, y, w}], solids: [{x, w}] }
  * Returns events: { jumped, landed }
@@ -30,7 +31,7 @@ export const approach = (v, target, delta) => (v < target ? Math.min(v + delta, 
 export function stepBody(body, intent, world, dt, M = MOVE) {
   const events = { jumped: false, landed: false };
   const control = body.onGround ? 1 : M.airControl;
-  const target = intent.dir * M.speed;
+  const target = intent.dir * (intent.run && body.onGround ? M.run : M.speed);
   const rate = (intent.dir !== 0 ? M.accel : M.decel) * control;
   body.vx = approach(body.vx, target, rate * dt);
 
@@ -91,6 +92,7 @@ export function stepBody(body, intent, world, dt, M = MOVE) {
 /** Companion following: returns the desired velocity toward a spot behind the leader. */
 export function followVelocity(follower, leader, { gap = 62, speed = 190 } = {}) {
   const targetX = leader.x - leader.facing * gap;
+  if (Math.abs(leader.vx ?? 0) > MOVE.speed) speed *= Math.abs(leader.vx) / MOVE.speed; // she runs: they keep up
   const d = targetX - follower.x;
   if (Math.abs(d) < 6) return 0;
   const urgency = Math.min(1, Math.abs(d) / 120);

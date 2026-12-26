@@ -1,6 +1,7 @@
 /**
  * Hands on the game: keyboard (by key position, so an Arabic layout works), mouse, and two thumbs. Everything ends up in
- * one small state { x, y, run, gas, brake, steer, hand } and in named taps ('act', 'camera', 'pause' …).
+ * one small state { x, y, run, gas, brake, steer, hand } and in named taps ('act', 'camera', 'pause' …). Running is a held
+ * thing in both: Shift on a keyboard, the «ركض» button under a thumb, and it ends the moment either is let go.
  */
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
@@ -14,7 +15,8 @@ export function createControls(el, { sensitivity = () => 1, reverseLook = () => 
   const taps = new Map();
   const look = { x: 0, y: 0, zoom: 0 };
   const stick = { x: 0, y: 0, id: null };
-  const pedals = { gas: 0, brake: 0, hand: 0 };
+  const pedals = { gas: 0, brake: 0, hand: 0, run: 0 };
+  const letGo = []; // what each drawn control looks like when nobody holds it
   let enabled = true, driving = false, drag = null, pinch = 0;
   const pointers = new Map();
   const off = [];
@@ -32,6 +34,9 @@ export function createControls(el, { sensitivity = () => 1, reverseLook = () => 
   });
   on(globalThis, 'keyup', (e) => { const k = KEYS[e.code]; if (k) held.delete(k); });
   on(globalThis, 'blur', () => { held.clear(); release(); });
+  const turn = (dx, dy) => { const k = 0.0052 * sensitivity(); look.x += dx * k; look.y += dy * k * (reverseLook() ? -1 : 1); };
+  // a held control never becomes a page gesture (a second finger would otherwise start a pinch that cancels the walk)
+  const still = (e) => { if (e.cancelable) e.preventDefault(); };
   // looking round: drag anywhere on the picture (or on the right half with a thumb)
   on(el, 'pointerdown', (e) => {
     if (!enabled) return;
@@ -46,15 +51,15 @@ export function createControls(el, { sensitivity = () => 1, reverseLook = () => 
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pointers.size === 2) { const d = spread(); look.zoom += (pinch - d) * 0.01; pinch = d; return; }
     if (drag?.id !== e.pointerId) return;
-    const k = 0.0052 * sensitivity();
-    look.x += (e.clientX - drag.x) * k; look.y += (e.clientY - drag.y) * k * (reverseLook() ? -1 : 1);
+    turn(e.clientX - drag.x, e.clientY - drag.y);
     drag.x = e.clientX; drag.y = e.clientY;
   });
-  const up = (e) => { pointers.delete(e.pointerId); if (drag?.id === e.pointerId) drag = null; };
+  // of two fingers looking round, the one that stays goes on
+  const up = (e) => { pointers.delete(e.pointerId); if (drag?.id === e.pointerId) { const [next] = pointers; drag = next ? { id: next[0], x: next[1][0], y: next[1][1] } : null; } };
   on(el, 'pointerup', up); on(el, 'pointercancel', up); on(el, 'lostpointercapture', up);
   on(el, 'wheel', (e) => { if (enabled) { e.preventDefault(); look.zoom += Math.sign(e.deltaY) * 0.5; } }, { passive: false });
   on(el, 'contextmenu', (e) => e.preventDefault());
-  function release() { stick.x = stick.y = 0; stick.id = null; pedals.gas = pedals.brake = pedals.hand = 0; drag = null; pointers.clear(); }
+  function release() { stick.x = stick.y = 0; stick.id = null; pedals.gas = pedals.brake = pedals.hand = pedals.run = 0; drag = null; pointers.clear(); letGo.forEach((f) => f()); }
 
   return {
     get enabled() { return enabled; },
@@ -67,20 +72,31 @@ export function createControls(el, { sensitivity = () => 1, reverseLook = () => 
     bindStick(base, knob) {
       const move = (e) => { const r = base.getBoundingClientRect(), R = r.width / 2; let dx = (e.clientX - r.left - R) / (R * 0.8), dy = (e.clientY - r.top - R) / (R * 0.8); const l = Math.hypot(dx, dy); if (l > 1) (dx /= l), (dy /= l); stick.x = dx; stick.y = -dy; knob.style.transform = `translate(${dx * R * 0.55}px, ${dy * R * 0.55}px)`; };
       const end = (e) => { if (stick.id !== e.pointerId) return; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
-      on(base, 'pointerdown', (e) => { if (!enabled) return; e.preventDefault(); stick.id = e.pointerId; base.setPointerCapture?.(e.pointerId); move(e); });
+      letGo.push(() => { knob.style.transform = ''; });
+      on(base, 'touchstart', still, { passive: false });
+      on(base, 'pointerdown', (e) => { if (!enabled || stick.id !== null) return; e.preventDefault(); stick.id = e.pointerId; base.setPointerCapture?.(e.pointerId); move(e); });
       on(base, 'pointermove', (e) => { if (stick.id === e.pointerId) move(e); });
       on(base, 'pointerup', end); on(base, 'pointercancel', end); on(base, 'lostpointercapture', end);
     },
-    bindPedal(btn, name) {
-      const set = (v) => { pedals[name] = v; btn.classList.toggle('is-down', Boolean(v)); };
-      on(btn, 'pointerdown', (e) => { if (!enabled) return; e.preventDefault(); btn.setPointerCapture?.(e.pointerId); set(1); });
-      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) on(btn, n, () => set(0));
+    /** A button that works for as long as a finger is on it. With `turns`, the finger that holds it can also slide to look round. */
+    bindPedal(btn, name, { turns = false } = {}) {
+      const on_ = new Map(); // finger → where it is, and whether it has begun to slide
+      const show = () => { pedals[name] = on_.size ? 1 : 0; btn.classList.toggle('is-down', on_.size > 0); };
+      letGo.push(() => { on_.clear(); show(); });
+      on(btn, 'touchstart', still, { passive: false });
+      on(btn, 'pointerdown', (e) => { if (!enabled) return; e.preventDefault(); btn.setPointerCapture?.(e.pointerId); on_.set(e.pointerId, { x: e.clientX, y: e.clientY, slides: false }); show(); });
+      if (turns) on(btn, 'pointermove', (e) => {
+        const f = on_.get(e.pointerId);
+        if (!f || (!f.slides && Math.hypot(e.clientX - f.x, e.clientY - f.y) < 9)) return; // a thumb is never quite still
+        if (f.slides) turn(e.clientX - f.x, e.clientY - f.y);
+        f.slides = true; f.x = e.clientX; f.y = e.clientY;
+      });
+      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) on(btn, n, (e) => { if (on_.delete(e.pointerId)) show(); });
       on(btn, 'contextmenu', (e) => e.preventDefault());
     },
     read() {
       const x = clamp1((held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0) + stick.x), y = clamp1((held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0) + stick.y);
-      const keys = held.has('up') || held.has('down') || held.has('left') || held.has('right');
-      const out = { x, y, run: held.has('run') || (!keys && Math.hypot(stick.x, stick.y) > 0.92), gas: 0, brake: 0, steer: 0, hand: false, lookX: look.x, lookY: look.y, zoom: look.zoom };
+      const out = { x, y, run: held.has('run') || pedals.run > 0, gas: 0, brake: 0, steer: 0, hand: false, lookX: look.x, lookY: look.y, zoom: look.zoom };
       look.x = look.y = look.zoom = 0;
       if (driving) Object.assign(out, { gas: Math.max(held.has('up') ? 1 : 0, pedals.gas), brake: Math.max(held.has('down') ? 1 : 0, pedals.brake), steer: -Math.sign(x) * Math.abs(x) ** 1.35, hand: held.has('hand') || Boolean(pedals.hand) });
       return out;

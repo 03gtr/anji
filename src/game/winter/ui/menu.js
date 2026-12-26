@@ -25,7 +25,16 @@ export function addMenu(g) {
   let menuEl = null, orbit = null, free = null;
   const ask = (text, yes, no = 'لا') => new Promise((ok) => { const s = openSheet(g, `<div class="w-paperwrap"><div class="w-cook"><h3>${esc(text)}</h3><div class="w-row"><button type="button" class="w-b is-main" data-y>${yes}</button><button type="button" class="w-b" data-n>${no}</button></div></div></div>`, { cls: 'w-dim', title: text, onClose: (v) => ok(Boolean(v)) }); s.el.addEventListener('click', (e) => { if (e.target.closest('[data-y]')) s.close(true); if (e.target.closest('[data-n]')) s.close(false); }); });
 
+  /** What the story has for her now: the chapter that was left half way, or the next that begins by itself. null: the rest waits in the village. */
+  const due = () => { const w = g.w, half = w.scene ? g.story.by(w.scene) : null, n = g.story.next(); return half ?? (n && !n.manual ? n : null); };
+
   const M = (g.menu = {
+    /** Past the menu, into the story: the first screen's button and her link lead here. `after`: what opens instead once the story has nothing waiting. Where nothing can be kept the menu stays, because it says so. */
+    start(after = null) {
+      if (g.progress.problem || !menuEl) return undefined;
+      if (g.progress.status === 'recovered') hud.toast('ملف الحفظ چان بيه خلل، ورجّعنا آخر نسخة سليمة.', 'hint', 6000);
+      return !due() && after ? after() : void act('continue');
+    },
     /** The opening menu, over the living village. */
     open() {
       M.close();
@@ -46,11 +55,11 @@ export function addMenu(g) {
       g.cam.shot({ from: P, look: [lx, y + (tall ? 0.35 : 1.7), lz], fov: tall ? 58 : 44 }, { ease: 0 }); g.cam.cut();
       orbit = g.each((dt) => { a += dt * 0.05; });
       sound.song('still');
-      const w = g.w, n = g.story.next(), has = g.progress.started && (w.done.length > 0 || w.scene || w.free), bad = g.progress.problem;
+      const w = g.w, n = due(), has = g.progress.started && (w.done.length > 0 || w.scene || w.free), bad = g.progress.problem;
       menuEl = h(`<div class="w-menu" data-keys><h1>الشتاء اللي ما نسيناه</h1><p>حكاية من الحديقة السرّية</p><nav>
-        ${has ? `<button type="button" class="w-mi" data-m="continue">كمّل<small>${esc(n && !n.manual ? n.title : 'القرية بالعيد')}</small></button>` : ''}
+        ${has ? `<button type="button" class="w-mi" data-m="continue">كمّل<small>${esc(n ? n.title : 'القرية بالعيد')}</small></button>` : ''}
         <button type="button" class="w-mi" data-m="new">بداية جديدة</button><button type="button" class="w-mi" data-m="explore">تجوّل بالقرية</button>
-        ${g.duo ? '<button type="button" class="w-mi" data-m="duo">حديقة أنجي<small>إلكم اثنينكم</small></button>' : ''}<button type="button" class="w-mi" data-m="journal">دفتر الحچاية</button><button type="button" class="w-mi" data-m="memories">ذكريات</button><button type="button" class="w-mi" data-m="settings">إعدادات</button><button type="button" class="w-mi" data-m="exit">رجوع للعبة</button></nav>
+        ${g.duo ? '<button type="button" class="w-mi" data-m="duo">حديقة أنجي<small>إلكم اثنينكم</small></button>' : ''}<button type="button" class="w-mi" data-m="journal">دفتر الحچاية</button><button type="button" class="w-mi" data-m="memories">ذكريات</button><button type="button" class="w-mi" data-m="settings">إعدادات</button><button type="button" class="w-mi" data-m="exit">رجوع لأول شاشة</button></nav>
         ${bad ? `<p class="w-warn">${bad === 'future' ? 'هذا التقدّم انحفظ بنسخة أحدث. تگدر تتجول، بس ما ينحفظ شي.' : 'الحفظ ما يشتغل على هذا المتصفح. تگدر تلعب، بس التقدّم ما يبقى.'}</p>` : g.progress.status === 'recovered' ? '<p class="w-warn">ملف الحفظ چان بيه خلل، ورجّعنا آخر نسخة سليمة.</p>' : ''}
         <footer>طرق القرية من خرائط © مساهمي OpenStreetMap. البيوت وأماكن الشغل من الخيال.</footer></div>`);
       hud.el.append(menuEl);
@@ -64,9 +73,9 @@ export function addMenu(g) {
       const dream = g.dreams.on, free = g.freeOn && !dream, name = g.running ? g.story.by(g.running)?.title : null, act2 = !free && !dream && !name && g.running;
       const s = openSheet(g, `<div class="w-page w-pause"><div class="w-head"><h2>${name ? esc(name) : dream ? 'حلم' : 'وقفة'}</h2></div><nav class="w-pnav">
         <button type="button" class="w-b is-main" data-p="go" data-first>كمّل</button>
-        ${dream ? '<button type="button" class="w-b" data-p="wake">اصحي من الحلم</button>' : free && g.duo?.on ? `<button type="button" class="w-b" data-p="duo">حديقة أنجي</button><button type="button" class="w-b" data-p="alone">ارجع لعالمي وحدي</button><button type="button" class="w-b" data-p="photo">كاميرا</button>` : free ? `${g.duo ? '<button type="button" class="w-b" data-p="duo">إحنا: العب ويا جهاز ثاني</button>' : ''}<button type="button" class="w-b" data-p="who">العب بدور ${g.who === 'ryan' ? 'أنجي' : 'ريان'}</button><button type="button" class="w-b" data-p="with">${g.together ? `كل واحد لدربه` : 'امشوا سوة'}</button>${g.who === 'anji' ? `<button type="button" class="w-b" data-p="phone">التلفون</button>${g.together ? '' : '<button type="button" class="w-b" data-p="ring">دگ على ريان</button>'}` : `<button type="button" class="w-b" data-p="ring">دگ على أنجي</button>`}${g.car ? '' : `<button type="button" class="w-b" data-p="rest">${g.who === 'anji' ? 'ارجعي للبيت وارتاحي' : 'ارجع للبيت وارتاح'}</button>`}<button type="button" class="w-b" data-p="photo">كاميرا</button><button type="button" class="w-b" data-p="garage">الكراج</button><button type="button" class="w-b" data-p="paint">لون السيارات</button><button type="button" class="w-b" data-p="sky">الوقت والجو</button><button type="button" class="w-b" data-p="home">ارجع لبيت الحديقة</button>${g.story.next() && !g.story.next().manual ? '<button type="button" class="w-b" data-p="story">كمّل الحچاية</button>' : ''}` : `${g.duo?.leads?.() || g.duo?.watch ? '' : `<button type="button" class="w-b" data-p="again">${act2 ? 'وگّف النشاط' : 'عيد المشهد من البداية'}</button>`}${act2 ? '' : '<button type="button" class="w-b" data-p="free">اطلع من المشهد وتجوّل</button>'}`}
+        ${dream ? '<button type="button" class="w-b" data-p="wake">اصحي من الحلم</button>' : free && g.duo?.on ? `<button type="button" class="w-b" data-p="duo">حديقة أنجي</button><button type="button" class="w-b" data-p="alone">ارجع لعالمي وحدي</button><button type="button" class="w-b" data-p="photo">كاميرا</button>` : free ? `${g.duo ? '<button type="button" class="w-b" data-p="duo">حديقة أنجي: إلكم اثنينكم</button>' : ''}<button type="button" class="w-b" data-p="who">العب بدور ${g.who === 'ryan' ? 'أنجي' : 'ريان'}</button><button type="button" class="w-b" data-p="with">${g.together ? `كل واحد لدربه` : 'امشوا سوة'}</button>${g.who === 'anji' ? `<button type="button" class="w-b" data-p="phone">التلفون</button>${g.together ? '' : '<button type="button" class="w-b" data-p="ring">دگ على ريان</button>'}` : `<button type="button" class="w-b" data-p="ring">دگ على أنجي</button>`}${g.car ? '' : `<button type="button" class="w-b" data-p="rest">${g.who === 'anji' ? 'ارجعي للبيت وارتاحي' : 'ارجع للبيت وارتاح'}</button>`}<button type="button" class="w-b" data-p="photo">كاميرا</button><button type="button" class="w-b" data-p="garage">الكراج</button><button type="button" class="w-b" data-p="paint">لون السيارات</button><button type="button" class="w-b" data-p="sky">الوقت والجو</button><button type="button" class="w-b" data-p="home">ارجع لبيت الحديقة</button>${g.story.next() && !g.story.next().manual ? '<button type="button" class="w-b" data-p="story">كمّل الحچاية</button>' : ''}` : `${g.duo?.link.bound() && !dream ? `<button type="button" class="w-b" data-p="duo">رسايل ${g.names(g.duo.link.role === 'anji' ? 'ryan' : 'anji')}</button>` : ''}${g.duo?.leads?.() || g.duo?.watch ? '' : `<button type="button" class="w-b" data-p="again">${act2 ? 'وگّف النشاط' : 'عيد المشهد من البداية'}</button>`}${act2 ? '' : '<button type="button" class="w-b" data-p="free">اطلع من المشهد وتجوّل</button>'}`}
         <button type="button" class="w-b" data-p="journal">الدفتر</button><button type="button" class="w-b" data-p="map">الخريطة</button><button type="button" class="w-b" data-p="real">خريطة القوش الحقيقية (GPS)</button><button type="button" class="w-b" data-p="settings">الإعدادات</button><button type="button" class="w-b" data-p="save">احفظ</button><button type="button" class="w-b" data-p="menu">القائمة الرئيسية</button></nav>
-        <div class="w-keys">${hud.el.classList.contains('is-touch') ? 'العصا للمشي والستيرن. اسحب الشاشة تباوع. قرّب وبعّد بإصبعين.' : 'WASD حركة · Shift ركض · E تفاعل · الماوس تباوع · V كاميرا · H أضوية · Space هاندبريك · Q نداء الكلاب · B تلفون · M خريطة · J دفتر · P صورة · T مساعدة · R رجّع الكاميرا'}${g.duo ? ' · N إحنا · G ثلج' : ''}</div></div>`, { title: 'وقفة' });
+        <div class="w-keys">${hud.el.classList.contains('is-touch') ? 'العصا للمشي والستيرن. اضغط «ركض» مطوّل تركض، وارفع إصبعك توگف. اسحب الشاشة تباوع. قرّب وبعّد بإصبعين.' : 'WASD حركة · Shift ركض · E تفاعل · الماوس تباوع · V كاميرا · H أضوية · Space هاندبريك · Q نداء الكلاب · B تلفون · M خريطة · J دفتر · P صورة · T مساعدة · R رجّع الكاميرا'}${g.duo ? ' · N إحنا · G ثلج' : ''}</div></div>`, { title: 'وقفة' });
       s.el.addEventListener('click', async (e) => {
         const p = e.target.closest('[data-p]')?.dataset.p;
         if (!p) return;
@@ -175,8 +184,8 @@ export function addMenu(g) {
     if (m === 'new') { if (g.progress.started && (g.w.done.length || g.w.free) && !(await ask('تبدي من جديد؟ التقدّم الحالي ينحفظ نسخة منه.', 'ابدي من جديد'))) return; const c = g.w.colour; g.progress.restart(); g.w.colour = c; M.close(); return g.story.from('dawn'); }
     M.close();
     if (m === 'explore') return g.free({ from: 'menu' });
-    const n = g.w.scene ? g.story.by(g.w.scene) : g.story.next();
-    if (n && !n.manual && !(g.w.free && !g.w.scene)) g.story.from(n.id); else g.free({ from: 'menu' });
+    const n = due(); // what the button named is what it opens, also after a walk through the village
+    if (n) g.story.from(n.id); else g.free({ from: 'menu' });
   }
   g.saveNow = () => { if (g.inMenu) return g.progress.save(); const k = g.keepsake; g.keepsake = true; const r = g.save(); g.keepsake = k; return r; };
   controls.on('pause', () => M.pause());

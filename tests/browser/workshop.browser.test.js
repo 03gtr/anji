@@ -167,9 +167,11 @@ describe.skipIf(!browser)(`the workshop and the false trails in a real browser${
       await arrived(t.page, 'workshop');
       await t.page.waitForFunction(() => JSON.parse(localStorage.getItem('snooki-game:save')).location?.scene === 'workshop', null, { timeout: 15000 });
       await t.page.reload({ waitUntil: 'load' });
-      await t.page.waitForTimeout(1200);
-      const cont = await t.page.$('button:has-text("كمّلي")');
-      if (cont) await press(t, '.title button.btn-primary').catch(() => cont.click());
+      // (the title's «كمّلي» is the winter's; the older stories go on from their archive)
+      await t.page.waitForSelector('.title-screen [data-act="archive"]', { timeout: 20000 });
+      await press(t, '.title-screen [data-act="archive"]');
+      await t.page.waitForSelector('.archive [data-act="continue"]');
+      await press(t, '.archive [data-act="continue"]');
       await t.page.waitForFunction(() => window.__game?.screen?.world?.scene?.id === 'workshop' && window.__game.screen.world.mode === 'play', null, { timeout: 20000 });
       const s = await save(t.page);
       expect((s.journal || []).filter((j) => j === 'dg-box')).toHaveLength(1);

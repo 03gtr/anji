@@ -98,8 +98,13 @@ describe('game app', () => {
     app = createGameApp(root, { storage, reducedMotion: true });
     await app.toTitle();
     expect($('.title-screen')).toBeTruthy();
-    expect($('[data-act="continue"]')).toBeNull();
-    $('[data-act="new"]').click();
+    // the first screen leads to the winter; the older stories begin from their own page
+    expect($('.title-actions .btn-primary').dataset.act).toBe('play');
+    expect($('.title-screen [data-act="new"]')).toBeNull();
+    $('[data-act="archive"]').click();
+    await until(() => $('.archive'));
+    expect($('.archive [data-act="continue"]')).toBeNull();
+    $('.archive [data-act="new"]').click();
     await until(() => $('.overlay-cine'));
     $('.cine-skip').click();
     await until(() => $('.overlay-dialogue'));
@@ -115,8 +120,9 @@ describe('game app', () => {
     app.destroy();
     app = createGameApp(root, { storage, reducedMotion: true });
     await app.toTitle();
-    expect($('[data-act="continue"]')).toBeTruthy();
-    $('[data-act="continue"]').click();
+    $('[data-act="archive"]').click();
+    await until(() => $('.archive [data-act="continue"]'));
+    $('.archive [data-act="continue"]').click();
     await until(() => app.screen?.world);
     expect(app.sceneId).toBe('garden');
   });
@@ -178,7 +184,8 @@ describe('game app', () => {
     expect($('.toast').textContent).toMatch(/قيد البناء/);
     await app.toTitle();
     expect(app.sceneId).toBe('title');
-    expect($('[data-act="continue"]')).toBeTruthy();
+    $('[data-act="archive"]').click();
+    expect(await until(() => $('.archive [data-act="continue"]'))).toBeTruthy();
   });
 
   it('achievements are announced once when earned', async () => {

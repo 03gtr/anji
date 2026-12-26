@@ -59,7 +59,7 @@ That two devices exist, when they are online, game positions, mission steps, mes
 
 0. Once, on Ryan's device: the game's settings, five taps on the last line («لعبة شخصية مصنوعة بحب…»), the owner's code, and a password of his own for the panel. From then on his settings show «لوحة ريان». No other device shows it. Hiding it is for quiet and protects nothing by itself: the code of the game is public, and the room is what refuses.
 1. In «لوحة ريان» he presses «نسخ رابط حديقة أنجي» and sends it to her. It is always the same link, until he stops it. He should not open it himself on another device: it would come in as Anji. On his own device the game says that the link is hers.
-2. She opens it, and is in «حديقة أنجي». She types nothing and presses nothing, and the page asks the browser for nothing. A page nobody looks at (a preview in a chat) does not come in.
+2. She opens it, and her device comes in as Anji. The winter's story begins by itself: its opening on a new phone, the chapter she was in on one that played before. Once every chapter that begins by itself is told, the link opens the shared garden instead. She types nothing and presses nothing, and the page asks the browser for nothing. From inside the story the shared garden and his letters are in the pause menu; her chapter waits as it was. One exception: a new phone that finds a sealed copy of her game asks about it first. A page nobody looks at (a preview in a chat) does not come in.
 3. «أنجي دخلت الحديقة» appears on his side when the room has heard her device from inside, or when he is back.
 4. Afterwards the game on her phone remembers. The link is needed again only on another phone, in another browser, or after she left by her own hand.
 

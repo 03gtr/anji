@@ -412,7 +412,7 @@ suite(unavailable && !browser ? `real-browser scrolling (skipped: ${unavailable}
       const r = b.getBoundingClientRect();
       return { inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, h: Math.round(r.height) };
     }));
-    expect(pads.length).toBe(4);
+    expect(pads.length).toBe(5); // left, right, «فحص», «ركض», «قفزة»
     for (const pad of pads) expect(pad.inside).toBe(true);
     expect(await l.page.$$eval('.controls .pad-label', (ls) => ls.every((x) => getComputedStyle(x).display === 'none'))).toBe(true);
     // title art: tall composition on portrait phones, wide elsewhere

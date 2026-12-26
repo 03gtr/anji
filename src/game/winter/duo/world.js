@@ -77,7 +77,8 @@ export function addDuo(g, L) {
     if (g.dreams.on || g.asleep) return false;
     if (!g.inMenu) g.save(); // where she stands this minute, not where the last save was
     g.menu.close();
-    shelved = pick(); D.shelf = shelfRun; D.on = true; asked = false; trail.clear(); wasThere = false;
+    shelved = pick(); if (g.running) { g.stopStory(); await new Promise((ok) => setTimeout(ok, 0)); if (g.dead) return false; } // out of the middle of a chapter: it stops whole, and waits on the shelf
+    D.shelf = shelfRun; D.on = true; asked = false; trail.clear(); wasThere = false;
     g.w.who = role(); g.w.apart = true;
     L.world(`p${PROTOCOL}`);
     D.arriving = true; try { await g.free({ from: 'menu' }); } finally { D.arriving = false; }

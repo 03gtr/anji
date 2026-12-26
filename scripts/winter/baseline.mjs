@@ -12,9 +12,10 @@ for (const [name, viewport, cpu] of [['desktop 1280x720', { width: 1280, height:
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
   const t0 = Date.now();
   await page.goto(base);
-  await page.waitForSelector('[data-act="new"]');
+  await page.waitForSelector('[data-act="archive"]');
   const title = Date.now() - t0;
-  await page.click('[data-act="new"]');
+  await page.click('[data-act="archive"]');
+  await page.click('.archive [data-act="new"]');
   await page.waitForTimeout(2500);
   const fps = await page.evaluate(() => new Promise((done) => {
     const ts = [];

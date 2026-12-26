@@ -1,16 +1,8 @@
-/** Unpacks a baked model (scripts/winter/lib/sdf.mjs `pack`) into three.js geometry. No request is made: it is a module. */
+/** Makes three.js geometry of a baked model (scripts/winter/lib/sdf.mjs `pack`) that model-open.js has opened. */
 import { BufferAttribute, BufferGeometry } from 'three';
 
-const bytesOf = (b64) => {
-  const s = atob(b64);
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out.buffer;
-};
-
 /** @returns {Map<string, { geometry, mat }>} part name → geometry; `extra(name)` is a per-part number kept as `aPart`. */
-export function unpack({ meta, data }, extra = () => 0) {
-  const buf = bytesOf(data);
+export function unpack({ meta, data: buf }, extra = () => 0) {
   const parts = new Map();
   for (const m of meta) {
     const g = new BufferGeometry();

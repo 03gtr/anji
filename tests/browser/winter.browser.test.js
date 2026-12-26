@@ -143,7 +143,7 @@ describe.skipIf(!browser)(`the winter in a browser${skipped(why)}`, () => {
     expect(mine[1]).toBe(hex);
     await page.reload();
     await enter(page);
-    await page.click('[data-m="continue"]');
+    await page.click('[data-m="explore"]');
     await page.waitForSelector('[data-w="pause"]');
     await page.waitForTimeout(1500);
     await save(page);

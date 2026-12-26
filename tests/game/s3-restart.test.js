@@ -71,10 +71,12 @@ describe('restart = all seasons together (owner decision)', () => {
     const before = snapshot(storage);
     app = createGameApp(root, { storage, reducedMotion: true });
     await app.toTitle(); // (as main.js opens the game)
-    await until(() => $('.title-screen [data-act="new"]'));
-    $('.title-screen [data-act="new"]').click();
+    await until(() => $('.title-screen [data-act="archive"]'));
+    $('.title-screen [data-act="archive"]').click();
+    await until(() => $('.archive [data-act="new"]'));
+    $('.archive [data-act="new"]').click();
     await until(() => $('.overlay [data-no]'));
-    expect($('.overlay').textContent).toMatch(/مغامرة جديدة/);
+    expect($('.overlay:has([data-no])').textContent).toMatch(/من الأول/);
     $('.overlay [data-no]').click();
     await wait(50);
     expect(snapshot(storage)).toEqual(before);
@@ -87,8 +89,10 @@ describe('restart = all seasons together (owner decision)', () => {
     const oldS3 = storage.getItem(S3_KEY);
     app = createGameApp(root, { storage, reducedMotion: true });
     await app.toTitle(); // (as main.js opens the game)
-    await until(() => $('.title-screen [data-act="new"]'));
-    $('.title-screen [data-act="new"]').click();
+    await until(() => $('.title-screen [data-act="archive"]'));
+    $('.title-screen [data-act="archive"]').click();
+    await until(() => $('.archive [data-act="new"]'));
+    $('.archive [data-act="new"]').click();
     await until(() => $('.overlay [data-yes]'));
     $('.overlay [data-yes]').click();
     await until(() => app.game.state.createdAt !== T0);

@@ -1,6 +1,6 @@
 # الشتاء اللي ما نسيناه — The Winter We Never Forgot
 
-A 3D story inside Secret Garden, opened by one button on the title screen. The released game is unchanged and does not download the winter until that button is pressed. The assessment behind it is in [PHASE-0.md](PHASE-0.md); the design of the living world and its trade-offs are in [LIVING-WORLD.md](LIVING-WORLD.md).
+A 3D story inside Secret Garden, and what the first button of the title screen opens: its opening the first time, afterwards the chapter that comes next (`core/winter-glance.js` reads that from the save without fetching the winter). The stories from before it are unchanged and wait in «الحچايات السابقة» (`ui/archive.js`), with their own saves. The winter's code is fetched when it is opened. The assessment behind it is in [PHASE-0.md](PHASE-0.md); the design of the living world and its trade-offs are in [LIVING-WORLD.md](LIVING-WORLD.md).
 
 ## What is in it
 
@@ -64,6 +64,8 @@ node scripts/winter/perf.mjs low,balanced,high       # frame rate, draw calls, m
 
 People, dogs and cars are sculpted by `scripts/winter/sculpt-*.mjs` and written to `src/game/winter/assets/`. Edit the scripts, not the output. Roads are baked by `bake-map.mjs`.
 
+**Models on the way to the player:** `build/model-pack.js` rearranges and deflates the baked models at build time, and `engine/model-open.js` gives back the very bytes that were baked (`tests/game/model-pack.test.js` compares all eleven).
+
 **Camera heights:** `g.shot` measures heights from the ground at each point. Pass `abs: true` when the heights are the world's own, or the camera ends up in the sky.
 
 ## Measured
@@ -78,7 +80,7 @@ Headless Edge at 1280×720 on Intel UHD integrated graphics, with few other prog
 
 High is meant for a separate graphics card. With the processor busy, every figure drops by up to a third.
 
-The module adds about 3.8 MB compressed to the offline download of **every** visitor, whether or not they open it. Seven cars are 2.2 MB of that.
+The module adds about 2.9 MB compressed to the offline download of **every** visitor, whether or not they open it. Seven cars are 1.7 MB of that.
 
 ## Known limits
 

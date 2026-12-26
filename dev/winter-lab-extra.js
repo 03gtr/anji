@@ -1,10 +1,11 @@
 /** Development only: the lab's other models (cars, dogs). */
 export async function make(m, scene, q) {
+  const { openModel } = await import('../src/game/winter/engine/model-open.js');
   const { VEHICLES, colourOf } = await import('../src/game/winter/vehicles/fleet.js');
   if (VEHICLES.includes(m)) {
     const { createCarModel } = await import('../src/game/winter/vehicles/car-model.js');
     const { CARS } = await import('../src/game/winter/vehicles/drive.js');
-    const mod = await import(`../src/game/winter/assets/car-${m}.js`);
+    const packed = await import(`../src/game/winter/assets/car-${m}.js`), mod = { ...packed, default: await openModel(packed.default) };
     const car = createCarModel(m, mod, { tier: q.get('tier') || 'high', colour: q.get('c') ? `#${q.get('c')}` : colourOf(m), look: q.get('rim') ? { rim: q.get('rim') } : {} });
     car.root.rotation.y = (+(q.get('r') || 0) * Math.PI) / 180;
     scene.add(car.root);
@@ -15,7 +16,7 @@ export async function make(m, scene, q) {
       const { createHuman } = await import('../src/game/winter/actors/human.js');
       const people = [];
       for (const [who, x, pose] of [['ryan', 0.37, 'drive'], ['anji', -0.37, 'ride']]) {
-        const h = createHuman(who, (await (who === 'ryan' ? import('../src/game/winter/assets/ryan.js') : import('../src/game/winter/assets/anji.js'))).default, { tier: 'high' });
+        const h = createHuman(who, await openModel((await (who === 'ryan' ? import('../src/game/winter/assets/ryan.js') : import('../src/game/winter/assets/anji.js'))).default), { tier: 'high' });
         h.pose(pose, { time: 0.01 }); h.root.position.set(x, CARS[m].seat, CARS[m].sz); car.body.add(h.root); people.push(h);
       }
       return { update: (dt) => people.forEach((h) => h.update(dt, {})) };
@@ -25,7 +26,7 @@ export async function make(m, scene, q) {
   if (m === 'snooki' || m === 'husky') {
     const { createDog } = await import('../src/game/winter/actors/dog.js');
     const mod = await import('../src/game/winter/assets/dog.js');
-    const dog = createDog(m, mod.default, mod.EYE, { tier: q.get('tier') || 'high' });
+    const dog = createDog(m, await openModel(mod.default), mod.EYE, { tier: q.get('tier') || 'high' });
     dog.root.rotation.y = (+(q.get('r') || 0) * Math.PI) / 180;
     if (q.get('stance')) dog.stance(q.get('stance'));
     dog.mood(1);

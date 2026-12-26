@@ -52,7 +52,7 @@ jobs:
         suites:
           - s2-m02
           - s2-m04,s2-m06,s3-m01,s3-season,final-arc
-          - s2-m1,s2-living,s2-m03,s2-m05,scroll,controls,companions,ending,journal,husky,workshop,sprite-memory
+          - s2-m1,s2-living,s2-m03,s2-m05,scroll,controls,run-touch,companions,ending,journal,husky,workshop,sprite-memory
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -74,7 +74,7 @@ jobs:
         suites:
           - s2-m02
           - s2-m04,s2-m06,s3-m01,s3-season,final-arc
-          - s2-m1,s2-living,s2-m03,s2-m05,sprite-memory
+          - s2-m1,s2-living,s2-m03,s2-m05,run-touch,sprite-memory
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
