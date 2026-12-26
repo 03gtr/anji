@@ -15,7 +15,7 @@ export function addCompanion(g) {
   const phone = new Mesh(new BoxGeometry(0.012, 0.145, 0.07), new MeshStandardMaterial({ color: '#15171c', roughness: 0.35 }));
   /** Held to the ear for as long as the line is open. */
   const hold = (on) => {
-    const by = g.tied ? g.star : g.me, a = held ?? (on && !by.car ? by : null); // in a story it is the lead who rings
+    const a = held ?? (on && !g.me.car ? g.me : null);
     if (on && a) { held = a; a.h.headBone.add(phone); phone.position.set(-0.092, 0.05, 0.025); phone.rotation.set(0.35, 0, -0.12); }
     if (!on && a) { phone.removeFromParent(); a.h.reach(null); held = null; }
   };
@@ -42,7 +42,7 @@ export function addCompanion(g) {
   /** Somebody rings her: resolves true when it is taken, false when it is left or turned away. */
   g.rung = (id = 'ryan', { s: secs = 11 } = {}) => new Promise((ok) => {
     g.hang();
-    strip = h(`<div class="w-call is-in" role="alertdialog" aria-label="${esc(g.names(id))} يدگ"><i aria-hidden="true"></i><b>${esc(g.names(id))}</b><button type="button" class="w-b is-main" data-a="1">رد</button><button type="button" class="w-b" data-a="">مو هسه</button></div>`);
+    strip = h(`<div class="w-call is-in" role="alertdialog" aria-label="${esc(g.names(id))} يدگ"><i aria-hidden="true"></i><b>${esc(g.names(id))}</b><button type="button" class="w-b is-main" data-a="1">${id === 'ryan' ? 'ردّي' : 'رد'}</button><button type="button" class="w-b" data-a="">مو هسه</button></div>`);
     const el = strip;
     hud.el.append(el);
     let t = 0, beat = 0;

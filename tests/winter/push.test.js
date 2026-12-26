@@ -1,8 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { KINDS, PREFS } from '../../server/pair/room.mjs';
 import { createPush } from '../../src/game/winter/duo/push.js';
-import { apart, askPlace, createGps, fromGame, heading, latOf, metres, spots } from '../../src/game/winter/duo/gps.js';
+import { SETTLE, apart, askPlace, createGps, fromGame, heading, latOf, metres, sharp, spots } from '../../src/game/winter/duo/gps.js';
 import { MISSIONS, PLANS } from '../../src/game/winter/duo/rules.js';
 import { SITES } from '../../src/game/winter/world/places.js';
 import { TOGETHER, HOW } from '../../src/game/winter/duo/watch.js';
@@ -89,6 +89,13 @@ describe('the real map', () => {
     const geo = (f) => ({ getCurrentPosition: f });
     expect(await askPlace(geo((ok) => ok({ coords: { latitude: 2, longitude: 3 } })))).toBe('on');
     for (const [code, w] of [[1, 'denied'], [2, 'missing'], [3, 'late']]) expect(await askPlace(geo((ok, no) => no({ code })))).toBe(w);
+  });
+  it('a rough answer is never a point: it is waited on for a while, then said to be all there is', () => {
+    expect([5, 60, 61, 500, 501, 4000, null].map(sharp)).toEqual(['exact', 'exact', 'about', 'about', 'rough', 'rough', 'about']);
+    vi.useFakeTimers(); try {
+      let ok; const G = createGps({ geo: { watchPosition: (f) => { ok = f; return 1; }, clearWatch() {} } }), at = (accuracy) => ok({ coords: { latitude: 2, longitude: 3, accuracy } });
+      expect(G.better).toBe(false); G.start(); expect(G.better).toBe(false); at(2500); expect(G.better).toBe(true); at(12); expect(G.better).toBe(false); at(300); expect(G.better).toBe(true); vi.advanceTimersByTime(SETTLE * 1000); expect(G.better).toBe(false); expect(sharp(G.at.acc)).toBe('about');
+    } finally { vi.useRealTimers(); }
   });
   it('invents nothing where there is no position', () => { const G = createGps({ geo: undefined }); expect(G.at).toBeNull(); });
 });

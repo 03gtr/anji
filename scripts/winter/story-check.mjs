@@ -2,12 +2,12 @@
  * Development only: plays every story scene from its start to its end by itself, through the same hands a player has
  * (prompts, dialogue, puzzles), moving straight to each goal. Reports where a scene stops, and keeps photographs.
  * node scripts/winter/story-check.mjs <outDir> [scene,scene…]   SPEED=4 JOBS=5
- * SELF=anji|ryan plays it as on that person's own device: nobody else is ever in the player's hands. WORDS=file keeps what was said.
+ * SELF=anji|ryan: whose device it is, and so which side of every chapter is played; nobody else is ever in the player's hands. WORDS=file keeps what was said.
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 const [out, which] = process.argv.slice(2);
-const url = process.env.BASE || 'http://localhost:5391/', SELF = process.env.SELF || '';
+const url = process.env.BASE || 'http://localhost:5391/', SELF = process.env.SELF || 'ryan';
 if (process.env.WORDS) writeFileSync(process.env.WORDS, '');
 const SPEED = +(process.env.SPEED || 4), JOBS = +(process.env.JOBS || 5), W = +(process.env.W || 640), H = +(process.env.H || 360), LIMIT = +(process.env.LIMIT || 75);
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
@@ -33,9 +33,9 @@ const bot = (speed) => {
       if (v) { say(`paper: ${sheet.querySelector('h3')?.textContent}`); return v.click(); }
       if (sheet.querySelector('.w-prow[data-i]')) { say('ledger puzzle'); sheet.querySelector('.w-prow[data-i="0"]').click(); return sheet.querySelector('.w-prow[data-i="3"]').click(); }
       const d = sheet.querySelector('[data-done]'); if (d) return d.click();
-      if (sheet.querySelector('[data-c]')) { say('order puzzle'); const go = (l) => l.forEach((k) => sheet.querySelector(`[data-c="${k}"]`).click()); go(['hanna', 'jojo', 'sarkis', 'salam', 'three']); if (sheet.querySelector('[data-done]')) say('a wrong order passed'); return go(['jojo', 'hanna', 'sarkis', 'salam', 'three']); }
+      if (sheet.querySelector('[data-c]')) { say('order puzzle'); const go = (l) => l.forEach((k) => sheet.querySelector(`[data-c="${k}"]`).click()), right = sheet.querySelector('[data-c="cold"]') ? ['cold', 'battery', 'starter', 'spark', 'engine'] : ['jojo', 'hanna', 'sarkis', 'salam', 'three']; go([right[1], right[0], ...right.slice(2)]); if (sheet.querySelector('[data-done]')) say('a wrong order passed'); return go(right); }
       const s = [...sheet.querySelectorAll('[data-s]')].find((b) => !b.disabled);
-      if (s) { say('clue table'); s.click(); return sheet.querySelector(`[data-f="${{ none: 'paid', absent: 'cold', given: 'wick' }[s.dataset.s]}"]`).click(); }
+      if (s) { say('clue table'); s.click(); return sheet.querySelector(`[data-f="${{ none: sheet.querySelector('[data-f="silent"]') ? 'silent' : 'paid', absent: 'cold', given: 'wick', small: 'late', dunno: 'eyes' }[s.dataset.s]}"]`).click(); }
       return;
     }
     const talk = q('.w-talk');
@@ -45,16 +45,18 @@ const bot = (speed) => {
     if (g.busy) return;
     if (g.cam.directed && g.hud.goal && !g.car) { window.__stuck = (window.__stuck ?? 0) + 1; if (window.__stuck > 4) window.__wrong = `the camera is not the player's at «${g.hud.goal.text}»`; } else window.__stuck = 0;
     const goal = g.hud.goal, p = q('.w-prompt');
+    if (/^نادي/.test(goal?.text ?? '')) { say('whistles'); return g.controls.fire('dog'); }
     const key = `${goal?.text}|${p.hidden ? '' : p.textContent}`;
     if (key === last) same++; else (same = 0), (last = key), say(`goal: ${key}`);
+    if (!p.hidden && /شوف الزغيرة/.test(p.textContent) && (window.__small0 = (window.__small0 ?? 0) + 1) > 1) { const t = g.things.get('tree1')?.at; if (t) return g.put(g.who, t[0], t[1], 0); }
     if (!p.hidden && !/انزلي? من السيارة|اركب|مو هسه/.test(p.textContent)) return g.act();
-    if (!p.hidden && /اركبي? زفيرو/.test(p.textContent) && /اركب|اسحب/.test(goal?.text ?? '')) return g.act();
+    if (!p.hidden && /^E?اركبي? /.test(p.textContent) && /اركب|اسحب|جرّب مرة/.test(goal?.text ?? '')) return g.act();
     const roped = /^اسحبي? الجذع عن الطريق$/.test(goal?.text ?? '');
     if (roped) { const z = g.cars.zefiro; if (!g.car) return g.put(g.who, z.d.x + 2, z.d.z, 0); z.d.v = -4; return; }
     let at = goal?.at; if (typeof at === 'function') at = at(); if (typeof at === 'string') at = g.SITES[at].gate;
     if (!at) { // lanterns, boxes, papers: go to the nearest thing the scene put out
       const t = [...g.things.values()].filter((x) => !/^car/.test(x.id) && x.space === g.space.name).map((x) => [x, typeof x.at === 'function' ? x.at() : x.at]).filter((x) => x[1]);
-      const pick = window.__pick ? window.__pick(t) : t[0];
+      const pick = (window.__pick && window.__pick(t)) || t[Math.floor(Math.random() * t.length)];
       if (pick) return g.put(g.who, pick[1][0], pick[1][1], 0);
       if (window.__hide) { const h = g.pos('husky'); return g.put(g.who, h[0] + 4, h[1] + 3, 0); }
       return;
@@ -69,7 +71,7 @@ const bot = (speed) => {
     const [x, z] = near(...at, same > 8 ? 0.1 : 1.1); const step = Math.min(1, 1); void step;
     if (/^اصعدي?/.test(goal.text) && g.running === 'dawn') return g.put(g.who, x, z, 0);
     g.put(g.who, x, z, Math.atan2(at[0] - x, at[1] - z));
-    if (g.running === 'here') { const a = g.actors.anji; if (a.follow) g.put('anji', x + 0.9, z, 0), (a.follow = { of: 'ryan', side: -0.75, back: 0, gap: 0.7 }); }
+    if (g.running === 'here') { const o = g.who === 'anji' ? 'ryan' : 'anji', a = g.actors[o]; if (a.follow) g.put(o, x + 0.9, z, 0), (a.follow = { of: g.who, side: -0.75, back: 0, gap: 0.7 }); }
   }, 170);
 };
 const results = {};
@@ -83,8 +85,9 @@ const one = async (id) => {
     await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
     await page.evaluate(({ id, ORDER }) => {
       const g = window.__w.game; g.menu.close(); g.w.done = ORDER.slice(0, ORDER.indexOf(id)); window.__hide = id === 'prints';
-      if (id === 'lanterns') window.__pick = (t) => t.find((x) => /^lan/.test(x[0].id)); if (id === 'prints') window.__pick = () => null;
-      if (id === 'dark') window.__pick = (t) => t.filter((x) => /^box/.test(x[0].id)).sort((a, b) => b[0].id.localeCompare(a[0].id))[0];
+      if (id === 'lanterns') window.__pick = (t) => t.find((x) => /^lan/.test(x[0].id)); 
+      if (id === 'dark' && g.self === 'ryan') window.__pick = (t) => t.filter((x) => /^box/.test(x[0].id)).sort((a, b) => b[0].id.localeCompare(a[0].id))[0];
+      if (id === 'feast' && g.self === 'ryan') window.__pick = (t) => t.find((x) => x[0].id === (window.__small ? 'tree1' : 'tree0') && (window.__small = true)) ?? null;
       const s = g.story.by(id); g.keepsake = true; window.__done = null;
       g.run(s.play, id).then((ok) => { window.__done = ok ? 'finished' : 'stopped'; }, (e) => { window.__done = `error ${e.message} ${(e.stack || '').split('\n').slice(1, 4).join('|')}`; });
     }, { id, ORDER });

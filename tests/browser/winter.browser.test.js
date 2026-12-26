@@ -50,15 +50,16 @@ afterEach(async () => {
   while (contexts.length) await contexts.pop().close().catch(() => {});
 }, 60000);
 
-async function title({ w = 900, h = 520, touch = false } = {}) {
+/** `self`: whose device it is. The game opens for nobody until it knows. */
+async function title({ w = 900, h = 520, touch = false, self = 'ryan' } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
   contexts.push(ctx);
-  await ctx.addInitScript(() => {
+  await ctx.addInitScript((self) => {
     if (localStorage.getItem('snooki-game:winter-settings')) return;
     localStorage.setItem('snooki-game:settings', JSON.stringify({ tips: false }));
-    localStorage.setItem('snooki-game:winter-device', JSON.stringify({ asked: true })); /* the first page has its own test: hero.browser.test.js */
+    localStorage.setItem('snooki-game:winter-device', JSON.stringify({ asked: true, self })); /* the first page has its own test: hero.browser.test.js */
     localStorage.setItem('snooki-game:winter-settings', JSON.stringify({ quality: 'low', sound: false }));
-  });
+  }, self);
   const page = await ctx.newPage();
   const errors = [];
   const asked = [];
@@ -153,7 +154,7 @@ describe.skipIf(!browser)(`the winter in a browser${skipped(why)}`, () => {
   }, 150000);
 
   it('her phone: letters answered, nothing asked of the browser unless she presses, a refusal kept, a dream left at will, a night slept', async () => {
-    const { page, errors, asked } = await title();
+    const { page, errors, asked } = await title({ self: 'anji' });
     await page.context().addInitScript(() => { window.asks = 0; class N { constructor(t) { (window.shown ??= []).push(t); } static permission = 'default'; static async requestPermission() { window.asks++; N.permission = 'denied'; return 'denied'; } } Object.defineProperty(window, 'Notification', { value: N, configurable: true }); });
     await page.reload();
     await enter(page);
@@ -272,7 +273,7 @@ describe.skipIf(!browser)(`the winter in a browser${skipped(why)}`, () => {
   }, 120000);
 
   it('in her phone Back goes picture → album → home, one page at a time, with nothing touched in between', async () => {
-    const { page, errors } = await title({ w: 390, h: 844, touch: true });
+    const { page, errors } = await title({ w: 390, h: 844, touch: true, self: 'anji' });
     const px = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#ff00ff'; x.fillRect(0, 0, 32, 32); return c.toDataURL('image/jpeg'); });
     await page.evaluate((src) => localStorage.setItem('snooki-game:w1:album', JSON.stringify([{ src, id: null, t: 'لقطة', at: '' }])), px);
     const out = async () => { await enter(page); await page.click('[data-m="explore"]'); await page.waitForSelector('[data-w="pause"]'); await page.waitForFunction(() => !document.querySelector('.w-fade.is-on')); };

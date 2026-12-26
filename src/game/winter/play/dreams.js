@@ -164,7 +164,7 @@ export function addDreams(g) {
         const stop = new Promise((ok) => { awake = () => ok('woke'); });
         g.onHalt(() => awake?.());
         g.setSpace(space); sky.dream = LIGHT[id];
-        if (g.who !== 'anji') g.setWho('anji');
+        if (g.who !== 'anji') g.setWho('anji'); // hers, on a device of hers or on one that is nobody's
         here('anji', 0, -6, 0); g.me.h.feel({});
         g.cam.mode('walk', { time: 0 }); g.cam.recentre(0);
         hud.el.classList.add('is-dream'); sound.song('dream');

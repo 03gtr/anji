@@ -66,7 +66,8 @@ export function addFree(g) {
   g.leaveFree = () => { if (!g.freeOn) return; g.freeOn = false; g.needsNow(); g.phone?.close(); g.moving = null; g.photo?.(false); g.fetchStop = true; removeAll(); hud.setGoal(null); hud.meter(null); };
   /** Hands the world to the player. from: 'menu' puts everyone where they were; otherwise they stay about where a scene left them. */
   g.free = async ({ from = 'menu' } = {}) => {
-    g.reset(); g.halt(); g.lead = g.who;
+    if (from === 'activity' && g.self && g.who !== g.self) from = 'menu'; // the device changed hands during it: the village opens for whoever it is now
+    g.reset(); g.halt();
     g.keepsake = true; g.w.free = true; g.w.scene = null;
     if (from !== 'activity') {
       const last = g.story.by(g.w.done.at(-1))?.chapter;
@@ -201,7 +202,7 @@ export function addFree(g) {
   }
   const list = (title, items) => new Promise((ok) => { const s = openSheet(g, `<div class="w-page"><div class="w-head"><h2>${title}</h2><button type="button" class="w-b" data-x>رجوع</button></div><div class="w-grid">${items.map((i) => `<button type="button" class="w-it" data-v="${i.id}"><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p>${i.note ? `<small>${esc(i.note)}</small>` : ''}</button>`).join('')}</div></div>`, { title, onClose: ok }); s.el.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) s.close(b.dataset.v); if (e.target.closest('[data-x]')) s.close(); }); g.onHalt(() => s.close()); });
   g.list = list;
-  async function trips() { const v = await list('حچايات الطريق', TRIPS.map((t) => ({ ...t, note: g.w.trips[t.id] ? `صارت ${num(g.w.trips[t.id])} مرة` : '' }))); if (v) await g.play(() => trip(g, v), 'trip'); }
+  async function trips() { const v = await list('حچايات الطريق', TRIPS.filter((t) => t.with || t.who === g.who).map((t) => ({ ...t, note: g.w.trips[t.id] ? `صارت ${num(g.w.trips[t.id])} مرة` : '' }))); if (v) await g.play(() => trip(g, v), 'trip'); }
   async function board() {
     const w = g.w, M = ['', 'برونز', 'فضة', 'ذهب'];
     const v = await list('لوحة السواقة', [...TRIALS.map((t) => ({ id: t.id, title: t.title, text: t.text, note: w.best[`medal-${t.id}`] ? `أحسن نتيجة: ${M[w.best[`medal-${t.id}`]]}` : '' })), { id: 'coffee', title: 'قهوة بلا ما تنچب', text: 'توصيلة من السوگ لبيت الحديقة. النعومة أهم من السرعة.', note: w.best.coffee ? `أحسن توصيلة: ${num(w.best.coffee)}٪` : '' }]);

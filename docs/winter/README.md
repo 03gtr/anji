@@ -27,7 +27,7 @@ A 3D story inside Secret Garden, and what the first button of the title screen o
 - **Jojo** admits he "was not accurate". He gives no motive, and Anji is never pushed to accept a reading.
 - **Anji's car** has no fixed colour: the player chooses it.
 - **The family photograph** is not shipped. The player can add it from their device; it stays in that browser.
-- **Each device plays its own person** (`play/self.js`). The story is one, written with a lead for every scene; the hands are the player's own. Where the two differ the lead comes along beside, and says and does what is written. Where somebody is written to be elsewhere they walk along unseen, and are out of the picture while the scene speaks. Who a device belongs to comes from the garden of the two; without one it is asked once.
+- **Two heroes, one story** ([TWO-HEROES.md](TWO-HEROES.md)). Every chapter has a side that is his and a side that is hers, each with its own goals, hands, camera, puzzles and words. A device is one person's (`play/self.js`), named by the garden of the two or by an answer given once, never guessed; without a name no chapter opens.
 - **Reasons before questions** (`ui/first.js`). The first time, one page says what notifications and location are for. Each is asked for by a press of its own, a refusal is kept and explained, and both can be changed in the settings. «وصل» is said only when the service worker reports that a notification was shown.
 - **Arabic only**, like the rest of the game, which has no translation layer.
 

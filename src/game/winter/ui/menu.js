@@ -6,7 +6,7 @@ import { num } from './hud.js';
 import { roads } from '../world/map.js';
 import { REGION_NAMES, SITES } from '../world/places.js';
 import { local } from '../world/buildings.js';
-import { CHAPTERS, CLUES, MEMORIES } from '../story/index.js';
+import { CLUES, MEMORIES } from '../story/index.js';
 import { TALKS } from '../play/talks.js';
 import { TRIPS } from '../play/trips.js';
 import { TRIALS, MEDAL } from '../play/games.js';
@@ -25,14 +25,29 @@ export function addMenu(g) {
   let menuEl = null, orbit = null, free = null;
   const ask = (text, yes, no = 'لا') => new Promise((ok) => { const s = openSheet(g, `<div class="w-paperwrap"><div class="w-cook"><h3>${esc(text)}</h3><div class="w-row"><button type="button" class="w-b is-main" data-y>${yes}</button><button type="button" class="w-b" data-n>${no}</button></div></div></div>`, { cls: 'w-dim', title: text, onClose: (v) => ok(Boolean(v)) }); s.el.addEventListener('click', (e) => { if (e.target.closest('[data-y]')) s.close(true); if (e.target.closest('[data-n]')) s.close(false); }); });
 
+  /** The chapter that was left half way. One that is told to its end is not, whatever an older save says. */
+  const cut = () => (g.w.scene && !g.w.done.includes(g.w.scene) ? g.story.by(g.w.scene) ?? null : null);
   /** What the story has for her now: the chapter that was left half way, or the next that begins by itself. null: the rest waits in the village. */
-  const due = () => { const w = g.w, half = w.scene ? g.story.by(w.scene) : null, n = g.story.next(); return half ?? (n && !n.manual ? n : null); };
+  const due = () => { const half = cut(), n = g.story.next(); return half ?? (n && !n.manual ? n : null); };
+
+  const half = () => Boolean(cut());
+  /** Whose device this is, in words, wherever a page opens over the world. */
+  /** The buttons of a page, said to whoever plays here; a title of the story inside one is left as it is. */
+  const said = (root) => { if (g.who === 'anji') for (const b of root.querySelectorAll('.w-mi, .w-pnav .w-b, .w-head .w-b')) for (const n of b.childNodes) if (n.nodeType === 3) n.nodeValue = n.nodeValue.startsWith('عيد ') ? `عيدي${n.nodeValue.slice(3)}` : g.her(n.nodeValue); };
+  const iam = () => (g.self ? `<p class="w-iam"><i aria-hidden="true"></i>${g.self === 'anji' ? 'إنتِ أنجي على هالجهاز' : 'إنت ريان على هالجهاز'}</p>` : '');
+  /** Where the player is, what they are at, and what comes after it. */
+  function now() {
+    const s = g.running ? g.story.by(g.running) : null, n = s ? null : g.story.next(), place = g.indoors ? 'جوّه البيت' : Object.values(SITES).map((q) => [Math.hypot(q.x - g.me.x, q.z - g.me.z), q.name]).sort((a, b) => a[0] - b[0]).find(([d]) => d < 90)?.[1] ?? 'بالطريق';
+    const c = s ? g.story.chapters.findIndex((x) => x.id === s.chapter) : -1, l = s ? g.story.SCENES.filter((x) => x.chapter === s.chapter) : [];
+    const rows = [['وين', esc(place)], ['هسه', esc(hud.goal?.text ?? (s ? 'اسمع المشهد، ويكمل وحده' : g.her('ماكو شي لازم. تجوّل براحتك.')))], s ? ['الفصل', `${num(c + 1)} من ${num(g.story.chapters.length)}: ${esc(s.title)}${l.length > 1 ? ` (${num(l.findIndex((x) => x.id === s.id) + 1)} من ${num(l.length)})` : ''}`] : n ? ['بعدين', esc(n.title)] : null].filter(Boolean);
+    return `<dl class="w-now">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+  }
 
   const M = (g.menu = {
     /** Past the menu, into the story: the first screen's button and her link lead here. `after`: what opens instead once the story has nothing waiting. Where nothing can be kept the menu stays, because it says so. */
     start(after = null) {
       if (g.progress.problem || !menuEl) return undefined;
-      if (g.first.needed()) return void g.first.show().then(() => { if (!g.dead) M.start(after); });
+      if (g.first.needed()) return void g.first.show().then(() => { if (!g.dead && g.self) M.start(after); });
       if (g.progress.status === 'recovered') hud.toast('ملف الحفظ چان بيه خلل، ورجّعنا آخر نسخة سليمة.', 'hint', 6000);
       return !due() && after ? after() : void act('continue');
     },
@@ -43,40 +58,46 @@ export function addMenu(g) {
       hud.visible(false); hud.fade(false, 600);
       g.keepsake = false;
       g.home(); g.time2(17.7, 'after'); g.cells.decorate(true); g.redress();
-      // he holds the picture here; who was being played stays as it was saved
-      const played = g.w.who; g.setWho('ryan'); g.w.who = played; g.actors.anji.follow = null;
+      // the device's own person holds the picture; who was last played stays as it was saved
+      const played = g.w.who; g.setWho(g.self ?? 'ryan'); g.w.who = played; g.actors.anji.follow = g.actors.ryan.follow = null;
       g.putAt('ryan', 'garden', -9.6, 9.3, -0.5); g.putAt('anji', 'garden', -8.7, 9.7, -0.7); g.putAt('snooki', 'garden', -10.5, 9.8, -0.4); g.putAt('husky', 'garden', -7.8, 10.3, -0.9); g.facing('ryan', 'anji').catch(() => {}); g.actors.ryan.h.lookAt(g.headOf('anji')); g.actors.anji.h.lookAt(g.headOf('ryan')); g.dogStay('snooki', 'sit'); g.dogStay('husky', 'sit');
       g.settle(g.me.x, g.me.z);
       free = g.hold();
       let a = 0;
       const [cx, cz] = g.spot('garden', 0, 5), y = g.space.height(cx, cz);
-      const P = () => { const t = Math.sin(a) * 0.5, [x, z] = g.spot('garden', -12.4 + t * 2.4, 14.6 + t * 0.8); return [x, y + 1.65, z]; };
-      const [lx, lz] = g.spot('garden', -6.6, 4);
-      const tall = g.stage.height > g.stage.width; // upright phones: the words take the lower half, so the two of them stand in the upper one
-      g.cam.shot({ from: P, look: [lx, y + (tall ? 0.35 : 1.7), lz], fov: tall ? 58 : 44 }, { ease: 0 }); g.cam.cut();
+      const tall = g.stage.height > g.stage.width; // upright phones: the words take the lower half, so the two of them stand in the upper one, and nearer
+      const P = () => { const t = Math.sin(a) * 0.5, [x, z] = tall ? g.spot('garden', -10.9 + t * 1.2, 14 + t * 0.4) : g.spot('garden', -12.4 + t * 2.4, 14.6 + t * 0.8); return [x, y + 1.65, z]; };
+      const [lx, lz] = tall ? g.spot('garden', -9.1, 9.5) : g.spot('garden', -6.6, 4);
+      g.cam.shot({ from: P, look: [lx, y + (tall ? -0.15 : 1.7), lz], fov: tall ? 54 : 44 }, { ease: 0 }); g.cam.cut();
       orbit = g.each((dt) => { a += dt * 0.05; });
       sound.song('still');
+      M.draw();
+    },
+    /** The words of the opening menu. Drawn again when the device is given to somebody while it is open: her link may say who she is a moment after the menu is up. */
+    draw() {
+      if (!g.inMenu) return;
+      const was = menuEl; menuEl = null; was?.remove();
       const w = g.w, n = due(), has = g.progress.started && (w.done.length > 0 || w.scene || w.free), bad = g.progress.problem;
-      menuEl = h(`<div class="w-menu" data-keys><h1>الشتاء اللي ما نسيناه</h1><p>حكاية من الحديقة السرّية</p><nav>
-        ${has ? `<button type="button" class="w-mi" data-m="continue">كمّل<small>${esc(n ? n.title : 'القرية بالعيد')}</small></button>` : ''}
+      menuEl = h(`<div class="w-menu" data-keys><h1>الشتاء اللي ما نسيناه</h1><p>حكاية من الحديقة السرّية</p>${iam()}<nav>
+        ${has ? `<button type="button" class="w-mi" data-m="continue">كمّل<small>${esc(n ? `${half() ? 'من نص الفصل: ' : ''}${g.self ? n.title : 'فصلك الجاي'}` : 'القرية بالعيد')}</small></button>` : ''}
         <button type="button" class="w-mi" data-m="new">بداية جديدة</button><button type="button" class="w-mi" data-m="explore">تجوّل بالقرية</button>
         ${g.duo ? '<button type="button" class="w-mi" data-m="duo">حديقة أنجي<small>إلكم اثنينكم</small></button>' : ''}<button type="button" class="w-mi" data-m="journal">دفتر الحچاية</button><button type="button" class="w-mi" data-m="memories">ذكريات</button><button type="button" class="w-mi" data-m="settings">إعدادات</button><button type="button" class="w-mi" data-m="exit">رجوع لأول شاشة</button></nav>
         ${bad ? `<p class="w-warn">${bad === 'future' ? 'هذا التقدّم انحفظ بنسخة أحدث. تگدر تتجول، بس ما ينحفظ شي.' : 'الحفظ ما يشتغل على هذا المتصفح. تگدر تلعب، بس التقدّم ما يبقى.'}</p>` : g.progress.status === 'recovered' ? '<p class="w-warn">ملف الحفظ چان بيه خلل، ورجّعنا آخر نسخة سليمة.</p>' : ''}
         <footer>طرق القرية من خرائط © مساهمي OpenStreetMap. البيوت وأماكن الشغل من الخيال.</footer></div>`);
-      hud.el.append(menuEl);
+      said(menuEl); hud.el.append(menuEl);
       menuEl.addEventListener('click', (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (m) (sound.play('click'), act(m)); });
       menuEl.addEventListener('keydown', (e) => { const l = [...menuEl.querySelectorAll('.w-mi')], i = l.indexOf(document.activeElement); if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); l[(i + (e.code === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus(); } });
-      menuEl.querySelector('.w-mi').focus({ preventScroll: true });
+      if (!hud.sheets.childElementCount && !hud.el.querySelector('.w-device')) menuEl.querySelector('.w-mi').focus({ preventScroll: true });
     },
     close() { if (!menuEl) return; menuEl.remove(); menuEl = null; orbit?.(); orbit = null; free?.(); free = null; g.inMenu = false; hud.visible(true); },
     pause() {
       if (menuEl || hud.sheets.childElementCount || g.photoing) { if (g.photoing) g.photo(false); return; }
       const dream = g.dreams.on, free = g.freeOn && !dream, name = g.running ? g.story.by(g.running)?.title : null, act2 = !free && !dream && !name && g.running;
-      const s = openSheet(g, `<div class="w-page w-pause"><div class="w-head"><h2>${name ? esc(name) : dream ? 'حلم' : 'وقفة'}</h2></div><nav class="w-pnav">
+      const s = openSheet(g, `<div class="w-page w-pause"><div class="w-head"><h2>${name ? esc(name) : dream ? 'حلم' : 'وقفة'}</h2>${iam()}</div>${dream ? '' : now()}<nav class="w-pnav">
         <button type="button" class="w-b is-main" data-p="go" data-first>كمّل</button>
-        ${dream ? '<button type="button" class="w-b" data-p="wake">اصحي من الحلم</button>' : free && g.duo?.on ? `<button type="button" class="w-b" data-p="duo">حديقة أنجي</button><button type="button" class="w-b" data-p="alone">ارجع لعالمي وحدي</button><button type="button" class="w-b" data-p="photo">كاميرا</button>` : free ? `${g.duo ? '<button type="button" class="w-b" data-p="duo">حديقة أنجي: إلكم اثنينكم</button>' : ''}${g.self ? '' : `<button type="button" class="w-b" data-p="who">العب بدور ${g.who === 'ryan' ? 'أنجي' : 'ريان'}</button>`}<button type="button" class="w-b" data-p="with">${g.together ? `كل واحد لدربه` : 'امشوا سوة'}</button>${g.who === 'anji' ? `<button type="button" class="w-b" data-p="phone">التلفون</button>${g.together ? '' : '<button type="button" class="w-b" data-p="ring">دگ على ريان</button>'}` : `<button type="button" class="w-b" data-p="ring">دگ على أنجي</button>`}${g.car ? '' : `<button type="button" class="w-b" data-p="rest">${g.who === 'anji' ? 'ارجعي للبيت وارتاحي' : 'ارجع للبيت وارتاح'}</button>`}<button type="button" class="w-b" data-p="photo">كاميرا</button><button type="button" class="w-b" data-p="garage">الكراج</button><button type="button" class="w-b" data-p="paint">لون السيارات</button><button type="button" class="w-b" data-p="sky">الوقت والجو</button><button type="button" class="w-b" data-p="home">ارجع لبيت الحديقة</button>${g.story.next() && !g.story.next().manual ? '<button type="button" class="w-b" data-p="story">كمّل الحچاية</button>' : ''}` : `${g.duo?.link.bound() && !dream ? `<button type="button" class="w-b" data-p="duo">رسايل ${g.names(g.duo.link.role === 'anji' ? 'ryan' : 'anji')}</button>` : ''}${g.duo?.leads?.() || g.duo?.watch ? '' : `<button type="button" class="w-b" data-p="again">${act2 ? 'وگّف النشاط' : 'عيد المشهد من البداية'}</button>`}${act2 ? '' : '<button type="button" class="w-b" data-p="free">اطلع من المشهد وتجوّل</button>'}`}
+        ${dream ? '<button type="button" class="w-b" data-p="wake">اصحي من الحلم</button>' : free && g.duo?.on ? `<button type="button" class="w-b" data-p="duo">حديقة أنجي</button><button type="button" class="w-b" data-p="alone">ارجع لعالمي وحدي</button><button type="button" class="w-b" data-p="photo">كاميرا</button>` : free ? `${g.duo ? '<button type="button" class="w-b" data-p="duo">حديقة أنجي: إلكم اثنينكم</button>' : ''}<button type="button" class="w-b" data-p="with">${g.together ? `كل واحد لدربه` : 'امشوا سوة'}</button>${g.who === 'anji' ? `<button type="button" class="w-b" data-p="phone">التلفون</button>${g.together ? '' : '<button type="button" class="w-b" data-p="ring">دگ على ريان</button>'}` : `<button type="button" class="w-b" data-p="ring">دگ على أنجي</button>`}${g.car ? '' : `<button type="button" class="w-b" data-p="rest">${g.who === 'anji' ? 'ارجعي للبيت وارتاحي' : 'ارجع للبيت وارتاح'}</button>`}<button type="button" class="w-b" data-p="photo">كاميرا</button><button type="button" class="w-b" data-p="garage">الكراج</button><button type="button" class="w-b" data-p="paint">لون السيارات</button><button type="button" class="w-b" data-p="sky">الوقت والجو</button><button type="button" class="w-b" data-p="home">ارجع لبيت الحديقة</button>${g.story.next() && !g.story.next().manual ? '<button type="button" class="w-b" data-p="story">كمّل الحچاية</button>' : ''}` : `${g.duo?.link.bound() && !dream ? `<button type="button" class="w-b" data-p="duo">رسايل ${g.names(g.duo.link.role === 'anji' ? 'ryan' : 'anji')}</button>` : ''}${g.duo?.leads?.() ? '' : `<button type="button" class="w-b" data-p="again">${act2 ? 'وگّف النشاط' : 'عيد المشهد من البداية'}</button>`}${act2 ? '' : '<button type="button" class="w-b" data-p="free">اطلع من المشهد وتجوّل</button>'}`}
         <button type="button" class="w-b" data-p="journal">الدفتر</button><button type="button" class="w-b" data-p="map">الخريطة</button><button type="button" class="w-b" data-p="real">خريطة القوش الحقيقية (GPS)</button><button type="button" class="w-b" data-p="settings">الإعدادات</button><button type="button" class="w-b" data-p="save">احفظ</button><button type="button" class="w-b" data-p="menu">القائمة الرئيسية</button></nav>
-        <div class="w-keys">${hud.el.classList.contains('is-touch') ? 'العصا للمشي والستيرن. اضغط «ركض» مطوّل تركض، وارفع إصبعك توگف. اسحب الشاشة تباوع. قرّب وبعّد بإصبعين.' : 'WASD حركة · Shift ركض · E تفاعل · الماوس تباوع · V كاميرا · H أضوية · Space هاندبريك · Q نداء الكلاب · B تلفون · M خريطة · J دفتر · P صورة · T مساعدة · R رجّع الكاميرا'}${g.duo ? ' · N إحنا · G ثلج' : ''}</div></div>`, { title: 'وقفة' });
+        <div class="w-keys">${hud.el.classList.contains('is-touch') ? (g.who === 'anji' ? 'العصا للمشي والستيرن. اضغطي «ركض» مطوّل تركضين، وارفعي إصبعچ توگفين. اسحبي الشاشة تباوعين. قرّبي وبعّدي بإصبعين.' : 'العصا للمشي والستيرن. اضغط «ركض» مطوّل تركض، وارفع إصبعك توگف. اسحب الشاشة تباوع. قرّب وبعّد بإصبعين.') : 'WASD حركة · Shift ركض · E تفاعل · الماوس تباوع · V كاميرا · H أضوية · Space هاندبريك · Q نداء الكلاب · B تلفون · M خريطة · J دفتر · P صورة · T مساعدة · R رجّع الكاميرا'}${g.duo && !hud.el.classList.contains('is-touch') ? ' · N إحنا · G ثلج' : ''}</div></div>`, { title: 'وقفة' }); said(s.el);
       s.el.addEventListener('click', async (e) => {
         const p = e.target.closest('[data-p]')?.dataset.p;
         if (!p) return;
@@ -88,10 +109,10 @@ export function addMenu(g) {
         if (p === 'duo') g.duo.open(); if (p === 'alone') g.duo.leave(); if (p === 'real') g.realMap();
         if (p === 'garage') { if (g.garage.open) g.garage.exit(); else if (!g.indoors && g.dist(g.who, 'garden') < 45) g.garage.enter(); else if (!g.indoors) { g.way = { name: 'الكراج يم بيت الحديقة', at: g.spot('garden', 13, 8) }; g.freeGoal(); hud.toast('الكراج يم بيت الحديقة. صارت علامة.', '', 2600); } else hud.toast('اطلعوا من البيت أول.', 'hint', 2000); }
         if (p === 'wake') g.dreams.wake(); if (p === 'phone') g.phone.open(); if (p === 'ring') g.phone.call(); if (p === 'rest') g.rest('home');
-        if (p === 'who') g.switchTo(g.mate()); if (p === 'with') g.toggleTogether(); if (p === 'photo') g.photo(true);
+        if (p === 'with') g.toggleTogether(); if (p === 'photo') g.photo(true);
         if (p === 'home') { g.w.at = {}; g.w.cars = {}; for (const id of FLEET) if (g.cars[id]) g.park(id, 'garden', { shift: 9 }); if (g.indoors) g.setSpace(null); g.leaveFree(); await g.free({ from: 'menu' }); }
         if (p === 'story') g.story.from(g.story.next().id);
-        if (p === 'again') { if (act2) { const r = g.running; void r; g.stopStory(); if (!g.freeOn) await 0; } else { const id = g.running; if (id) g.story.from(id); } }
+        if (p === 'again') { if (act2) { const r = g.running; void r; g.stopStory(); if (!g.freeOn) await 0; } else { const id = g.running; if (id) g.story.again(id); } }
         if (p === 'free') { g.stopStory(); await g.free({ from: 'exit' }); }
         if (p === 'menu') { g.save(); M.open(); }
       });
@@ -121,15 +142,15 @@ export function addMenu(g) {
       const w = g.w, playing = Boolean(g.running), open = (id) => w.done.includes(id);
       const it = (t, p, o = {}) => `<${o.v ? 'button type="button"' : 'div'} class="w-it ${o.off ? 'is-off' : ''}" ${o.v ? `data-j="${o.v}"` : ''}><h3>${esc(t)}</h3><p>${esc(p)}</p>${o.n ? `<small>${esc(o.n)}</small>` : ''}</${o.v ? 'button' : 'div'}>`;
       const PAGES = {
-        story: () => `<div class="w-grid">${CHAPTERS.map((c) => { const l = g.story.SCENES.filter((s) => s.chapter === c.id), n = l.filter((s) => open(s.id)).length; return it(n ? c.title : '…', n ? c.note : 'بعدها ما صارت.', { off: !n, n: n ? `${num(n)} من ${num(l.length)}` : '' }); }).join('')}</div>${w.done.length && !playing ? `<h3 class="w-h">عيش المشهد مرة ثانية</h3><div class="w-row">${g.story.SCENES.filter((s) => open(s.id)).map((s) => `<button type="button" class="w-b" data-j="replay:${s.id}">${esc(s.title)}</button>`).join('')}</div>` : ''}<h3 class="w-h">ذكريات</h3>${memories()}`,
+        story: () => `<div class="w-grid">${g.story.chapters.map((c) => { const l = g.story.SCENES.filter((s) => s.chapter === c.id), n = l.filter((s) => open(s.id)).length; return it(n ? c.title : '…', n ? c.note : 'بعدها ما صارت.', { off: !n, n: n ? `${num(n)} من ${num(l.length)}` : '' }); }).join('')}</div>${w.done.length && !playing ? `<h3 class="w-h">عيش المشهد مرة ثانية</h3><div class="w-row">${g.story.SCENES.filter((s) => open(s.id)).map((s) => `<button type="button" class="w-b" data-j="replay:${s.id}">${esc(s.title)}</button>`).join('')}</div>` : ''}<h3 class="w-h">ذكريات</h3>${memories()}`,
         clues: () => (w.clues.length ? `<div class="w-grid">${w.clues.filter((c) => CLUES[c]).map((c, i) => it(`دليل ${num(i + 1)}`, CLUES[c])).join('')}</div>` : '<p class="w-empty">الأدلة تنكتب هنا لمن تلگيها.</p>'),
         season: () => `<div class="w-grid">${SEASON.map((s) => it(s.title, s.ok(w) ? 'خلصت' : 'بعدها', { off: !s.ok(w) })).join('')}</div><h3 class="w-h">ضيف ليلة العيد</h3><div class="w-grid">${HUNT.map((x, i) => (i <= (w.hunt.step || 0) ? it(`لغز ${num(i + 1)}`, i < (w.hunt.step || 0) ? 'انحل' : x.goal, { n: i < (w.hunt.step || 0) ? '' : 'اضغط لتلميح', v: i < (w.hunt.step || 0) ? '' : 'hunt' }) : '')).join('')}</div><h3 class="w-h">زينة ضايعة</h3><p>${num(w.items.filter((k) => k.startsWith('orn')).length)} من ${num(ORNAMENTS.length)}. متفرقة يم الأماكن المعروفة بالقرى الثلاث.</p>${Object.keys(w.gifts).length ? `<h3 class="w-h">الهدايا</h3><div class="w-grid">${Object.keys(GIFTS).filter((k) => w.gifts[k]).map((k) => it(g.names(k), GIFTS[k][String(w.gifts[k]).split('|')[0]] ?? '')).join('')}</div>` : ''}`,
-        do: () => `<h3 class="w-h">حچايات الطريق</h3><div class="w-grid">${TRIPS.map((t) => it(t.title, t.text, { v: g.freeOn && !g.indoors ? `trip:${t.id}` : '', n: w.trips[t.id] ? `صارت ${num(w.trips[t.id])} مرة` : '' })).join('')}</div><h3 class="w-h">سواقة</h3><div class="w-grid">${TRIALS.map((t) => it(t.title, t.text, { v: g.freeOn && !g.indoors ? `trial:${t.id}` : '', n: w.best[`medal-${t.id}`] ? MEDAL[w.best[`medal-${t.id}`]] : '' })).join('')}${it('قهوة بلا ما تنچب', 'توصيلة من السوگ لبيت الحديقة.', { v: g.freeOn && !g.indoors ? 'trial:coffee' : '', n: w.best.coffee ? `${num(w.best.coffee)}٪` : '' })}</div><h3 class="w-h">الكلاب</h3><div class="w-grid">${it('الكرة', 'سلة الكرات بنص الحديقة.', { n: w.best.fetch ? `أحسن جولة: ${num(w.best.fetch)} لگفة` : '' })}${['snooki', 'husky'].map((d) => it(`تدريب ${g.names(d)}`, 'يم العريشة.', { n: w.best[`train-${d}`] ? `${num(w.best[`train-${d}`])} حركات بالترتيب` : '' })).join('')}</div><h3 class="w-h">المطبخ</h3><div class="w-grid">${RECIPES.map((r) => it(r.name, r.line, { n: w.meals[r.id] ? '★'.repeat(w.meals[r.id]) : '' })).join('')}</div>${g.freeOn ? '' : '<p class="w-empty">النشاطات تبدي من التجوّل بالقرية.</p>'}`,
+        do: () => `<h3 class="w-h">حچايات الطريق</h3><div class="w-grid">${TRIPS.filter((t) => t.with || t.who === g.who).map((t) => it(t.title, t.text, { v: g.freeOn && !g.indoors ? `trip:${t.id}` : '', n: w.trips[t.id] ? `صارت ${num(w.trips[t.id])} مرة` : '' })).join('')}</div><h3 class="w-h">سواقة</h3><div class="w-grid">${TRIALS.map((t) => it(t.title, t.text, { v: g.freeOn && !g.indoors ? `trial:${t.id}` : '', n: w.best[`medal-${t.id}`] ? MEDAL[w.best[`medal-${t.id}`]] : '' })).join('')}${it('قهوة بلا ما تنچب', 'توصيلة من السوگ لبيت الحديقة.', { v: g.freeOn && !g.indoors ? 'trial:coffee' : '', n: w.best.coffee ? `${num(w.best.coffee)}٪` : '' })}</div><h3 class="w-h">الكلاب</h3><div class="w-grid">${it('الكرة', 'سلة الكرات بنص الحديقة.', { n: w.best.fetch ? `أحسن جولة: ${num(w.best.fetch)} لگفة` : '' })}${['snooki', 'husky'].map((d) => it(`تدريب ${g.names(d)}`, 'يم العريشة.', { n: w.best[`train-${d}`] ? `${num(w.best[`train-${d}`])} حركات بالترتيب` : '' })).join('')}</div><h3 class="w-h">المطبخ</h3><div class="w-grid">${RECIPES.map((r) => it(r.name, r.line, { n: w.meals[r.id] ? '★'.repeat(w.meals[r.id]) : '' })).join('')}</div>${g.freeOn ? '' : '<p class="w-empty">النشاطات تبدي من التجوّل بالقرية.</p>'}`,
         photos: () => { const l = g.album(); return `<div class="w-grid">${l.map((s, i) => `<figure class="w-photo"><img src="${esc(s.src)}" alt="${esc(s.t)}"><p>${esc(s.t)} <button type="button" class="w-del" data-j="shot:${i}" aria-label="احذف صورة ${esc(s.t)}">${ICONS.close}</button></p></figure>`).join('') || '<p class="w-empty">الألبوم فارغ. زر P أو «كاميرا» من القائمة.</p>'}</div><h3 class="w-h">لقطات تنتظر (${num(w.shots.length)} من ${num(SUBJECTS.length)})</h3><div class="w-row">${SUBJECTS.map((s) => `<span class="w-chip ${w.shots.includes(s.id) ? 'is-on' : ''}">${esc(s.title)}</span>`).join('')}</div><p>الألبوم يشيل آخر ${num(MAX_SHOTS)} صورة، وعلى هذا الجهاز بس.</p>`; },
         places: () => `<div class="w-grid">${Object.values(SITES).map((s) => (w.places.includes(s.id) ? it(s.name, REGION_NAMES[s.town], { v: g.freeOn ? `way:${s.id}` : '', n: g.freeOn ? 'حطه علامة' : '' }) : it('؟', REGION_NAMES[s.town], { off: true }))).join('')}</div><h3 class="w-h">حچي الأماكن</h3><div class="w-grid">${TALKS.map((t) => (w.seen.includes(t.id) ? it(t.title, t.lines.map((l) => `${g.names(l.s)}: ${l.t}`).join(' ')) : '')).join('') || '<p class="w-empty">اگعدوا على دچة سوة، وشوفوا شنو يصير.</p>'}</div>`,
         notes: () => `<div class="w-set"><textarea class="w-in" maxlength="400" aria-label="ملاحظة جديدة" placeholder="اكتب شي تريد تتذكره"></textarea><div><button type="button" class="w-b is-main" data-j="note">اكتبها</button></div></div><div class="w-grid" style="margin-top:14px">${w.notes.map((n, i) => `<div class="w-it"><p>${esc(n)}</p><button type="button" class="w-del" data-j="unnote:${i}" aria-label="احذف الملاحظة">${ICONS.close}</button></div>`).join('')}</div>`,
       };
-      const memories = () => `<div class="w-grid">${Object.entries(MEMORIES).map(([k, m]) => (w.memories.includes(k) ? it(m.title, m.text, { v: m.replay && !playing ? `memory:${k}` : '', n: m.replay && !playing ? 'عيشها مرة ثانية' : '' }) : it('…', 'بعدها ما صارت.', { off: true }))).join('')}</div>${w.seen.some((x) => x.startsWith('find-')) ? `<h3 class="w-h">لگيات الكلاب</h3><div class="w-grid">${FINDS.filter((f) => w.seen.includes(`find-${f.id}`)).map((f) => it(f.name, f.t)).join('')}</div>` : ''}`;
+      const memories = () => `<div class="w-grid">${Object.entries(MEMORIES).filter(([k, m]) => !m.of || m.of === (g.self ?? g.who) || w.memories.includes(k)).map(([k, m]) => (w.memories.includes(k) ? it(m.title, m.text, { v: m.replay && !playing ? `memory:${k}` : '', n: m.replay && !playing ? 'عيشها مرة ثانية' : '' }) : it('…', 'بعدها ما صارت.', { off: true }))).join('')}</div>${w.seen.some((x) => x.startsWith('find-')) ? `<h3 class="w-h">لگيات الكلاب</h3><div class="w-grid">${FINDS.filter((f) => w.seen.includes(`find-${f.id}`)).map((f) => it(f.name, f.t)).join('')}</div>` : ''}`;
       const s = openSheet(g, `<div class="w-page"><div class="w-head"><h2>دفتر الشتا</h2><button type="button" class="w-b" data-x>سد الدفتر</button></div><div class="w-tabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" class="w-tab" data-tab="${k}">${t}</button>`).join('')}</div><div class="w-body" role="tabpanel"></div></div>`, { title: 'دفتر الشتا' });
       const show = (k) => { tab = k; s.el.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === k)); s.el.querySelector('.w-body').innerHTML = PAGES[k](); };
       show(tab);
@@ -183,7 +204,7 @@ export function addMenu(g) {
     if (m === 'exit') return g.exit(); if (m === 'duo') return g.duo.open();
     if (m === 'journal') return M.journal('story'); if (m === 'memories') return M.journal('story'); if (m === 'settings') return M.settings();
     // every way into the village and the story: who plays here, and what this device may do, once and before it
-    if (g.first.needed()) { await g.first.show(); if (g.dead || !menuEl) return; }
+    if (g.first.needed()) { await g.first.show(); if (g.dead || !menuEl || !g.self) return; }
     if (m === 'new') { if (g.progress.started && (g.w.done.length || g.w.free) && !(await ask('تبدي من جديد؟ التقدّم الحالي ينحفظ نسخة منه.', 'ابدي من جديد'))) return; const c = g.w.colour; g.progress.restart(); g.w.colour = c; M.close(); return g.story.from('dawn'); }
     M.close();
     if (m === 'explore') return g.free({ from: 'menu' });

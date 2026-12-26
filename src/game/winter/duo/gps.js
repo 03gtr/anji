@@ -20,6 +20,10 @@ export const realRoads = () => roads.map((r) => ({ k: r.k, p: r.p.map(([x, z]) =
 const NAMES = { alqosh: 'القوش', sharafiya: 'الشرفية', telskof: 'تلسقف', hormizd: 'دير الربان هرمز', school: 'المدرسة', clinic: 'المركز الصحي', fuel: 'محطة الوقود', club: 'النادي', post: 'البريد', sweets: 'الحلويات', market: 'السوگ', falafel: 'الفلافل' };
 /** Public places only: no home and no workplace is on this map. */
 export const spots = () => [...Object.entries(PLACES).map(([id, p]) => ({ id, big: true, name: NAMES[id], at: fromGame(...p) })), ...Object.entries(PUBLIC_SPOTS).map(([id, p]) => ({ id, name: NAMES[id] ?? id, at: fromGame(...p) }))];
+/** How well a position is known: 'exact' may be drawn as a point; 'about' is a neighbourhood; 'rough' is a district (the network's guess, or «approximate» chosen in the phone), and is never drawn or spoken of as a point. */
+export const sharp = (acc) => (acc === null || acc === undefined ? 'about' : acc <= 60 ? 'exact' : acc <= 500 ? 'about' : 'rough');
+/** Seconds a rough first answer is still being made better, before it is said that this device gives no more. */
+export const SETTLE = 40;
 export const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const heading = (a, b) => ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'][Math.round(((Math.atan2(b[0] - a[0], a[1] - b[1]) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
 
@@ -33,12 +37,12 @@ export const askPlace = (geo = globalThis.navigator?.geolocation) => new Promise
 });
 export function createGps({ geo = globalThis.navigator?.geolocation, onChange = () => {} } = {}) {
   let id = null, turn = 0;
-  const G = { state: 'idle', at: null, start, stop };
+  const G = { state: 'idle', at: null, since: 0, start, stop, get better() { return G.state === 'on' && sharp(G.at?.acc) !== 'exact' && Date.now() - G.since < SETTLE * 1000; } };
   const set = (o) => { Object.assign(G, o); onChange(G); };
   /** Exact first. A computer, or a phone indoors, may have no satellite to ask: then once more, for whatever the device does know. */
   function start({ exact = true } = {}) {
     if (!geo) return set({ state: 'none' });
-    stop(true); if (exact) set({ state: 'asking', at: null, off: false });
+    stop(true); if (exact) set({ state: 'asking', at: null, off: false, since: Date.now() });
     const mine = ++turn, w = geo.watchPosition((p) => { // some browsers answer before they have given the watch a number
       if (turn !== mine) return;
       const { latitude: lat, longitude: lon, accuracy } = p.coords; if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;

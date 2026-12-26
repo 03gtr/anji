@@ -81,7 +81,7 @@ export function addPhone(g) {
     if (n && !w.seen.includes(`note-${n.id}`) && w.done.length) { w.seen.push(`note-${n.id}`); if (n.chapter === 'c6' && n.id === 'boxes') g.note('story', 'أحد يدگ باب الحديقة. حچاية جديدة.'); else if (n.id === 'newyear') g.note('season', 'آخر ليلة بالسنة تنتظر، من تكملون التحضيرات.'); }
     if (!w.seen.includes('note-garage')) { w.seen.push('note-garage'); g.note('activity', 'الكراج مفتوح: ست سيارات يم بيت الحديقة.'); }
     badge();
-    globalThis.navigator?.serviceWorker?.getRegistration?.().then((r) => { if (r?.waiting && !g.dead) g.note('update', 'أكو تحديث للعبة. ينزل من ترجعين للحديقة وتفتحيها من جديد.'); }).catch(() => {});
+    globalThis.navigator?.serviceWorker?.getRegistration?.().then((r) => { if (r?.waiting && !g.dead) g.note('update', g.who === 'anji' ? 'أكو تحديث للعبة. ينزل من ترجعين للحديقة وتفتحيها من جديد.' : 'أكو تحديث للعبة. ينزل من ترجع للحديقة وتفتحها من جديد.'); }).catch(() => {});
   };
 
   g.each((dt) => {
@@ -103,7 +103,7 @@ export function addPhone(g) {
     p.sent.push(l.id); p.sent = p.sent.slice(-200); if (l.id === 'g2') away = false;
     api.write(l.from, l.t, l.r);
   });
-  const vis = () => { if (document.hidden) g.alerts.away(() => { if (!g.freeOn) return null; const u = P().log.filter((m) => m.new).at(-1); if (u) return `من الحچاية: رسالة من ${g.names(u.w)} تنتظرچ.`; const n = g.story.next(); return n?.chapter === 'c6' ? `«${n.title}» تنتظرچ بالقرية.` : null; }); else { g.alerts.back(); P().seen = Date.now(); } };
+  const vis = () => { if (document.hidden) g.alerts.away(() => { if (!g.freeOn) return null; const u = g.who === 'anji' && P().log.filter((m) => m.new).at(-1); if (u) return `من الحچاية: رسالة من ${g.names(u.w)} ${g.who === 'anji' ? 'تنتظرچ' : 'تنتظرك'}.`; const n = g.story.next(); return n?.chapter === 'c6' ? `«${n.title}» ${g.who === 'anji' ? 'تنتظرچ' : 'تنتظرك'} بالقرية.` : null; }); else { g.alerts.back(); P().seen = Date.now(); } };
   document.addEventListener('visibilitychange', vis);
   const old = g.dispose; g.dispose = () => { g.alerts.back(); document.removeEventListener('visibilitychange', vis); old(); };
   addPhoneScreen(g);

@@ -78,31 +78,48 @@ describe.skipIf(!X)('two devices, together' + noPair(), () => {
     await act(R, { do: 'quit' }); await A.ev(() => window.__w.game.leave()); await R.ev(() => window.__w.game.leave()); for (const d of [R, A]) await d.until(() => !window.__w.game.me.car);
   }, 90000);
 
-  it('a chapter is played by one and seen by the other, whose save is not touched', async () => {
-    const mine = await A.ev(() => JSON.stringify([window.__w.game.w.done, window.__w.game.w.picks, window.__w.game.w.clues]));
+  it('a chapter for two is played by both at once: each their own side, hands, camera and save; one leaves and the other plays on', async () => {
+    const said = (d) => d.ev(() => { const t = document.querySelector('.w-talk'); return t.hidden ? '' : t.querySelector('p').textContent; }), hero = (d) => d.ev(() => { const g = window.__w.game; return [g.who, g.self, g.running]; });
+    const done = ['dawn', 'back', 'lanterns', 'boot', 'market']; await Promise.all([R, A].map((d) => d.ev((l) => { window.__w.game.w.done = [...l]; }, done)));
     await act(R, { do: 'plan', k: 'story', place: 'garden', id: 'dark' }); await A.until(() => window.__w.game.duo.link.doc.plan?.k === 'story'); await act(A, { do: 'answer', yes: true });
-    await A.until(() => window.__w.game.duo.watch, null, 30000); await R.until(() => window.__w.game.running === 'dark', null, 30000);
-    // the same words on both, and her eye where his picture is
-    await eventually(async () => { const [a, b] = await Promise.all([R, A].map((d) => d.ev(() => { const t = document.querySelector('.w-talk'); return t.hidden ? '' : t.querySelector('p').textContent; }))); return a.length > 8 && a === b; }, 45000);
-    await eventually(async () => { const [a, b] = await Promise.all([R, A].map((d) => d.ev(() => window.__w.game.stage.camera.position.toArray()))); return Math.hypot(...a.map((v, i) => v - b[i])) < 2.5; }, 20000);
-    expect(await A.ev(() => JSON.stringify([window.__w.game.w.done, window.__w.game.w.picks, window.__w.game.w.clues]))).toBe(mine);
-    await A.p.click('[data-d="out"]'); await A.until(() => !window.__w.game.duo.watch && window.__w.game.freeOn, null, 30000);
-    expect(await R.ev(() => window.__w.game.running)).toBe('dark'); // he plays on
-    await R.ev(async () => { const g = window.__w.game; g.stopStory(); await g.free({ from: 'exit' }); });
-    await R.until(() => window.__w.game.duo.on && window.__w.game.freeOn, null, 30000);
-  }, 180000);
+    for (const d of [R, A]) await d.until(() => window.__w.game.running === 'dark' && window.__w.game.duo.leads(), null, 30000);
+    expect(await hero(R)).toEqual(['ryan', 'ryan', 'dark']); expect(await hero(A)).toEqual(['anji', 'anji', 'dark']);
+    // the strip says of each that the other one is there, and the cameras are two
+    for (const [d, who] of [[R, 'أنجي'], [A, 'ريان']]) await d.until((n) => { const t = document.querySelector('.w-duobar b')?.textContent ?? ''; return t.startsWith(n) && !/مو على الخط|مقطوع/.test(t); }, who);
+    const free = (d) => d.until(() => { const g = window.__w.game, q = (s) => g.hud.el.querySelector(s), c = q('.w-card'); if (!c.hidden && c.classList.contains('is-on')) c.click(); (q('.w-talk.is-choice:not([hidden]) .w-opt') ?? q('.w-talk:not([hidden]):not(.is-choice) .w-line:not([hidden])'))?.click(); return g.running === 'dark' && !g.busy && !g.paused && g.hud.goal; }, null, 60000);
+    await Promise.all([free(R), free(A)]); const [r, a] = await Promise.all([R, A].map((d) => d.ev(() => window.__w.game.hud.goal.text))); expect(r).not.toBe(a);
+    const at = (d) => d.ev(() => window.__w.game.pos(window.__w.game.who)), was = await Promise.all([at(R), at(A)]); await Promise.all([R, A].map(async (d) => { await d.p.keyboard.down('KeyW'); await d.p.waitForTimeout(1500); await d.p.keyboard.up('KeyW'); })); const now = await Promise.all([at(R), at(A)]); for (const i of [0, 1]) expect(Math.hypot(now[i][0] - was[i][0], now[i][1] - was[i][1])).toBeGreaterThan(0.4);
+    await A.p.click('.w-duobar [data-d="heart"]'); await R.until(() => /قلب/.test(window.__w.game.hud.el.textContent));
+    // her line breaks: her chapter does not stop, and his goes on too; then she walks out of hers, and his is still his
+    await A.ctx.setOffline(true); await A.until(() => /مقطوع/.test(document.querySelector('.w-duobar b')?.textContent ?? ''), null, 40000); expect(await hero(A)).toEqual(['anji', 'anji', 'dark']); expect(await hero(R)).toEqual(['ryan', 'ryan', 'dark']); await A.ctx.setOffline(false); await A.until(() => window.__w.game.duo.link.state === 'on', null, 40000);
+    await A.ev(async () => { const g = window.__w.game; g.stopStory(); await g.free({ from: 'exit' }); }); await A.until(() => !window.__w.game.duo.leads() && window.__w.game.freeOn, null, 30000);
+    expect(await hero(R)).toEqual(['ryan', 'ryan', 'dark']); void said;
+    await R.ev(async () => { const g = window.__w.game; g.stopStory(); await g.free({ from: 'exit' }); }); for (const d of [R, A]) await d.until(() => window.__w.game.duo.on && window.__w.game.freeOn && !window.__w.game.duo.link.doc.scene, null, 30000);
+    for (const d of [R, A]) expect(await d.ev(() => window.__w.game.w.done)).toEqual(done);
+  }, 240000);
 
-  it('a choice belongs to the one who plays; the other can only say what they would do', async () => {
-    await act(R, { do: 'plan', k: 'story', place: 'garden', id: 'calm' }); await A.until(() => window.__w.game.duo.link.doc.plan?.k === 'story'); await act(A, { do: 'answer', yes: true });
-    const open = (d, n) => d.until((k) => document.querySelectorAll('.w-opts .w-opt').length >= k && !document.querySelector('.w-talk').hidden, n, 45000);
-    await R.p.click('.w-call.is-in button[data-a]:not([data-a=""])', { timeout: 45000 }); // on his device it is his telephone that rings
-    await R.until(() => { const l = document.querySelector('.w-talk:not([hidden]):not(.is-choice) .w-line:not([hidden])'); if (l) l.click(); return document.querySelector('.w-talk.is-choice'); }, null, 60000);
-    await open(R, 2); await open(A, 2);
-    await A.p.locator('.w-opts .w-opt').nth(1).click();
-    await R.p.waitForSelector('.w-opt.is-theirs');
-    expect(await R.p.locator('.w-opts .w-opt').count()).toBe(2); // still his to choose
-    await act(R, { do: 'end-scene' }); await A.until(() => !window.__w.game.duo.watch && window.__w.game.freeOn, null, 30000);
-    await R.ev(async () => { const g = window.__w.game; g.stopStory(); await g.free({ from: 'exit' }); }); await R.until(() => window.__w.game.duo.on && window.__w.game.freeOn, null, 30000);
+  it('one chapter is agreed on, and one is played: told to its end on both it is closed at the room, nobody is taken in again, and the line that breaks for long is not a lie on the strip', async () => {
+    // the chapter itself is cut short here (what is in it has its own check, story-check.mjs); how it opens, ends and closes is the real thing
+    const done = ['dawn', 'back', 'lanterns', 'boot', 'market'], idle = (d) => d.until(() => { const g = window.__w.game; return g.duo.on && g.freeOn && !g.busy && !g.duo.leads(); }, null, 40000);
+    const cut = (d) => d.ev((l) => { const g = window.__w.game, run = g.run; g.w.done = [...l]; window.end = null; g.run = (f, name) => (name === 'dark' || name === 'storm' ? run(async () => { window.ran = [...(window.ran ?? []), name]; window.fin = false; window.end = () => { window.fin = true; }; await g.until(() => window.fin); }, name) : run(f, name)); window.back = () => { g.run = run; }; window.ran = []; }, done);
+    const agree = async () => { await act(R, { do: 'plan', k: 'story', place: 'garden', id: 'dark' }); await A.until(() => window.__w.game.duo.link.doc.plan?.k === 'story'); await act(A, { do: 'answer', yes: true }); for (const d of [R, A]) await d.until(() => window.__w.game.running === 'dark' && window.end, null, 30000); };
+    await Promise.all([cut(R), cut(A)]); await agree();
+    await R.ev(() => window.end()); await idle(R); await A.until(() => /خلّص فصله/.test(document.querySelector('.w-duobar b')?.textContent ?? '')); expect(await A.ev(() => window.__w.game.running)).toBe('dark');
+    await A.ev(() => window.end()); await idle(A); for (const d of [R, A]) { await d.until(() => !window.__w.game.duo.link.doc.scene, null, 20000); await d.p.waitForTimeout(500); expect(await d.ev(() => [window.ran, window.__w.game.w.done])).toEqual([['dark'], [...done, 'dark']]); }
+    // both at the same moment: neither has heard of the other yet, and it is closed all the same
+    await Promise.all([cut(R), cut(A)]); await agree(); await Promise.all([R, A].map((d) => d.ev(() => window.end()))); for (const d of [R, A]) { await idle(d); await d.until(() => !window.__w.game.duo.link.doc.scene, null, 20000); expect(await d.ev(() => window.ran)).toEqual(['dark']); }
+    // left on the way is not «finished», and there is no «from the beginning» that would tear the two apart
+    await Promise.all([cut(R), cut(A)]); await agree(); await A.ev(() => window.__w.game.menu.pause()); expect(await A.p.locator('[data-p="again"]').count()).toBe(0); await A.p.click('[data-p="go"]');
+    await A.ev(async () => { const g = window.__w.game; g.stopStory(); await g.free({ from: 'exit' }); }); await R.until(() => /طلعت من الفصل/.test(document.querySelector('.w-duobar b')?.textContent ?? '')); expect(await A.ev(() => window.__w.game.w.done)).toEqual(done);
+    // the agreement is gone at the room (a long break does that): his strip says she is there, and promises nothing
+    await act(A, { do: 'end-scene' }); await R.until(() => /كل واحد يكمّل فصله/.test(document.querySelector('.w-duobar b')?.textContent ?? '')); await R.ev(() => window.end()); await idle(R); for (const d of [R, A]) await d.ev(() => window.back());
+  }, 240000);
+
+  it('the one who has not come to that chapter yet plays their own next one, and is told nothing ahead of it', async () => {
+    await R.ev(() => { window.__w.game.w.done = ['dawn', 'back', 'lanterns', 'boot', 'market', 'dark']; }); await A.ev(() => { window.__w.game.w.done = ['dawn']; });
+    await act(R, { do: 'plan', k: 'story', place: 'garden', id: 'storm' }); await A.until(() => window.__w.game.duo.link.doc.plan?.k === 'story'); await act(A, { do: 'answer', yes: true });
+    await R.until(() => window.__w.game.running === 'storm', null, 30000); await A.until(() => window.__w.game.running === 'back', null, 30000); expect(await A.ev(() => window.__w.game.who)).toBe('anji');
+    for (const d of [R, A]) await d.ev(async () => { const g = window.__w.game; g.stopStory(); await g.free({ from: 'exit' }); }); for (const d of [R, A]) await d.until(() => window.__w.game.duo.on && window.__w.game.freeOn && !window.__w.game.duo.link.doc.scene, null, 30000);
   }, 120000);
 
   it('the real map asks first, shows only what the device said, and shares only after a second yes', async () => {

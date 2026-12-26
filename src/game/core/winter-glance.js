@@ -1,34 +1,38 @@
 /**
  * What the first screen says about the winter without fetching it: whether its story was begun, and what comes next. Only read
  * here, never written. The titles are the winter's own (winter/story/index.js; tests/winter/entry.test.js keeps the two alike).
+ * A chapter the two live differently has a title for each: this device's person decides, and where nobody was named none is given.
  */
-export const WINTER_KEY = 'snooki-game:w1';
-/** [id, title, begins by itself after the one before it] */
+export const WINTER_KEY = 'snooki-game:w1', WINTER_DEVICE = 'snooki-game:winter-device';
+/** [id, title (or one for each), begins by itself after the one before it] */
 export const WINTER_SCENES = [
-  ['dawn', 'قبل الفجر', true],
+  ['dawn', { ryan: 'قبل الفجر', anji: 'ضو الحديقة' }, true],
   ['back', 'الحچاية القديمة', true],
   ['lanterns', 'ثلاثة فوانيس', true],
-  ['boot', 'رقم ١٧', true],
-  ['market', 'سوگ القوش', true],
+  ['boot', { ryan: 'رقم ١٧', anji: 'وين نعلّگهم؟' }, true],
+  ['market', { ryan: 'سوگ القوش', anji: 'أول ضو بالبيت' }, true],
   ['dark', 'انطفت القرية', true],
-  ['storm', 'بعد سنتين', true],
-  ['count', 'كلام ما يوگف', true],
-  ['jojo', 'ساحة الشرفية', true],
+  ['storm', { ryan: 'بعد سنتين', anji: 'ضو على الطريق' }, true],
+  ['count', { ryan: 'كلام ما يوگف', anji: 'شي ما انگال' }, true],
+  ['jojo', { ryan: 'ساحة الشرفية', anji: 'قبل ما يجي' }, true],
   ['weight', 'ثقل الكلام', true],
-  ['prints', 'أثر بالثلج', true],
+  ['prints', { ryan: 'صفحة الجبل', anji: 'أثر بالثلج' }, true],
   ['here', 'أني هنا', true],
   ['feast', 'البيت يضوي', true],
   ['newyear', 'آخر ليلة بالسنة', false],
-  ['boxes', 'صناديق', false],
-  ['chain', 'منو گال؟', true],
+  ['boxes', { ryan: 'ثلاث توديعات', anji: 'صناديق' }, false],
+  ['chain', { ryan: 'زفيرو ما يشتغل', anji: 'منو گال؟' }, true],
   ['calm', 'بهدوء', true],
 ];
 
 const list = (v) => (Array.isArray(v) ? v : []);
 export function winterGlance(storage) {
-  let w = null;
-  try { w = JSON.parse((storage ?? globalThis.localStorage)?.getItem(WINTER_KEY) || 'null')?.w ?? null; } catch { /* unreadable: the winter itself knows how to recover it */ }
-  const done = list(w?.done), half = WINTER_SCENES.find(([id]) => id === w?.scene), next = half ?? WINTER_SCENES.find(([id]) => !done.includes(id));
+  const read = (k) => JSON.parse((storage ?? globalThis.localStorage)?.getItem(k) || 'null');
+  let w = null, self = null;
+  try { const d = read(WINTER_DEVICE)?.self; if (d === 'ryan' || d === 'anji') self = d; } catch { /* nobody is named */ }
+  try { w = read(WINTER_KEY)?.w ?? null; } catch { /* unreadable: the winter itself knows how to recover it */ }
+  const done = list(w?.done), half = WINTER_SCENES.find(([id]) => id === w?.scene && !done.includes(id)), next = half ?? WINTER_SCENES.find(([id]) => !done.includes(id));
   const started = done.length > 0 || Boolean(half);
-  return { started, next: next && (half || next[2]) ? next[1] : null };
+  const title = next && (half || next[2]) ? next[1] : null;
+  return { started, self, next: typeof title === 'string' ? title : (title?.[self] ?? null) };
 }

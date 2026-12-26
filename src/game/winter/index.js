@@ -14,7 +14,7 @@ import { createHud } from './ui/hud.js';
 import { createProgress, createWinterSettings } from './play/save.js';
 import { createCore } from './play/core.js';
 import { addDirector } from './play/direct.js';
-import { addSelf } from './play/self.js';
+import { addPlayer } from './play/self.js';
 import { addLife } from './play/life.js';
 import { addStory } from './story/index.js';
 import { addFree } from './play/free.js';
@@ -93,7 +93,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     addDirector(g, { names });
     await addLife(g, at);
     if (gone) return;
-    addSelf(g);
+    addPlayer(g);
     addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addHelp(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g); addFirst(g);
     await addTogether(g, { pair, page: globalThis.location ? new URL('garden.html', `${globalThis.location.origin}${globalThis.location.pathname}`).href : '' }); // garden.html: vite.config.js says why
     if (gone) return core.dispose();

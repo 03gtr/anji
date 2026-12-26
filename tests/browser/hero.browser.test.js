@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Whose hands are whose: on her device Anji is the one who is played, on his Ryan, in the story, in the village and together,
- * whoever came first. And what is asked of a device the first time: who plays, notifications, the place; each by a press of
+ * whoever came first; each has a side of every chapter that is theirs, seen by a camera that is theirs. And what is asked of a device the first time: who plays, notifications, the place; each by a press of
  * its own, a refusal kept as it was given, and never asked over again. The positions are simulated; no telephone is used here.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -11,30 +11,42 @@ const X = await openPair(5274);
 beforeAll(async () => { if (X) await X.start(); }, 60000);
 afterAll(async () => { await X?.stop(); }, 60000);
 const WK = process.env.PAIR_BROWSER === 'webkit';
-const hero = (d) => d.ev(() => { const g = window.__w.game; return { who: g.who, me: g.me.id, lead: g.lead, self: g.self, saved: g.w.who }; });
+const hero = (d) => d.ev(() => { const g = window.__w.game; return { who: g.who, me: g.me.id, self: g.self, saved: g.w.who }; });
 const scene = (d, id) => d.ev((id) => { const g = window.__w.game; g.stopStory(); g.menu.close(); g.story.from(id); }, id);
 /** Presses through what is said until hands are free with something to do. */
 const hands = (d, ms = 60000) => d.until(() => { const g = window.__w.game, q = (s) => g.hud.el.querySelector(s); const c = q('.w-card'); if (!c.hidden && c.classList.contains('is-on')) c.click(); const l = q('.w-talk:not([hidden]):not(.is-choice) .w-line:not([hidden])'); if (l) l.click(); return g.running && !g.busy && g.hud.goal; }, null, ms);
 const moved = async (d) => { const at = () => d.ev(() => window.__w.game.pos(window.__w.game.who)), a = await at(); await d.p.keyboard.down('KeyW'); await d.p.waitForTimeout(1500); await d.p.keyboard.up('KeyW'); const b = await at(); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
 
 describe.skipIf(!X)('each device plays its own person' + noPair(), () => {
-  it('the dawn on her device: Anji is played and walks beside Ryan, unseen while the scene is told', async () => {
+  it('the dawn on her device is hers from the first picture: her garden, her lantern, her words, and Ryan nowhere', async () => {
     const A = await X.device('anji', { q: '&self=anji' }); await scene(A, 'dawn');
-    await hands(A); expect(await hero(A)).toEqual({ who: 'anji', me: 'anji', lead: 'ryan', self: 'anji', saved: 'anji' });
-    await A.until(() => window.__w.game.me.root.visible); expect(await A.ev(() => window.__w.game.hud.goal.text)).toBe('اصعدي شگد ما تگدرين');
-    expect(await moved(A)).toBeGreaterThan(0.7); expect(await A.ev(() => window.__w.game.dist('ryan', 'anji'))).toBeLessThan(6);
-    // the scene speaks: she is out of the picture, and Ryan is in it; then she is back beside him
-    await A.ev(() => { window.__w.game.direct(() => window.__w.game.sleep(3)).catch(() => {}); }); await A.until(() => !window.__w.game.actors.anji.root.visible && window.__w.game.actors.ryan.root.visible); await A.until(() => window.__w.game.me.root.visible && !window.__w.game.busy);
-    await A.ctx.close();
+    await A.ev(() => { window.__ryan = 0; const g = window.__w.game; g.each(() => { const r = g.actors.ryan; if (r.space === g.space.name && r.root.visible && g.running && !document.querySelector('.w-fade.is-on')) window.__ryan++; /* the opening menu, where both stand, goes out behind the black */ }); });
+    expect(await A.ev(() => window.__w.game.story.by('dawn').title)).toBe('ضو الحديقة');
+    await hands(A); expect(await hero(A)).toEqual({ who: 'anji', me: 'anji', self: 'anji', saved: 'anji' });
+    expect(await A.ev(() => window.__w.game.hud.goal.text)).toBe('اشعلي فانوس باب الحديقة'); expect(await A.ev(() => window.__w.game.me.root.visible)).toBe(true);
+    // the way of walking is taught as it is needed, and the words go once she has walked
+    await A.p.waitForSelector('.w-teach:not([hidden])'); const first = await A.p.textContent('.w-teach'); expect(first).toContain('حتى تمشين');
+    expect(await moved(A)).toBeGreaterThan(0.7); await A.p.keyboard.down('KeyW'); await A.until((t) => { const e = document.querySelector('.w-teach'); return e.hidden || e.textContent !== t; }, first); await A.p.keyboard.up('KeyW');
+    expect(await A.ev(() => { const g = window.__w.game, c = g.stage.camera.position; return Math.hypot(c.x - g.me.x, c.z - g.me.z); })).toBeLessThan(8); // the camera is hers
+    expect(await A.ev(() => window.__ryan)).toBe(0); await A.ctx.close();
   }, 120000);
-  it('the dawn on his device: Ryan is played, and Anji is not there', async () => {
+  it('the dawn on his device is his: the road, the breath, the stones, and Anji nowhere', async () => {
     const R = await X.device('ryan', { q: '&self=ryan' }); await scene(R, 'dawn'); await hands(R);
-    expect(await hero(R)).toEqual({ who: 'ryan', me: 'ryan', lead: 'ryan', self: 'ryan', saved: 'ryan' }); expect(await R.ev(() => window.__w.game.tied)).toBe(false);
-    expect(await R.ev(() => window.__w.game.hud.goal.text)).toBe('اصعد شگد ما تگدر'); expect(await moved(R)).toBeGreaterThan(0.7);
-    // and an evening that is Anji's is played by him beside her
-    await scene(R, 'boxes'); await hands(R); expect(await hero(R)).toMatchObject({ who: 'ryan', lead: 'anji' }); expect(await moved(R)).toBeGreaterThan(0.3);
+    expect(await hero(R)).toEqual({ who: 'ryan', me: 'ryan', self: 'ryan', saved: 'ryan' }); expect(await R.ev(() => window.__w.game.story.by('dawn').title)).toBe('قبل الفجر');
+    expect(await R.ev(() => window.__w.game.hud.goal.text)).toBe('اصعد درب المطل، شگد ما تگدر'); expect(await R.ev(() => window.__w.game.actors.anji.space)).toBe('away'); expect(await moved(R)).toBeGreaterThan(0.7);
     await R.ctx.close();
   }, 120000);
+  it('nobody’s story opens on a device nobody was named on: it asks who plays, and without an answer nothing begins', async () => {
+    const D = await X.device('nobody'); expect(await D.ev(() => window.__w.game.self)).toBe(null);
+    // the opening menu calls no chapter by one person's name, and says who it is as soon as the device is given to somebody
+    const menu = () => D.ev(() => { const g = window.__w.game; return [document.querySelector('.w-iam')?.textContent ?? '', document.querySelector('.w-menu .w-mi small').textContent, document.querySelectorAll('.w-menu').length, g.who]; });
+    await D.ev(() => { const g = window.__w.game; g.w.done = ['dawn', 'back', 'lanterns']; g.progress.started = true; g.menu.draw(); }); expect((await menu()).slice(0, 3)).toEqual(['', 'فصلك الجاي', 1]);
+    await D.ev(() => window.__w.game.setSelf('anji')); expect(await menu()).toEqual(['إنتِ أنجي على هالجهاز', 'وين نعلّگهم؟', 1, 'anji']);
+    await D.ev(() => { const g = window.__w.game; g.setSelf(null); g.w.done = []; });
+    await D.ev(() => { const g = window.__w.game; g.menu.close(); g.safe(g.story.from('dawn')); }); await D.p.waitForSelector('[data-self="anji"]'); expect(await D.p.locator('[data-self]').count()).toBe(2);
+    expect(await D.ev(() => [window.__w.game.running, window.__w.game.w.scene, window.__w.game.w.done.length])).toEqual([null, null, 0]);
+    await D.p.click('[data-self="anji"]'); await D.p.locator('.w-firstgo [data-x]').click({ timeout: 4000 }).catch(() => {}); await D.until(() => window.__w.game.running === 'dawn'); expect(await hero(D)).toMatchObject({ who: 'anji', self: 'anji' }); await D.ctx.close();
+  }, 90000);
   it('her telephone is seen in her hand, then it is the screen, in the middle of a chapter too, and nothing there calls anybody into the scene', async () => {
     for (const [w, h] of [[390, 760], [844, 390], [1100, 640]]) {
       const A = await X.device(`anji ${w}`, { w, h, q: '&self=anji' }); await A.ev(() => { const g = window.__w.game; g.w.done = ['dawn', 'back']; }); await scene(A, 'lanterns'); await hands(A); await A.p.waitForSelector('.w-phb:not([hidden])');
@@ -49,34 +61,43 @@ describe.skipIf(!X)('each device plays its own person' + noPair(), () => {
   it('who plays is changed in the settings of the open village: done when the page is shut, or when they are out of the car', async () => {
     const D = await X.device('changes', { q: '&self=anji' }); const pick = async (id) => { await D.ev(() => window.__w.game.menu.settings()); await D.p.selectOption('[data-self1]', id); await D.p.locator('.w-sheet [data-x]').last().click(); };
     await D.ev(() => { const g = window.__w.game; g.w.done = ['dawn']; g.menu.close(); return g.free(); }); await D.until(() => window.__w.game.freeOn && !window.__w.game.busy); expect(await hero(D)).toMatchObject({ who: 'anji', self: 'anji' });
-    await pick('ryan'); await D.until(() => window.__w.game.who === 'ryan' && !window.__w.game.busy); expect(await hero(D)).toEqual({ who: 'ryan', me: 'ryan', lead: 'ryan', self: 'ryan', saved: 'ryan' }); expect(await moved(D)).toBeGreaterThan(0.5);
+    await pick('ryan'); await D.until(() => window.__w.game.who === 'ryan' && !window.__w.game.busy); expect(await hero(D)).toEqual({ who: 'ryan', me: 'ryan', self: 'ryan', saved: 'ryan' }); expect(await moved(D)).toBeGreaterThan(0.5);
     await D.ev(async () => { const g = window.__w.game; await g.enter('ryan', 'zefiro', 'driver', { quick: true }); }); await D.until(() => window.__w.game.car && !window.__w.game.busy); await pick('anji'); await D.p.waitForTimeout(600); expect((await hero(D)).who).toBe('ryan');
     await D.ev(() => { window.__w.game.leave(); }); await D.until(() => window.__w.game.who === 'anji' && !window.__w.game.me.car && !window.__w.game.busy); expect(await moved(D)).toBeGreaterThan(0.5); await D.ctx.close();
   }, 120000);
+  it('changed in the middle of an activity, or of a dream: the village opens for the new person, and the dream is dreamt to its end first', async () => {
+    const D = await X.device('hands', { w: 900, h: 560 }); await D.ev(async () => { const g = window.__w.game; g.setSelf('ryan'); g.w.done = ['dawn']; g.menu.close(); await g.free({ from: 'menu' }); }); await D.until(() => window.__w.game.freeOn && !window.__w.game.busy);
+    await D.ev(() => { const g = window.__w.game; window.played = g.play(() => g.until(() => false), 'trip'); }); await D.until(() => window.__w.game.running === 'trip'); await D.ev(() => window.__w.game.setSelf('anji'));
+    await D.until(() => window.__w.game.freeOn && !window.__w.game.busy && !window.__w.game.running, null, 40000); await D.p.waitForTimeout(600); expect(await D.ev(() => { const g = window.__w.game; return [g.who, g.self, g.w.who]; })).toEqual(['anji', 'anji', 'anji']);
+    await D.ev(() => { window.__w.game.dreams.play('road').catch(() => {}); }); await D.until(() => window.__w.game.space.name === 'dream' && !window.__w.game.busy, null, 40000); await D.ev(() => window.__w.game.setSelf('ryan')); await D.p.waitForTimeout(900);
+    expect(await D.ev(() => { const g = window.__w.game; return [g.space.name, Boolean(g.dreams.on), g.who]; })).toEqual(['dream', true, 'anji']); await D.p.keyboard.press('Escape'); await D.p.click('[data-p="wake"]'); await D.until(() => window.__w.game.space.name === 'world' && window.__w.game.who === 'ryan' && window.__w.game.freeOn, null, 40000); await D.ctx.close();
+  }, 180000);
+
   it('a chapter that is left while her call rings on his device rings no more', async () => {
     const R = await X.device('left', { q: '&self=ryan' }); await scene(R, 'calm'); await R.p.waitForSelector('.w-call.is-in', { timeout: 60000 });
     await R.ev(() => window.__w.game.stopStory()); expect(await R.p.locator('.w-call').count()).toBe(0);
     // twenty seconds of the game's own time: the next ring would have come after six
     expect(await R.ev(async () => { const g = window.__w.game; let rang = 0; for (let i = 0; i < 400; i++) { g.update(0.05); await Promise.resolve(); if (i % 20 === 0) await new Promise((r) => setTimeout(r)); if (g.hud.el.querySelector('.w-call')) rang++; } return rang; })).toBe(0); await R.ctx.close();
   }, 120000);
-  it('every chapter that is continued from the menu gives the camera back with the hands', async () => {
-    // «calm» is not among them: Anji sits and rings him there, and the wide picture is the scene's own
+  for (const self of ['anji', 'ryan']) it(`every chapter that is continued from the menu gives the camera back with the hands: ${self}`, async () => {
+    // «calm» is not among them: she sits and rings him there, and the wide picture is the scene's own
     const all = ['dawn', 'back', 'lanterns', 'boot', 'market', 'dark', 'storm', 'count', 'jojo', 'weight', 'prints', 'here', 'feast', 'newyear', 'boxes', 'chain'], stuck = [];
-    const D = await X.device('continues', { q: '&self=anji' });
+    const D = await X.device('continues', { q: `&self=${self}` });
     await D.ev(() => { const g = window.__w.game, up = g.update.bind(g), q = (s) => g.hud.el.querySelector(s); g.update = (dt) => { for (let i = 0; i < 3; i++) up(dt); };
       setInterval(() => { const c = q('.w-card'); if (!c.hidden && c.classList.contains('is-on')) c.click(); (q('.w-talk.is-choice:not([hidden]) .w-opt') ?? q('.w-talk:not([hidden]):not(.is-choice) .w-line:not([hidden])') ?? g.hud.sheets.lastElementChild?.querySelector('[data-v],[data-done]'))?.click(); }, 120); });
     for (const id of all) {
       await D.ev(([id, done]) => { const g = window.__w.game; if (!g.inMenu) g.menu.open(); g.w.done = done; window.__free = 0; }, [id, all.slice(0, all.indexOf(id))]); await scene(D, id);
       // free for a while, not for the moment between two pictures
       await D.until((id) => { const g = window.__w.game; if (g.running !== id || g.busy || g.paused || !(g.hud.goal || g.car || [...g.things.keys()].some((k) => !/^car/.test(k)))) { window.__free = 0; return false; } window.__free ||= g.time; return g.time - window.__free > 4; }, id, 60000).catch((e) => { throw new Error(`${id}: ${e.message}`); });
-      if (await D.ev(() => window.__w.game.cam.directed)) stuck.push(id); expect((await hero(D)).who, id).toBe('anji');
+      if (await D.ev(() => window.__w.game.cam.directed)) stuck.push(id); expect(await hero(D), id).toMatchObject({ who: self, me: self });
     }
     expect(stuck).toEqual([]); await D.ctx.close();
   }, 400000);
-  it('a page opened far from the one the scene is about hides nobody', async () => {
-    const A = await X.device('far', { q: '&self=anji' }); await A.ev(() => { window.__w.game.w.done = ['dawn', 'back']; }); await scene(A, 'lanterns'); await hands(A);
-    expect(await A.ev(() => { const g = window.__w.game, [x, z] = g.pos('ryan'); g.put('anji', x + 45, z, 0); g.menu.pause(); for (let i = 0; i < 5; i++) g.update(0.03); return { unseen: g.unseen, far: g.dist('ryan', 'anji') > 30 }; })).toEqual({ unseen: false, far: true }); await A.ctx.close();
-  }, 90000);
+  it('changing who plays in the middle of a chapter begins it again on the right side, and touches nothing that was finished', async () => {
+    const D = await X.device('mid', { q: '&self=ryan' }); await D.ev(() => { window.__w.game.w.done = ['dawn', 'back', 'lanterns']; }); await scene(D, 'boot'); await hands(D); const his = await D.ev(() => window.__w.game.hud.goal.text);
+    await D.ev(() => window.__w.game.menu.settings()); await D.p.selectOption('[data-self1]', 'anji'); await D.p.locator('.w-sheet [data-x]').last().click();
+    await D.until(() => window.__w.game.who === 'anji' && window.__w.game.running === 'boot'); await hands(D); expect(await hero(D)).toEqual({ who: 'anji', me: 'anji', self: 'anji', saved: 'anji' }); expect(await D.ev(() => window.__w.game.hud.goal.text)).not.toBe(his); expect(await D.ev(() => window.__w.game.w.done)).toEqual(['dawn', 'back', 'lanterns']); await D.ctx.close();
+  }, 120000);
   it('two devices, whoever comes first: nobody is swapped, both can move, and both keep their own after a chapter begins', async () => {
     const [R, A] = await X.pair(); for (const [d, id] of [[R, 'ryan'], [A, 'anji']]) await d.until((id) => window.__w.game.self === id, id);
     await A.ev(() => window.__w.game.duo.enter()); await A.until(() => window.__w.game.duo.on && window.__w.game.freeOn); await R.ev(() => window.__w.game.duo.enter()); for (const d of [R, A]) await d.until(() => window.__w.game.duo.there() && window.__w.game.freeOn);

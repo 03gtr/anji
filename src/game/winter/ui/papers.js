@@ -52,17 +52,17 @@ export function against(g, { title, says, finds, pairs, why, hints }) {
   return new Promise((ok) => {
     let sel = null, miss = 0;
     const got = new Set();
-    const el = h(`<div class="w-page"><div class="w-head"><h2>${esc(title)}</h2><div class="w-row" data-assist><button type="button" class="w-b" data-later>أرجعلها بعدين</button></div></div><p class="w-pnote" role="status">اختار كلام انگال، وبعدين الشي اللي ما يگدر يوگف ويّاه.</p><div class="w-pair"><div><h3 class="w-h">انگال</h3><div class="w-col" data-side="s">${says.map((s) => `<button type="button" class="w-it" data-s="${s.id}" aria-pressed="false"><small>${esc(s.by)}</small><p>«${esc(s.t)}»</p></button>`).join('')}</div></div><div><h3 class="w-h">انلگى</h3><div class="w-col">${finds.map((f) => `<button type="button" class="w-it" data-f="${f.id}"><p>${esc(f.t)}</p></button>`).join('')}</div></div></div></div>`);
+    const el = h(`<div class="w-page"><div class="w-head"><h2>${esc(title)}</h2><div class="w-row" data-assist><button type="button" class="w-b" data-later>أرجعلها بعدين</button></div></div><p class="w-pnote" role="status">${g.her('اختار كلام انگال، وبعدين الشي اللي ما يگدر يوگف ويّاه.')}</p><div class="w-pair"><div><h3 class="w-h">انگال</h3><div class="w-col" data-side="s">${says.map((s) => `<button type="button" class="w-it" data-s="${s.id}" aria-pressed="false"><small>${esc(s.by)}</small><p>«${esc(s.t)}»</p></button>`).join('')}</div></div><div><h3 class="w-h">انلگى</h3><div class="w-col">${finds.map((f) => `<button type="button" class="w-it" data-f="${f.id}"><p>${esc(f.t)}</p></button>`).join('')}</div></div></div></div>`);
     const s = openSheet(g, el, { cls: 'w-dim', onClose: (v) => ok(Boolean(v)) });
     const note = el.querySelector('.w-pnote');
-    const left = () => says.find((x) => !got.has(x.id)), spare = assist(el, note, ['خذها كلمة كلمة: كل كلام، شنو الشي اللي لازم يكون موجود لو صدگ؟ وشنو لگينا بداله؟', hints[says[0].id]?.at(-1) ?? 'ابدي بأوضح كلام.', () => { const x = left(); if (!x) return; el.querySelector(`[data-s="${x.id}"]`).click(); el.querySelector(`[data-f="${pairs[x.id]}"]`).click(); }]);
+    const left = () => says.find((x) => !got.has(x.id)), spare = assist(el, note, [g.her('خذها كلمة كلمة: كل كلام، شنو الشي اللي لازم يكون موجود لو صدگ؟ وشنو لگينا بداله؟'), hints[says[0].id]?.at(-1) ?? 'ابدي بأوضح كلام.', () => { const x = left(); if (!x) return; el.querySelector(`[data-s="${x.id}"]`).click(); el.querySelector(`[data-f="${pairs[x.id]}"]`).click(); }]);
     void spare;
     el.addEventListener('click', (e) => {
       if (e.target.closest('[data-later]')) return s.close(false);
       const a = e.target.closest('[data-s]'), b = e.target.closest('[data-f]');
       if (a && !a.disabled) { sel = a; el.querySelectorAll('[data-s]').forEach((x) => { x.classList.toggle('is-on', x === a); x.setAttribute('aria-pressed', x === a); }); g.sound.play('click'); note.textContent = 'وهسه: شنو من اللي لگيته يكذّبه؟'; }
       if (b && !b.disabled) {
-        if (!sel) { note.textContent = 'اختار الكلام أول.'; return; }
+        if (!sel) { note.textContent = g.her('اختار الكلام أول.'); return; }
         const id = sel.dataset.s;
         if (pairs[id] === b.dataset.f) {
           got.add(id); sel.disabled = b.disabled = true; sel.classList.remove('is-on'); sel.classList.add('is-done'); b.classList.add('is-done'); sel = null;
