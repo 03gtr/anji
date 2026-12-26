@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { offlinePlugin } from './build/offline-plugin.js';
+import { modelPlugin } from './build/model-pack.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -51,6 +52,14 @@ const gardenPlugin = {
   },
 };
 
+// Every browser that can run the game (it is made of modules) reads .woff2. The .woff beside each face was downloaded for
+// offline play by all of them and opened by none.
+const fontsPlugin = {
+  name: 'secret-garden-fonts',
+  enforce: 'pre',
+  transform: (code, id) => (/@fontsource[\\/].*\.css$/.test(id.split('?')[0]) ? { code: code.replace(/,\s*url\([^)]*\.woff\)\s*format\(['"]woff['"]\)/g, ''), map: null } : null),
+};
+
 // Private owner content (private-art/, private/memories.json) is bundled only
 // by the dev server and `npm run build:private` (--mode private). Tests and the
 // normal build get an empty module, so a public build cannot leak it.
@@ -63,7 +72,7 @@ export default defineConfig(({ command, mode }) => ({
   base: './',
   define: { __PAIR__: JSON.stringify(PAIR) },
   resolve: { alias: { '@private-sources': privateSources(command, mode) } },
-  plugins: [cspPlugin, gardenPlugin, offlinePlugin()],
+  plugins: [modelPlugin(), fontsPlugin, cspPlugin, gardenPlugin, offlinePlugin()],
   build: {
     outDir: 'dist',
     assetsInlineLimit: 4096,

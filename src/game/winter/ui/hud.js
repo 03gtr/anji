@@ -1,5 +1,6 @@
 /** What lies over the picture: the aim, the small map, the prompt, the dials, the thumbs' controls, words and curtains. */
 import { h, esc, ICONS } from '../../ui/dom.js';
+import { clicksForSecondFinger } from '../../core/second-finger.js';
 import { PHONE_ICON } from './icons.js';
 import { WORDS } from '../play/day.js';
 import { roads, route, pathLength } from '../world/map.js';
@@ -30,7 +31,7 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
       <button type="button" class="w-prompt" data-w="act" hidden><kbd>E</kbd><span></span></button>
       <div class="w-touch">
         <div class="w-stick" aria-hidden="true"><i></i></div>
-        <div class="w-pads w-walkpads"><button type="button" class="w-pad" data-w="dog" aria-label="نداء الكلاب">نداء</button><button type="button" class="w-pad w-pad-big" data-w="act" aria-label="تفاعل">${ICONS.hand}</button></div>
+        <div class="w-pads w-walkpads"><button type="button" class="w-pad w-run" data-p="run" aria-label="ركض: اضغط مطوّل">${ICONS.run}<span>ركض</span></button><button type="button" class="w-pad" data-w="dog" aria-label="نداء الكلاب">نداء</button><button type="button" class="w-pad w-pad-big" data-w="act" aria-label="تفاعل">${ICONS.hand}</button></div>
         <div class="w-pads w-carpads"><button type="button" class="w-pad" data-w="camera" aria-label="الكاميرا">${CAM}</button><button type="button" class="w-pad" data-w="lights" aria-label="الأضوية">${LAMP}</button><button type="button" class="w-pad" data-p="hand" aria-label="هاندبريك">${HAND}</button><button type="button" class="w-pad" data-w="act" aria-label="تفاعل">${ICONS.hand}</button><button type="button" class="w-pad w-brake" data-p="brake" aria-label="بريك">بريك</button><button type="button" class="w-pad w-gas" data-p="gas" aria-label="بنزين">بنزين</button></div>
       </div>
     </div>
@@ -47,7 +48,8 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
   const $ = (s) => el.querySelector(s);
   const hud = $('.w-hud'), goalEl = $('.w-goal'), prompt = $('.w-prompt'), speed = $('.w-speed'), mark = $('.w-mark'), mapC = $('.w-map canvas'), fadeEl = $('.w-fade'), talk = $('.w-talk'), sub = $('.w-sub'), sheets = $('.w-sheets');
   controls.bindStick($('.w-stick'), $('.w-stick i'));
-  el.querySelectorAll('[data-p]').forEach((b) => controls.bindPedal(b, b.dataset.p));
+  el.querySelectorAll('[data-p]').forEach((b) => controls.bindPedal(b, b.dataset.p, { turns: b.dataset.p === 'run' }));
+  clicksForSecondFinger(hud, (t, e, f, o) => t.addEventListener(e, f, o), (t) => t.closest?.('button:not([data-p])'));
   hud.addEventListener('click', (e) => { const w = e.target.closest('[data-w]')?.dataset.w; if (w) { if (e.detail) e.target.closest('button')?.blur(); controls.fire(w); } }); // pressed by hand: the space bar goes back to being the handbrake
   const touch = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
   el.classList.toggle('is-touch', touch);
@@ -70,6 +72,8 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
     badge(n) { const e = $('.w-phb em'); e.hidden = !n; e.textContent = num(n); $('.w-phb').setAttribute('aria-label', n ? `تلفون أنجي، ${num(n)} جديد` : 'تلفون أنجي'); },
     need(c) { const b = $('.w-needb'); b.hidden = !c; if (c) b.textContent = WORDS[c.k][c.level]; },
     prompt(t) { if (t && t !== prompt.querySelector('span').textContent) aloud(t); prompt.hidden = !t; el.classList.toggle('can-act', Boolean(t)); if (t) prompt.querySelector('span').textContent = t; },
+    /** A story that slows the walk (g.pace) takes running away for a while: the button says so. */
+    slow(on) { if (on === el.classList.contains('is-slow')) return; el.classList.toggle('is-slow', on); $('.w-run').setAttribute('aria-disabled', String(on)); },
     drive(on) { driving = on; speed.hidden = !on; el.classList.toggle('is-driving', on); },
     place(name, big = false) { const p = $('.w-place'); p.className = `w-place${big ? ' is-big' : ''}`; p.textContent = name; void p.offsetWidth; p.classList.add('is-on'); clearTimeout(placeT); placeT = setTimeout(() => p.classList.remove('is-on'), 3500); },
     toast(text, kind = '', ms = 3400) { const t = h(`<div class="w-toast ${kind ? `is-${kind}` : ''}">${esc(text)}</div>`); $('.w-toasts').append(t); while ($('.w-toasts').children.length > 3) $('.w-toasts').firstElementChild.remove(); setTimeout(() => { t.classList.add('is-out'); setTimeout(() => t.remove(), 420); }, ms); },
@@ -127,6 +131,7 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
     update(g) {
       if (sub.hidden === false && performance.now() > subT) sub.hidden = true;
       if (hud.hidden) return;
+      api.slow(g.pace < 1);
       const ph = $('.w-phb'), has = Boolean(g.freeOn && g.who === 'anji' && !g.asleep); if (ph.hidden === has) ph.hidden = !has;
       const me = g.me;
       if (!me) return;

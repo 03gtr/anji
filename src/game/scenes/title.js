@@ -1,7 +1,8 @@
 /**
  * Title screen: a cinematic garden (art/title-scene.js) behind everything,
  * Anji and Snooki in front of the open gate with roses at their feet, and
- * the title + actions. The owner's painted key art replaces the two
+ * the title + actions: the first button is always the winter, the story being told now; what came before it waits in
+ * «الحچايات السابقة» (ui/archive.js). The owner's painted key art replaces the two
  * characters when it is present locally (private builds only). Also the
  * "installation" screen: it shows real progress while the game is saved
  * for offline play.
@@ -14,14 +15,14 @@ import { anjiPortrait } from '../characters/anji.js';
 import { snookiPortrait } from '../characters/snooki.js';
 import { titleBackdrop, titleRoses } from '../art/title-scene.js';
 import { offlineText } from '../core/sw-client.js';
-import { openSettings, confirmBox } from '../ui/menus.js';
-import { currentObjective } from '../data/chapters.js';
+import { openSettings } from '../ui/menus.js';
+import { openArchive } from '../ui/archive.js';
 
 export function createTitle(app, { message } = {}) {
   const { game, saves, scope } = app;
+  const winter = app.winterGlance();
   const hero = painted('hero-anji-snooki');
   const logo = painted('title-logo');
-  const started = game.flag('intro-done');
   const cast = `<div class="title-cast">
           <div class="cast-anji">${anjiPortrait({ expr: 'smile', outfit: game.state.cosmetics.anjiOutfit, bow: game.state.cosmetics.anjiBow })}</div>
           <div class="cast-snooki">${snookiPortrait({ expr: 'happy' })}</div>
@@ -41,9 +42,10 @@ export function createTitle(app, { message } = {}) {
         <p class="title-sub">حكاية غامضة، مضحكة، ومليانة ورد أزرق.</p>
         ${message ? `<p class="title-message" role="status">${esc(message)}</p>` : ''}
         <div class="stack title-actions">
-          ${started ? `<button type="button" class="btn btn-primary btn-big" data-act="continue">كمّلي المغامرة</button><p class="title-objective">${esc(currentObjective(game).text)}</p>` : ''}
-          <button type="button" class="btn ${started ? 'btn-ghost' : 'btn-primary btn-big'}" data-act="new">${started ? 'مغامرة جديدة' : 'ابدي المغامرة'}</button>
-          <button type="button" class="btn btn-ghost" data-act="winter">❄️ الشتاء اللي ما نسيناه</button>
+          <button type="button" class="btn btn-primary btn-big" data-act="play">${winter.started ? 'كمّلي المغامرة' : 'ابدي المغامرة'}</button>
+          <p class="title-objective">❄️ الشتاء اللي ما نسيناه${winter.next ? `: «${esc(winter.next)}»` : ''}</p>
+          <button type="button" class="btn btn-ghost" data-act="winter">قائمة الشتا: تجوّل ودفتر وصور</button>
+          <button type="button" class="btn btn-ghost" data-act="archive">الحچايات السابقة</button>
           <button type="button" class="btn btn-ghost" data-act="settings">⚙️ الإعدادات</button>
         </div>
         <p class="offline-line" aria-live="polite"></p>
@@ -67,23 +69,10 @@ export function createTitle(app, { message } = {}) {
     if (!act) return;
     app.audio.unlock();
     app.audio.play('tap');
-    if (act === 'continue') {
-      const loc = game.resumeLocation(); // a Season 2 place when she was last there
-      app.go(loc.scene || 'garden', { spawnX: loc.x ?? undefined });
-    } else if (act === 'new') {
-      if (started) {
-        const ok = await confirmBox(app, {
-          title: 'مغامرة جديدة؟',
-          text: 'راح يبدي كل شي من الأول وينمسح التقدم الحالي. (تگدرين تاخذين نسخة احتياطية من الإعدادات.)',
-          yes: 'ابدي من جديد',
-          danger: true,
-        });
-        if (!ok) return;
-      }
-      app.newGame();
-    } else if (act === 'winter') {
-      await app.winter();
-    } else if (act === 'settings') openSettings(app);
+    if (act === 'play') await app.winter({ play: true });
+    else if (act === 'winter') await app.winter();
+    else if (act === 'archive') openArchive(app);
+    else if (act === 'settings') openSettings(app);
   });
 
   return {

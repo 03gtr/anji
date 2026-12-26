@@ -30,7 +30,7 @@ const device = async (name, at = page) => {
   await p.goto(at); return { ctx, p };
 };
 try {
-  const R = await device('ryan'); await R.p.getByRole('button', { name: /الشتاء اللي ما نسيناه/ }).first().click();
+  const R = await device('ryan'); await R.p.click('[data-act="winter"]', { timeout: 60000 });
   await R.p.waitForSelector('[data-m="duo"]', { timeout: 60000 }); await R.p.reload(); // the front page again: his way in is hidden in the game's settings
   const settings = async (d) => { await d.p.click('[data-act="settings"]', { timeout: 60000 }); await d.p.waitForSelector('[data-made]'); await d.p.waitForTimeout(300); }, row = (d) => d.p.isVisible('[data-panel]');
   await settings(R); ok('nobody’s device is shown a panel', !(await row(R))); for (let i = 0; i < 5; i++) await R.p.click('[data-made]', { delay: 10 });
@@ -39,17 +39,17 @@ try {
   // he closes his game, and a week goes by before she opens it
   await R.p.goto('about:blank'); ahead += 8 * DAY;
   const SAVE = JSON.stringify({ v: 3, createdAt: 1, rev: 7, flags: { mine: 1 }, collected: ['a', 'b'], journal: [], seen: [], records: {}, inventory: {} }), seed = (d) => d.ctx.addInitScript((s) => { if (location.protocol !== 'about:' && !localStorage.getItem('snooki-game:save')) localStorage.setItem('snooki-game:save', s); }, SAVE), saved = async (d) => { const s = JSON.parse(await d.p.evaluate(() => localStorage.getItem('snooki-game:save'))); return s.flags.mine === 1 && s.collected.join() === 'a,b'; };
-  /** In the garden: no page before it, nothing pressed. */
-  const inside = (d) => d.p.waitForFunction(() => /مو هنا|م$/.test(document.querySelector('.w-duochip span')?.textContent ?? '') && !document.querySelector('.w-device'), null, { timeout: 60000 }).then(() => true);
+  /** In the winter's story: its first scene, no page before it, nothing pressed. */
+  const inside = (d) => d.p.waitForFunction(() => JSON.parse(localStorage.getItem('snooki-game:w1') || 'null')?.w?.scene === 'dawn' && document.querySelector('.w-canvas') && !document.querySelector('.w-menu') && !document.querySelector('.w-device'), null, { timeout: 60000 }).then(() => true, () => false);
   const her = async (name) => { const d = await device(name, 'about:blank'); await seed(d); await d.p.goto(link); return d; };
-  const A = await her('anji'); ok('she opens it, a week later and with his game closed: the garden opens, and she pressed nothing', await inside(A));
+  const A = await her('anji'); ok('she opens it, a week later and with his game closed: her winter begins, and she pressed nothing', await inside(A));
   ok('the secret has left the address bar', !A.p.url().includes('sg-')); ok('the game she had on the phone is as it was', await saved(A));
   await A.p.goto('about:blank'); await A.p.goto(link); ok('the same link again on the same phone: the garden', await inside(A));
-  const B = await her('anji, another phone'); ok('and on another phone of hers', await inside(B)); await B.ctx.close(); await A.p.goto('about:blank'); await A.p.goto(link); ok('and back on the first', await inside(A));
+  const B = await her('anji, another phone'); ok('and on another phone of hers, which found the sealed copy and asks about it first', await B.p.waitForSelector('[data-a="askcopynew"]', { timeout: 60000 }).then(() => true, () => false)); await B.p.click('[data-a="askcopynew"]'); await B.p.click('[data-a="copynew"]'); ok('and then begins there too', await inside(B)); await B.ctx.close(); await A.p.goto('about:blank'); await A.p.goto(link); ok('and back on the first', await inside(A));
   const V = await device('a visitor', `${page}garden.html`); await V.p.waitForSelector('[data-act="settings"]', { timeout: 60000 }); await V.p.waitForTimeout(1500); ok('the address without the secret is the public game and opens nothing', !(await V.p.$('.winter')) && !(await V.p.evaluate(async () => (await indexedDB.databases()).some((x) => x.name === 'snooki-game-duo')))); await V.ctx.close();
   // he is back
   await R.p.goto(page); await settings(R); await R.p.click('[data-panel]'); await R.p.fill('form[data-f="enter"] [name="t"]', 'ثلج وفانوس ٧', { timeout: 60000 }); await R.p.click('form[data-f="enter"] [type="submit"]'); ok('his panel has the same link, not a second one', (await copy()) === link);
-  ok('and says that she came in', /دخلت الحديقة/.test(await R.p.textContent('.w-ph-body'))); await R.p.click('.w-ph-head [data-back]'); await R.p.click('[data-a="enter"]'); for (const d of [R, A]) await d.p.waitForFunction(() => /م$/.test(document.querySelector('.w-duochip span')?.textContent ?? ''), null, { timeout: 40000 });
+  ok('and says that she came in', /دخلت الحديقة/.test(await R.p.textContent('.w-ph-body'))); await R.p.click('.w-ph-head [data-back]'); await R.p.click('[data-a="enter"]'); await A.p.click('[data-w="pause"]'); await A.p.click('[data-p="duo"]'); await A.p.click('[data-a="enter"]'); for (const d of [R, A]) await d.p.waitForFunction(() => /م$/.test(document.querySelector('.w-duochip span')?.textContent ?? ''), null, { timeout: 40000 });
   ok('both see how far the other one is', true, await A.p.textContent('.w-duochip span'));
   // nothing but the room may be reached
   ok('the policy names the room and nothing else', (await A.p.getAttribute('meta[http-equiv="Content-Security-Policy"]', 'content')).includes(`connect-src ${new URL(host.url).origin};`));
@@ -63,7 +63,7 @@ try {
   await R.p.evaluate(() => document.querySelector('.w-duochip').click()); await R.p.click('.w-ph-body [data-go="privacy"]'); await R.p.click('.w-ph-body [data-go="pair"]'); await R.p.click('[data-a="asklock"]'); await R.p.click('[data-a="lock"]'); await A.p.waitForSelector('.is-bad:not(:empty)', { timeout: 20000 });
   const C = await device('whoever had the link', link); await C.p.waitForSelector('.is-bad:not(:empty)', { timeout: 60000 }); ok('stopped by him, the link opens nothing more, on her phone or any other', !(await C.p.$('.w-duochip:not([hidden])')) || !/مو هنا|م$/.test(await C.p.textContent('.w-duochip span'))); await C.ctx.close(); ok('and the game she had is still as it was', await saved(A));
   ok('the garden’s page works offline too', readFileSync(join(out, 'sw.js'), 'utf8').includes('garden.html'));
-  await A.ctx.setOffline(true); await A.p.reload(); ok('and the game still opens with no network', await A.p.getByRole('button', { name: /الشتاء اللي ما نسيناه/ }).first().isVisible({ timeout: 20000 }).catch(() => false) || Boolean(await A.p.waitForSelector('button', { timeout: 15000 }).catch(() => null)));
+  await A.ctx.setOffline(true); await A.p.reload(); ok('and the game still opens with no network', Boolean(await A.p.waitForSelector('[data-act="play"]', { timeout: 20000 }).catch(() => null)));
   ok('no errors on either page', !errors.length, errors.slice(0, 4).join(' | '));
 } catch (e) { ok(`stopped: ${String(e.message).split('\n')[0]}`, false, errors.slice(0, 4).join(' | ')); } finally { await browser.close(); web.close(); await host.stop(); }
 console.log(bad.length ? `dist-check (two devices): ${bad.length} failed` : 'dist-check (two devices): all passed'); process.exit(bad.length ? 1 : 0);

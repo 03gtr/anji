@@ -33,7 +33,10 @@ export function addPhoneScreen(g) {
   const PAGES = {
     home() {
       const c = calls(g.w.needs), n = { duo: g.duo?.link.unread(), chats: unread(), notes: P().notes.filter((x) => x.new).length };
+      const o = hud.goal, nx = g.story.next();
       return `<div class="w-ph-now"><b>${g.clockText()}</b><span>${esc(g.date().text)}</span></div>
+        ${g.w.seen.includes('tip-phone') ? '' : '<div class="w-ph-ask"><h3>تلفونچ بإيدچ</h3><p>الرسايل والمكالمات هنا، و«المهمة» تگولچ شنو هسه وتساعدچ بيها. من تسدّيه ترجعين لمكانچ.</p><button type="button" class="w-b is-main" data-tip>تمام</button></div>'}
+        ${o || nx ? `<button type="button" class="w-ph-card is-goal" data-go="mission">${esc(o?.text ?? nx.title)}<small>${o ? 'هسه' : 'الحچاية الجاية'}</small></button>` : ''}
         ${settings.get().needs && c ? `<button type="button" class="w-ph-card" data-go="me">${esc(WORDS[c.k][c.level])}<small>شنو يساعد؟</small></button>` : ''}
         <div class="w-apps">${[...APPS, ...(g.duo ? [DUO] : [])].map(([k, t, i]) => `<button type="button" data-go="${k}">${i}${dot(n[k])}<span>${t}</span></button>`).join('')}</div>`;
     },
@@ -53,7 +56,7 @@ export function addPhoneScreen(g) {
       return `${a === 'ask' && !settings.get().alertsLater ? `<div class="w-ph-ask"><h3>تحبين توصلچ إشعارات الحديقة؟</h3><p>من المتصفح نفسه، حتى لو چنتي بصفحة ثانية: رسالة تنتظر، أو حچاية جديدة. تذكير واحد بالكثير، وبس واللعبة مفتوحة بالخلف. إذا انسدت الصفحة ما يوصل شي.</p><div class="w-row"><button type="button" class="w-b is-main" data-alert="allow">اسمحي</button><button type="button" class="w-b" data-alert="later">مو هسه</button></div><small>وتگدرين تطفيها بأي وگت من إعدادات التلفون.</small></div>` : ''}
         <div class="w-list">${P().notes.slice().reverse().map((n) => `<div class="${n.new ? 'is-new' : ''}"><b>${KIND[n.k] ?? 'خبر'}</b><p>${esc(n.t)}</p><small>${g.phone.when(n.at)}</small></div>`).join('') || '<p class="w-empty">ماكو إشعارات.</p>'}</div>`;
     },
-    mission() { const o = hud.goal, n = g.story.next(); return `<div class="w-list"><div><b>هسه</b><p>${esc(o?.text ?? 'ماكو شي لازم. تجوّلي براحتچ.')}</p></div>${n ? `<div><b>الحچاية الجاية</b><p>${esc(n.title)}</p></div>` : '<div><b>الحچاية</b><p>اكتملت. والقرية بعدها تعيش.</p></div>'}</div><div class="w-row" style="margin-top:14px"><button type="button" class="w-b" data-help>ساعديني بيها</button><button type="button" class="w-b" data-journal>الدفتر</button></div>`; },
+    mission() { const o = hud.goal, n = g.story.next(); return `<div class="w-list"><div><b>هسه</b><p>${esc(o?.text ?? 'ماكو شي لازم. تجوّلي براحتچ.')}</p></div>${n ? `<div><b>الحچاية الجاية</b><p>${esc(n.title)}</p></div>` : '<div><b>الحچاية</b><p>اكتملت. والقرية بعدها تعيش.</p></div>'}</div><div class="w-row" style="margin-top:14px">${n && g.freeOn && !g.duo?.on ? '<button type="button" class="w-b is-main" data-story>ابديها هسه</button>' : ''}<button type="button" class="w-b" data-help>ساعديني بيها</button><button type="button" class="w-b" data-journal>الدفتر</button></div>`; },
     memories: () => `<div class="w-list">${Object.entries(MEMORIES).filter(([k]) => g.w.memories.includes(k)).map(([, m]) => `<div><b>${esc(m.title)}</b><p>${esc(m.text)}</p></div>`).join('') || '<p class="w-empty">الذكريات تنكتب هنا من تصير.</p>'}</div>`,
     dreams: () => `<div class="w-list">${g.dreams.list.map((d) => (g.w.dreams.includes(d.id) ? `<div><b>${esc(d.title)}</b><p>${esc(d.page)}</p><button type="button" class="w-b" data-dream="${d.id}">ارجعيله</button></div>` : '')).join('')}</div>${g.w.dreams.length < g.dreams.list.length ? `<p class="w-empty">${g.w.dreams.length ? `بعد ${num(g.dreams.list.length - g.w.dreams.length)} ما حلمتي بيهن.` : 'الأحلام تجي من تنامين الليل. بيت أنجي، أو القنفة ببيت الحديقة.'}</p>` : ''}`,
     place() {
@@ -112,6 +115,8 @@ export function addPhoneScreen(g) {
       if ('back' in d) return go(page === 'chat' ? 'chats' : 'home');
       if ('real1' in d) { s.close(); return g.duo.open('chat'); }
       if (d.shot) { shot = { one: Number(d.shot) }; return draw(); } if (d.shotask) { shot = { one: Number(d.shotask), sure: true }; return draw(); } if (d.shotdrop) { g.dropShot(Number(d.shotdrop)); shot = {}; return draw(); }
+      if ('story' in d) { const n = g.story.next(); s.close(); return n && void g.story.from(n.id); }
+      if ('tip' in d) { g.w.seen.push('tip-phone'); g.save(); return draw(); }
       if (d.go === 'duo') { s.close(); return g.duo.open(); }
       if (d.go) return go(d.go);
       if (d.chat) { who = d.chat; return go('chat'); }

@@ -14,6 +14,7 @@ import { SITES, REGION_NAMES, density, regionOf } from '../world/places.js';
 import { local } from '../world/buildings.js';
 import { world } from '../engine/materials.js';
 import { createCamera } from '../engine/camera.js';
+import { openModel } from '../engine/model-open.js';
 import { pushOut } from '../engine/collide.js';
 import { createHuman } from '../actors/human.js';
 import { createDog } from '../actors/dog.js';
@@ -39,6 +40,8 @@ export function floorAt(x, z) {
 }
 
 export async function createCore({ stage, controls, sound, progress, settings, hud, reduced = () => false }) {
+  // the five models every visit begins with: sent for at once, so that they travel while the village is being laid out
+  for (const f of [() => import('../assets/ryan.js'), () => import('../assets/anji.js'), () => import('../assets/dog.js'), () => import('../assets/car-zefiro.js'), () => import('../assets/car-hers.js')]) f().catch(() => {}); // asked for again, and heard, where they are needed
   const { scene, camera, tier, spec } = stage;
   const g = { stage, scene, controls, sound, settings, hud, progress, tier, time: 0, SITES, local, paused: false, dead: false };
   Object.defineProperty(g, 'w', { get: () => progress.w });
@@ -58,10 +61,13 @@ export async function createCore({ stage, controls, sound, progress, settings, h
 
   // ── people and dogs ──
   const actors = (g.actors = {});
+  /** One at a time for each name: asked for twice while it is still coming, it comes once. */
+  const coming = new Map();
+  const once = (k, f) => { if (!coming.has(k)) coming.set(k, f().finally(() => coming.delete(k))); return coming.get(k); };
   const LOADERS = { ryan: () => import('../assets/ryan.js'), anji: () => import('../assets/anji.js'), jojo: () => import('../assets/jojo.js') };
-  g.load = async (id, { from = id, ...opts } = {}) => {
-    if (actors[id]) return actors[id];
-    const h = createHuman(from, (await LOADERS[from]()).default, { tier, shadows: spec.shadows, ...opts });
+  g.load = (id, o) => actors[id] ? Promise.resolve(actors[id]) : once(id, () => person(id, o));
+  const person = async (id, { from = id, ...opts } = {}) => {
+    const h = createHuman(from, await openModel((await LOADERS[from]()).default), { tier, shadows: spec.shadows, ...opts });
     const a = { id, kind: 'human', h, root: h.root, x: 0, z: 0, y: 0, yaw: 0, v: 0, vy: 0, turn: 0, car: null, seat: null, goal: null, follow: null, still: false, step: 0, r: 0.3, space: 'world' };
     scene.add(h.root);
     return (actors[id] = a);
@@ -69,8 +75,9 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   g.unload = (id) => { actors[id]?.h.dispose(); delete actors[id]; };
   let dogKit = null;
   g.loadDog = async (id) => {
-    dogKit ??= await import('../assets/dog.js');
-    const h = createDog(id, dogKit.default, dogKit.EYE, { tier, shadows: spec.shadows });
+    dogKit ??= import('../assets/dog.js').then(async (m) => ({ model: await openModel(m.default), EYE: m.EYE }));
+    const { model, EYE } = await dogKit.catch((e) => { dogKit = null; throw e; }); // the next asking tries again
+    const h = createDog(id, model, EYE, { tier, shadows: spec.shadows });
     scene.add(h.root);
     return (actors[id] = { id, kind: 'dog', h, root: h.root, x: 0, z: 0, y: 0, yaw: 0, v: 0, turn: 0, car: null, goal: null, follow: null, still: false, r: 0.24, idle: 0, trick: null, space: 'world' });
   };
@@ -81,8 +88,8 @@ export async function createCore({ stage, controls, sound, progress, settings, h
     rav4: () => import('../assets/car-rav4.js'), hilux: () => import('../assets/car-hilux.js'), navara: () => import('../assets/car-navara.js'),
   };
   g.loadCar = async (id, { from = id, colour } = {}) => {
-    const mod = await CAR_LOADERS[from]();
-    const m = createCarModel(from, mod, { tier, colour: colour ?? g.w.colour[from], look: g.w.look[from], shadows: spec.shadows });
+    const mod = await CAR_LOADERS[from](), model = await openModel(mod.default);
+    const m = createCarModel(from, { ...mod, default: model }, { tier, colour: colour ?? g.w.colour[from], look: g.w.look[from], shadows: spec.shadows });
     scene.add(m.root);
     const d = createDrive(from);
     const c = { id, from, m, d, root: m.root, driver: null, riders: [], lamps: false, signal: 0, brake: 0, ai: null, spin: 0, solid: { x: 0, z: 0, yaw: 0, w: CARS[from].half[0] * 2, d: CARS[from].half[1] * 2, h: 99, kind: 'car' }, show: false, rev: 0 };

@@ -61,6 +61,10 @@ export async function openPair(port) {
     for (const d of [R, A]) await d.until(() => window.__w.game.duo.link.paired && window.__w.game.duo.link.state === 'on');
     return [R, A];
   };
+  /** What the link opens: the winter's story, by itself, with no page in front of it (or her earlier phone's copy, which waits for her word). */
+  X.begun = async (d, { copy = false } = {}) => { await d.until((copy) => { const g = window.__w.game; return g.duo.link.paired && g.duo.link.state === 'on' && (copy ? g.duo.vault.st === 'offer' && document.querySelector('[data-a="askcopynew"]') : g.running && !document.querySelector('.w-device')); }, copy, 60000); };
+  /** Into the shared garden by herself, out of whatever she was in the middle of; nothing of it holds her hands there. */
+  X.walkIn = async (d) => { await d.ev(() => window.__w.game.duo.enter()); await d.until(() => { const g = window.__w.game; return g.duo.on && g.freeOn && !g.running && !g.busy && !document.querySelector('.w-device'); }); };
   X.world = async (...ds) => { await Promise.all(ds.map((d) => d.ev(() => window.__w.game.duo.enter()))); for (const d of ds) await d.until(() => window.__w.game.duo.there() && window.__w.game.freeOn); };
   return X;
 }

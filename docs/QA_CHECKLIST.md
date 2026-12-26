@@ -45,7 +45,9 @@ Legend: ✅ verified automatically · 👀 verified by playing in a browser
 - ✅ Memories: schema validation, story memories solvable, personal memories
   first, invalid skipped, import/remove on device.
 - ✅ Achievements: earned once, rewards valid.
-- ✅ App flows: title → new game → cinematic → garden, saved & continued; world
+- ✅ Title: the first button is the winter, at its next chapter; the older stories open
+  from «الحچايات السابقة»; opening that page writes nothing.
+- ✅ App flows: older stories → new game → cinematic → garden, saved & continued; world
   interaction runs dialogue + effects; puzzle overlay rewards once; minigame
   host records a gold result; unknown location falls back; pause → title.
 - ✅ Offline precache list equals `dist/` (build step).
@@ -145,6 +147,8 @@ Legend: ✅ verified automatically · 👀 verified by playing in a browser
 - ☐ Install/offline: open once online, wait for «جاهزة للعب بدون إنترنت ✓»,
   enable airplane mode, reopen.
 - ☐ Touch: hold ◀ ▶ and jump together; slide a thumb off a button (must stop).
+- ☐ Run, both games, upright and sideways: hold «ركض» while walking (faster), let go
+  (walks), look round and press another button while holding it.
 - ☐ Tap-to-walk on an object; the interact button label changes near objects.
 - ☐ Landscape: controls float in the corners, nothing hidden by the browser UI.
 - ☐ Each minigame once: maze (swipe), chase (tap), race (drag + buttons),

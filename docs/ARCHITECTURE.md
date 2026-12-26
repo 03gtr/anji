@@ -29,6 +29,8 @@ gift.html ─► src/main.js (the original 24-hour gift, unchanged)
 | `conditions.js` / `effects.js` | The small data language content uses: `'flag:x'`, `'!item:y'`, `{ any: [...] }`, `'count:star>=10'` / `'flag:x'`, `'-item:y'`, `'got:z'`, `'unlock:c'` |
 | `scope.js` | Lifetime scopes: every listener, timer and animation loop of a screen/overlay is released by one `dispose()` |
 | `input.js` | Keyboard + touch buttons (pointer capture, release-all on blur: no stuck keys) |
+| `second-finger.js` | A tap on a button while another finger is down: phones make no `click` of it |
+| `winter-glance.js` | Which winter chapter comes next, read from its save for the title screen |
 | `audio.js` | Synthesised Web Audio (no files); optional samples; silent fallback |
 | `settings.js` | Preferences stored separately from the save |
 | `sw-client.js` | Service-worker registration, genuine install progress, update prompt |
@@ -105,7 +107,8 @@ See `docs/STORY_PACK_02.md`. `data/missions-sp2.js` (`SP2_GATE` guards Act VII),
 
 ## The winter (3D)
 
-`src/game/winter/` is a separate module, loaded by `app.winter()` only when its title button is pressed. It has its own
+`src/game/winter/` is a separate module, loaded by `app.winter()` when the first button of the title, its menu, or the private link opens it. The older
+stories are reached from `ui/archive.js`, which holds no progress of its own. It has its own
 renderer (three.js), save (`snooki-game:w1`) and settings, and gives everything back when it is left. Nothing else in the
 game imports it. Structure and decisions: `docs/winter/`.
 
@@ -199,7 +202,9 @@ import keeps the games-room progress (tested).
 `build/offline-plugin.js` emits `dist/sw.js` with the exact list of built files
 and a content-hash cache name. The worker precaches everything on install
 (reporting progress to the title screen), serves cache-first, deletes only older
-caches of this game, and waits for the player to accept updates.
+caches of this game, and waits for the player to accept updates. A file named by its content
+(`assets/name-hash.ext`) is copied from the version before, or taken from what the page has just
+downloaded, so an update costs what changed (`tests/game/sw-install.test.js`).
 `scripts/verify-offline.mjs` fails the build if the list and `dist/` disagree.
 Verified (V2): production build, headless Edge, network disabled after
 install — 48 files precached; title, new game, garden and the maze, racing,

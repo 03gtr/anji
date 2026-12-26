@@ -33,9 +33,9 @@ describe('the gate before a release', () => {
     const a = count({ testResults: [file('a.browser.test.js', t('passed', 'a'), t('skipped', 'x', `d${skipped(NONE)}`))] }, 'edge'), b = count({ testResults: [file('b.browser.test.js', t('failed', 'b'), t('skipped', 'x', `d${skipped(NONE)}`))] }, 'edge');
     expect(add(a, b)).toMatchObject({ passed: 1, failed: 1, skipped: 2, reasons: { [NONE]: 2 }, files: ['tests/browser/a.browser.test.js', 'tests/browser/b.browser.test.js'] });
   });
-  it('puts every suite of the project in a group, the nine 3D ones on the graphics card', () => {
+  it('puts every suite of the project in a group, the eleven 3D ones on the graphics card', () => {
     const names = readdirSync('tests/browser').filter((f) => f.endsWith('.test.js')).map((f) => `tests/browser/${f}`), g = plan(names.map((name) => ({ name, text: readFileSync(name, 'utf8') })));
-    expect(g.gpu.length).toBe(9); expect(g['gpu-webkit'].length).toBe(8); expect([...g.edge, ...g.gpu].sort()).toEqual(names.sort());
+    expect(g.gpu.length).toBe(11); expect(g['gpu-webkit'].length).toBe(10); expect([...g.edge, ...g.gpu].sort()).toEqual(names.sort());
     expect(g.edge.filter((f) => /webkit/.test(readFileSync(f, 'utf8')) && !g.webkit.includes(f))).toEqual([]);
   });
 });

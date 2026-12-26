@@ -26,6 +26,7 @@ import { openPuzzle } from './puzzles/host.js';
 import { openTestimony } from './ui/testimony.js';
 import { openMinigame } from './minigames/host.js';
 import { createTitle } from './scenes/title.js';
+import { winterGlance } from './core/winter-glance.js';
 import { createExplore } from './scenes/explore.js';
 import { SCENES } from './data/scenes/index.js';
 import { DIALOGUE } from './data/dialogue/index.js';
@@ -221,6 +222,7 @@ export function createGameApp(root, opts = {}) {
     toTitle,
     newGame,
     winter,
+    winterGlance: () => winterGlance(opts.storage),
   };
 
   async function show(make, id) {
@@ -263,10 +265,10 @@ export function createGameApp(root, opts = {}) {
   /**
    * «الشتاء اللي ما نسيناه»: the 3D winter. Its code is fetched only when she opens that door, it keeps its own save
    * (`snooki-game:w1`), and it hands everything back when she leaves. It belongs to this device, not to one
-   * playthrough of the garden: a new game never touches it.
+   * playthrough of the garden: a new game never touches it. `play`: straight into its story, where it was left or from its opening.
    */
   let opening = false;
-  async function winter({ invite = null, knock = null, panel = false } = {}) {
+  async function winter({ play = false, invite = null, knock = null, panel = false } = {}) {
     if (opening) return;
     opening = true;
     try {
@@ -274,7 +276,7 @@ export function createGameApp(root, opts = {}) {
       audio.stopBed();
       await show(() => createWinter({
         storage: opts.storage, owner: 1, husky: huskyName(game), carColour: carColor(game),
-        reduced: () => app.reduced(), onExit: (message) => toTitle({ message }), invite, knock, panel,
+        reduced: () => app.reduced(), onExit: (message) => toTitle({ message }), play, invite, knock, panel,
       }), 'winter');
     } catch (e) {
       console.error('[winter]', e);

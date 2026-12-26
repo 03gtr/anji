@@ -19,7 +19,8 @@ const m = q.get('m') || 'ryan';
 let thing;
 if (['ryan', 'anji', 'jojo'].includes(m)) {
   const { createHuman } = await import('../src/game/winter/actors/human.js');
-  const model = (await import(`../src/game/winter/assets/${m}.js`)).default;
+  const { openModel } = await import('../src/game/winter/engine/model-open.js');
+  const model = await openModel((await import(`../src/game/winter/assets/${m}.js`)).default);
   thing = createHuman(m, model, { tier: q.get('tier') || 'high' }); scene.add(thing.root);
   if (q.get('pose')) thing.pose(q.get('pose'), { time: 0.01 });
   if (q.get('feel')) thing.feel(Object.fromEntries(q.get('feel').split(',').map((s) => s.split(':')).map(([k, v]) => [k, +(v || 1)])));

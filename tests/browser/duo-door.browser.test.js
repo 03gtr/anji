@@ -22,9 +22,9 @@ const main = (d) => d.ev(() => JSON.parse(sessionStorage.getItem('snooki-game:sa
 const winter = (d) => d.ev(() => JSON.parse(sessionStorage.getItem('snooki-game:w1') || 'null')?.w ?? null);
 const paired = (d) => d.until(() => window.__w.game.duo.link.paired && window.__w.game.duo.link.state === 'on' && !window.__w.game.duo.link.locked);
 /** From his page to her new phone: he copies the one link, she opens it, and that is all. */
-async function bring(name, o = {}) {
+async function bring(name, { copy = false, ...o } = {}) {
   await open(R, 'pair'); await R.p.waitForSelector('[data-a="copy"]:not([disabled])'); const link = await X.link(R);
-  const d = await X.device(name, { hash: `#${link.split('#')[1]}`, keep: true, w: 390, h: 844, ...o }); await paired(d); await d.until(() => window.__w.game.duo.on && !document.querySelector('.w-device'), null, 60000); return d;
+  const d = await X.device(name, { hash: `#${link.split('#')[1]}`, keep: true, w: 390, h: 844, ...o }); await paired(d); await X.begun(d, { copy }); return d;
 }
 
 describe.skipIf(!X)('the door is his, the garden is hers too' + noPair(), () => {
@@ -35,7 +35,7 @@ describe.skipIf(!X)('the door is his, the garden is hers too' + noPair(), () => 
 
   it('his page has the door; hers says that the same link opens a new phone, has a way out, and nothing of the door', async () => {
     await open(R, 'pair'); expect(await R.p.textContent('.w-ph-title')).toBe('لوحة ريان'); await R.p.waitForSelector('[data-a="copy"]:not([disabled])'); for (const a of ['copy', 'asklock', 'askunpair']) expect(await R.p.isEnabled(`[data-a="${a}"]`), a).toBe(true);
-    await open(A, 'pair'); expect(await A.p.textContent('.w-ph-title')).toBe('هذا الجهاز'); for (const a of ['copy', 'asklock', 'lock', 'askunpair', 'unpair']) expect(await A.p.$(`.w-ph-body [data-a="${a}"]`), a).toBe(null);
+    await open(A, 'pair'); expect(await A.p.textContent('.w-ph-title')).toBe('حديقة أنجي'); for (const a of ['copy', 'asklock', 'lock', 'askunpair', 'unpair']) expect(await A.p.$(`.w-ph-body [data-a="${a}"]`), a).toBe(null);
     expect(await text(A)).toContain('افتحي نفس الرابط'); expect(await A.p.isEnabled('[data-a="askleavepair"]')).toBe(true);
     // a yes that was not meant can be taken back
     await press(R, 'asklock'); await press(R, 'calm'); expect(await R.p.$('[data-a="lock"]')).toBe(null); expect(await L(R, () => window.__w.game.duo.link.locked)).toBe(false);
@@ -77,7 +77,7 @@ describe.skipIf(!X)('the door is his, the garden is hers too' + noPair(), () => 
 
   it('she comes back on another phone: the same Anji, her game after her own yes, his letter waiting, his save untouched', async () => {
     await play(R, 'ryan'); const his = await main(R);
-    N = await bring('anji new'); await R.p.waitForSelector('text=أنجي رجعت بالرابط الجديد'); await N.until(() => window.__w.game.duo.vault.st === 'offer' && window.__w.game.duo.vault.key); expect(await main(N)).toBe(null);
+    N = await bring('anji new', { copy: true }); await R.p.waitForSelector('text=أنجي رجعت بالرابط الجديد'); await N.until(() => window.__w.game.duo.vault.st === 'offer' && window.__w.game.duo.vault.key); expect(await main(N)).toBe(null);
     await open(N, 'home'); await N.p.waitForSelector('text=لگينا نسخة من لعبتچ'); await N.p.click('.w-ph-body [data-go="vault"]'); await N.p.waitForSelector('[data-a="copyback"]:not([disabled])'); const load = N.p.waitForEvent('load', { timeout: 30000 }); await press(N, 'copyback'); await N.p.waitForSelector('text=رجعت لعبتك كاملة'); await load;
     await N.p.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 90000 }); await paired(N);
     expect((await main(N)).flags.who).toBe('anji'); expect((await main(N)).collected).toEqual(['anji-1']); expect((await winter(N)).done).toEqual(['back', 'lanterns']); expect(await N.ev(() => window.__w.game.w.colour.zefiro)).toBe('#3a5a78'); // read by the game itself

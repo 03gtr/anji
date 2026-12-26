@@ -7,7 +7,7 @@
  *   node scripts/test-gate.mjs --report       adds up what runs on several machines left in test-results/ (CI)
  *
  * A group that is a must fails when one of its tests was skipped, whatever the colour of the rest. On a computer every group
- * is a must: the nine 3D suites have to be played there, on a graphics card. GitHub's machines (CI is set) have no card, so
+ * is a must: the eleven 3D suites have to be played there, on a graphics card. GitHub's machines (CI is set) have no card, so
  * there the 3D groups may be skipped; they are then written down as SKIPPED, with the reason, and never as passed.
  * --must a,b names the musts by hand. A test that is skipped by design says so in its name and is allowed everywhere.
  */

@@ -52,10 +52,10 @@ describe.skipIf(!X)('his panel' + noPair(), () => {
   it('forgotten: the owner’s code clears it, he chooses another, and the link that was out is the same one and still opens the garden', async () => {
     const hash = X.host.kv.get('state').link.hash; await R.click('[data-a="askforgot"]'); await send(R, 'reset', { t: CODE }); await send(R, 'word', { t: 'كلمة ثانية ٩', again: 'كلمة ثانية ٩' }); await R.waitForSelector('[data-a="copy"]:not([disabled])'); expect(X.host.kv.get('state').link.hash).toBe(hash);
     await R.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.copied = t; } } }); }); await R.click('[data-a="copy"]'); await eventually(() => R.evaluate(() => window.copied)); const link = await R.evaluate(() => window.copied); expect(link.startsWith(`${X.base}garden.html#sg-`)).toBe(true);
-    A = await X.device('anji', { hash: link.slice(link.indexOf('#')), w: 390, h: 844 }); await A.until(() => window.__w.game.duo.on, null, 60000); await R.waitForSelector('text=أنجي دخلت الحديقة'); expect(X.host.kv.get('state').link.hash).toBe(hash);
+    A = await X.device('anji', { hash: link.slice(link.indexOf('#')), w: 390, h: 844 }); await X.begun(A); await R.waitForSelector('text=أنجي دخلت الحديقة'); expect(X.host.kv.get('state').link.hash).toBe(hash);
   }, 150000);
   it('her device shows no panel, by the settings or by the taps', async () => {
-    const p = await front(A.ctx); await settings(p); expect(await p.isVisible('[data-panel]')).toBe(false); for (let i = 0; i < 5; i++) await p.click('[data-made]'); await p.waitForSelector('.w-ph-title', { timeout: 90000 }); expect(await p.textContent('.w-ph-title')).toBe('هذا الجهاز'); expect(await p.$('form[data-f="owner"]')).toBe(null); expect(await p.$('form[data-f="enter"]')).toBe(null);
+    const p = await front(A.ctx); await settings(p); expect(await p.isVisible('[data-panel]')).toBe(false); for (let i = 0; i < 5; i++) await p.click('[data-made]'); await p.waitForSelector('.w-ph-title', { timeout: 90000 }); expect(await p.textContent('.w-ph-title')).toBe('حديقة أنجي'); expect(await p.$('form[data-f="owner"]')).toBe(null); expect(await p.$('form[data-f="enter"]')).toBe(null);
   }, 120000);
 
   it('no errors on any page', () => expect(errors).toEqual([]));

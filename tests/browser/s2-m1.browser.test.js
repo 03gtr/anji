@@ -242,8 +242,10 @@ for (const [name, engine] of Object.entries(engines)) {
         // a reload in the middle (the app opens on its title screen): «كمّلي» brings her back to the
         // Season 2 place she was in, and the board to the second stage
         await t.page.reload({ waitUntil: 'load' });
-        await t.page.waitForSelector('.title-screen [data-act="continue"]', { timeout: 60000 });
-        await press(t, '.title-screen [data-act="continue"]');
+        await t.page.waitForSelector('.title-screen [data-act="archive"]', { timeout: 60000 });
+        await press(t, '.title-screen [data-act="archive"]');
+        await t.page.waitForSelector('.archive [data-act="continue"]');
+        await press(t, '.archive [data-act="continue"]');
         await t.page.waitForFunction(() => window.__game?.screen?.world?.mode === 'play' && window.__game.screen.world.scene.id === 's2-caseroom', null, { timeout: 60000 });
         await tapObject(t, 720);
         await t.page.waitForSelector('[data-choose="needs"]', { timeout: 20000 });

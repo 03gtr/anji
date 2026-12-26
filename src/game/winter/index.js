@@ -37,7 +37,7 @@ const PAIR = typeof __PAIR__ === 'undefined' ? { server: '', push: '' } : __PAIR
  * A screen for the game's shell: { el, enter, exit }.
  * opts: { storage, owner, husky, carColour, onExit(message?), reduced() }
  */
-export function createWinter({ storage, owner = null, husky = 'ثلجة', carColour = null, onExit = () => {}, reduced = () => false, pair = PAIR, invite = null, knock = null, panel = false } = {}) {
+export function createWinter({ storage, owner = null, husky = 'ثلجة', carColour = null, onExit = () => {}, reduced = () => false, pair = PAIR, play = false, invite = null, knock = null, panel = false } = {}) {
   const el = h('<section class="winter" lang="ar" aria-label="الشتاء اللي ما نسيناه"><div class="w-look"></div><div class="w-load"><h2>الشتاء اللي ما نسيناه</h2><i><u></u></i><p>نجهّز القرية…</p></div></section>');
   const settings = createWinterSettings({ storage });
   const progress = createProgress({ storage, owner });
@@ -64,7 +64,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     mark(); globalThis.addEventListener('popstate', back); el.addEventListener('pointerup', mark); globalThis.addEventListener('keyup', mark);
     const bar = el.querySelector('.w-load u'), say = el.querySelector('.w-load p');
     const at = (n) => { bar.style.width = `${n}%`; };
-    if (!webglReady()) { say.textContent = 'هذا الجهاز ما يگدر يعرض العالم الثلاثي الأبعاد. لعبتچ الأصلية كاملة وموجودة.'; const b = h('<button type="button" class="w-b is-main" style="pointer-events:auto">رجوع للعبة</button>'); b.onclick = () => onExit(); say.after(b); return; }
+    if (!webglReady()) { say.textContent = 'هذا الجهاز ما يگدر يعرض العالم الثلاثي الأبعاد. الحچايات السابقة كاملة وموجودة، وتشتغل عليه.'; const b = h('<button type="button" class="w-b is-main" style="pointer-events:auto">رجوع للعبة</button>'); b.onclick = () => onExit(); say.after(b); return; }
     await new Promise((r) => setTimeout(r, 30));
     if (gone) return;
     if (carColour && !progress.started) progress.w.colour.zefiro = carColour;
@@ -103,7 +103,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     setTimeout(() => el.querySelector('.w-load')?.remove(), 700);
     api.game = g;
     await g.opened?.();
-    if (invite && !gone) { if (g.duo) g.duo.accept(invite); else g.hud.toast('حديقة أنجي مو متوفرة بهذه النسخة. الرابط ما يشتغل هنا.', 'hint', 5000); } else if (knock && !gone) g.duo?.knock(knock); else if (panel && !gone) g.duo?.panel();
+    if (invite && !gone) { if (g.duo) g.duo.accept(invite); else g.hud.toast('حديقة أنجي مو متوفرة بهذه النسخة. الرابط ما يشتغل هنا.', 'hint', 5000); } else if (knock && !gone) g.duo?.knock(knock); else if (panel && !gone) g.duo?.panel(); else if (play && !gone) g.menu.start();
   }
   function exit() {
     if (gone) return;

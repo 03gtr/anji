@@ -1,8 +1,10 @@
 /* Secret Garden: Snooki & the Missing Creator — offline service worker.
  * Generated at build time by build/offline-plugin.js. Do not edit dist/sw.js.
  *
- * - install: downloads every file of this build into a versioned cache and
- *   reports genuine progress to open pages;
+ * - install: puts every file of this build into a versioned cache and reports
+ *   genuine progress to open pages. A file whose name carries its content's hash
+ *   is taken from the version before when that has it, or from what the page has
+ *   just downloaded: an update costs what changed, a first visit is paid once;
  * - activate: deletes only older caches of this game;
  * - fetch: serves from the cache first, so the game works with no network.
  * A new version waits until the page asks it to take over (see sw-client.js).
@@ -13,6 +15,9 @@ const PREFIX = 'snooki-game-';
 const CACHE = `${PREFIX}${VERSION}`;
 const BASE = new URL('./', self.location).href;
 
+/** Named by its content (assets/name-hash.ext): the same name is the same file, in every version. */
+const HASHED = /^assets\/.+-[\w-]{8}\.\w+$/;
+
 async function broadcast(message) {
   const clients = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
   for (const client of clients) client.postMessage(message);
@@ -22,12 +27,21 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
+      const before = (await caches.keys()).filter((key) => key.startsWith(PREFIX) && key !== CACHE);
+      const kept = async (url) => {
+        for (const key of before) {
+          const hit = await (await caches.open(key)).match(url, { ignoreVary: true });
+          if (hit?.ok) return hit;
+        }
+        return null;
+      };
       const total = PRECACHE.length;
       let done = 0;
       for (const path of PRECACHE) {
         const url = new URL(path, BASE).href;
         if (!(await cache.match(url, { ignoreVary: true }))) {
-          const response = await fetch(url, { cache: 'reload' });
+          const hashed = HASHED.test(path);
+          const response = (hashed && (await kept(url))) || (await fetch(url, { cache: hashed ? 'default' : 'reload' }));
           if (!response.ok) throw new Error(`precache failed for ${path}: ${response.status}`);
           await cache.put(url, response);
         }

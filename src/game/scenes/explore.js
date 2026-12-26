@@ -4,6 +4,7 @@
  * controls sit below the scene; in landscape they float over its corners.
  */
 import { createWorld } from '../world/engine.js';
+import { clicksForSecondFinger } from '../core/second-finger.js';
 import { h, esc, ICONS } from '../ui/dom.js';
 import { currentObjective } from '../data/chapters.js';
 import { openPause } from '../ui/menus.js';
@@ -38,6 +39,7 @@ export function createExplore(app, scene, { spawnX } = {}) {
         </div>
         <div class="pad pad-act">
           <button type="button" class="pad-btn pad-interact" data-input="interact" aria-label="فحص" disabled>${ICONS.hand}<span class="pad-label">فحص</span></button>
+          <button type="button" class="pad-btn pad-run" data-input="run" aria-label="ركض: اضغطي مطوّل">${ICONS.run}<span class="pad-label">ركض</span></button>
           <button type="button" class="pad-btn pad-jump" data-input="jump" aria-label="قفزة">${ICONS.up}<span class="pad-label">قفزة</span></button>
         </div>
       </div>
@@ -99,6 +101,8 @@ export function createExplore(app, scene, { spawnX } = {}) {
       scope.on(b, 'click', () => world?.interact());
     } else input.bindButton(b, b.dataset.input, scope);
   }
+  // «فحص» with one thumb while the other walks or runs
+  clicksForSecondFinger(el, scope.on, (t) => t.closest?.('.pad-interact, button:not([data-input])'));
 
   scope.on(el.querySelector('.hud'), 'click', (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
