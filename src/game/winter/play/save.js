@@ -9,6 +9,8 @@ import { FLEET, INFO, RIMS, SEAMS, VEHICLES, colourOf } from '../vehicles/fleet.
 
 export const W_KEY = 'snooki-game:w1';
 export const W_SETTINGS = 'snooki-game:winter-settings';
+/** What is true of this device and of no other: who plays on it, what its browser was asked. Never part of a copy that is put back somewhere else. */
+export const W_HERE = 'snooki-game:winter-device', HERE = ['self', 'asked', 'push', 'geo'];
 export const W_ALBUM = 'snooki-game:w1:album';
 export const W_KEEPSAKE = 'snooki-game:w1:keepsake';
 export const W_VERSION = 1;
@@ -91,24 +93,26 @@ export function createProgress({ storage, owner, now } = {}) {
   return api;
 }
 
-export const DEFAULTS = Object.freeze({ quality: 'auto', master: 0.8, music: 0.6, fx: 0.8, ambient: 0.7, sound: true, look: 1, steer: 1, invert: false, text: 1, subtitles: true, map: true, help: true, assist: 'normal', motion: 'system', needs: true, near: true, preview: false, letters: 'normal', alerts: false, alertsLater: false, ownKeys: false });
+export const DEFAULTS = Object.freeze({ quality: 'auto', master: 0.8, music: 0.6, fx: 0.8, ambient: 0.7, sound: true, look: 1, steer: 1, invert: false, text: 1, subtitles: true, map: true, help: true, assist: 'normal', motion: 'system', needs: true, near: true, preview: false, letters: 'normal', alerts: false, alertsLater: false, ownKeys: false, self: '', asked: false, push: false, geo: '' });
 export function createWinterSettings({ storage } = {}) {
   let ls = null;
   try { ls = storage ?? globalThis.localStorage ?? null; } catch { ls = null; }
   const sane = (r) => {
     const o = { ...DEFAULTS };
     if (!isObj(r)) return o;
-    for (const k of ['sound', 'invert', 'subtitles', 'map', 'help', 'needs', 'alerts', 'alertsLater', 'near', 'preview', 'ownKeys']) if (typeof r[k] === 'boolean') o[k] = r[k];
+    for (const k of ['sound', 'invert', 'subtitles', 'map', 'help', 'needs', 'alerts', 'alertsLater', 'near', 'preview', 'ownKeys', 'asked', 'push']) if (typeof r[k] === 'boolean') o[k] = r[k];
     for (const [k, a, b] of [['master', 0, 1], ['music', 0, 1], ['fx', 0, 1], ['ambient', 0, 1], ['look', 0.4, 2.2], ['steer', 0.5, 1.6], ['text', 0.85, 1.5]]) o[k] = num(r[k], o[k], a, b);
-    for (const [k, l] of [['quality', ['auto', 'low', 'balanced', 'high']], ['assist', ['easy', 'normal', 'hard']], ['motion', ['system', 'reduce', 'full']], ['letters', ['normal', 'few', 'off']]]) if (l.includes(r[k])) o[k] = r[k];
+    for (const [k, l] of [['quality', ['auto', 'low', 'balanced', 'high']], ['assist', ['easy', 'normal', 'hard']], ['motion', ['system', 'reduce', 'full']], ['letters', ['normal', 'few', 'off']], ['self', ['', 'ryan', 'anji']], ['geo', ['', 'on', 'off']]]) if (l.includes(r[k])) o[k] = r[k];
     return o;
   };
   let value;
-  try { value = sane(JSON.parse(ls?.getItem(W_SETTINGS) || 'null')); } catch { value = sane(null); }
+  const read = (k) => { try { const o = JSON.parse(ls?.getItem(k) || 'null'); return isObj(o) ? o : {}; } catch { return {}; } };
+  const part = (o, here) => Object.fromEntries(Object.entries(o).filter(([k]) => HERE.includes(k) === here));
+  value = sane({ ...part(read(W_SETTINGS), false), ...part(read(W_HERE), true) });
   const subs = new Set();
   return {
     get: () => value,
-    set(p) { value = sane({ ...value, ...p }); try { ls?.setItem(W_SETTINGS, JSON.stringify(value)); } catch { /* not kept, still used */ } subs.forEach((f) => f(value)); },
+    set(p) { value = sane({ ...value, ...p }); const some = (here) => Object.keys(p).some((k) => HERE.includes(k) === here); try { if (some(false)) ls?.setItem(W_SETTINGS, JSON.stringify(part(value, false))); if (some(true)) ls?.setItem(W_HERE, JSON.stringify(part(value, true))); } catch { /* not kept, still used */ } subs.forEach((f) => f(value)); },
     subscribe(f) { subs.add(f); return () => subs.delete(f); },
   };
 }

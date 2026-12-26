@@ -95,6 +95,8 @@ describe.skipIf(!X)('two devices, together' + noPair(), () => {
   it('a choice belongs to the one who plays; the other can only say what they would do', async () => {
     await act(R, { do: 'plan', k: 'story', place: 'garden', id: 'calm' }); await A.until(() => window.__w.game.duo.link.doc.plan?.k === 'story'); await act(A, { do: 'answer', yes: true });
     const open = (d, n) => d.until((k) => document.querySelectorAll('.w-opts .w-opt').length >= k && !document.querySelector('.w-talk').hidden, n, 45000);
+    await R.p.click('.w-call.is-in button[data-a]:not([data-a=""])', { timeout: 45000 }); // on his device it is his telephone that rings
+    await R.until(() => { const l = document.querySelector('.w-talk:not([hidden]):not(.is-choice) .w-line:not([hidden])'); if (l) l.click(); return document.querySelector('.w-talk.is-choice'); }, null, 60000);
     await open(R, 2); await open(A, 2);
     await A.p.locator('.w-opts .w-opt').nth(1).click();
     await R.p.waitForSelector('.w-opt.is-theirs');

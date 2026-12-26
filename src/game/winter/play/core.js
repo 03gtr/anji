@@ -208,10 +208,10 @@ export async function createCore({ stage, controls, sound, progress, settings, h
     stride(a, Math.sin(yaw), Math.cos(yaw), q.speed * clamp(d / 0.8, 0.4, 1), dt);
   }
   /** Keeps somebody by somebody: { of, side, back, gap, run } */
-  function keepBy(a, dt) {
-    const L = actors[a.follow.of];
+  function keepBy(a, dt, f = a.follow) {
+    const L = actors[f.of];
     if (!L) return stride(a, 0, 0, 0, dt);
-    const f = a.follow, c = Math.cos(L.yaw), s = Math.sin(L.yaw);
+    const c = Math.cos(L.yaw), s = Math.sin(L.yaw);
     const tx = L.x + (f.side || 0) * c - (f.back ?? 1) * s, tz = L.z - (f.side || 0) * s - (f.back ?? 1) * c;
     const d = Math.hypot(tx - a.x, tz - a.z), dl = Math.hypot(L.x - a.x, L.z - a.z);
     if (dl > 45) { a.x = tx; a.z = tz; a.y = g.space.floor(tx, tz); }
@@ -394,11 +394,12 @@ export async function createCore({ stage, controls, sound, progress, settings, h
       if (a.remote) { a.remote(a, dt); continue; } // moved by somebody else's hands, on another device (duo/world.js) or in a scene looked on at (duo/watch.js)
       if (a.space !== g.space.name && !a.car) { a.root.visible = false; continue; }
       // somebody far off with nothing to do costs nothing
-      if (!a.car && !a.goal && !a.follow && a !== me && Math.abs(a.x - focus.x) + Math.abs(a.z - focus.z) > 160) { a.root.visible = false; continue; }
+      const by = a.follow && !(g.unseen && a.kind === 'dog' && a.follow.of === g.who && g.lead !== g.who) ? a.follow : g.tieOf?.(a); // her own dog does not come into a story she walks through unseen
+      if (!a.car && !a.goal && !by && a !== me && Math.abs(a.x - focus.x) + Math.abs(a.z - focus.z) > 160) { a.root.visible = false; continue; }
       if (a.kind === 'dog') a.root.visible = true;
       if (a.kind === 'human' && a.hidden !== true) a.root.visible = true;
       if (a.car) {
-        if (a.kind === 'human') { a.h.update(dt, { wheel: a.seat === 'driver' ? a.car.d.steer * 2.2 : 0 }); a.root.visible = !(a.id === g.who && cam.state.mode === 'cockpit' && !cam.directed && cam.state.blend > 0.8); } else (a.h.update(dt, {}), (a.root.visible = true));
+        if (a.kind === 'human') { a.h.update(dt, { wheel: a.seat === 'driver' ? a.car.d.steer * 2.2 : 0 }); a.root.visible = a.hidden !== true && !(a.id === g.who && cam.state.mode === 'cockpit' && !cam.directed && cam.state.blend > 0.8); } else (a.h.update(dt, {}), (a.root.visible = true));
         continue;
       }
       if (a.still) { a.h.update(dt, {}); continue; }
@@ -413,7 +414,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
         const wx = -hands.x * c + hands.y * s, wz = hands.x * s + hands.y * c;
         if (wx || wz) a.aim = null;
         stride(a, wx, wz, sp, dt);
-      } else if (a.follow && !g.paused) keepBy(a, dt);
+      } else if (by && !g.paused) keepBy(a, dt, by);
       else stride(a, 0, 0, 0, dt);
       tread(a, dt);
     }

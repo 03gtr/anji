@@ -37,21 +37,21 @@ export const dawn = {
       let breath = 1, spent = false, rested = 0;
       const off = g.each((dt) => {
         if (g.busy || g.paused) return;
-        const a = g.me, moving = (a.real ?? a.v) > 0.3;
-        breath = Math.min(1, Math.max(0, breath + dt * (moving ? -(a.v > 2 ? 2.4 : 1) / d.breath : 0.17)));
+        const a = g.star, me = g.me, moving = (me.real ?? me.v) > 0.3; // the hands climb, and he is the one who runs out of it
+        breath = Math.min(1, Math.max(0, breath + dt * (moving ? -(me.v > 2 ? 2.4 : 1) / d.breath : 0.17)));
         if (breath <= 0 && !spent) { spent = true; rested++; a.h.pose('heavy', { time: 0.6 }); const s = g.actors.snooki; s.follow.gap = 0.8; s.think = 0.4; g.sound.play('whine'); }
         if (spent && breath > 0.45) { spent = false; a.h.pose('stand', { time: 0.7 }); g.actors.snooki.follow.gap = 1.2; }
         g.pace = spent ? 0.0001 : 0.55 + 0.3 * breath;
         g.hud.meter({ label: spent ? 'نَفَس…' : 'النَفَس', value: breath, tone: spent ? 'bad' : '' });
       });
       try { await g.until(() => g.dist('ryan', [tx, tz]) < (n === 2 ? 5 : 3.4)); } finally { off(); g.hud.meter(null); g.pace = 0.84; }
-      g.me.h.pose('stand', { time: 0.6 });
+      g.star.h.pose('stand', { time: 0.6 });
       const q = spot(road, d.to);
       g.goal(n === 2 ? 'حط آخر حجارة' : 'حط حجارة اليوم', q, null);
       await g.use({ id: 'stone', at: q, r: 2.4, label: 'حط حجارة' });
       g.goal(null);
       await g.direct(async () => {
-        const a = g.me;
+        const a = g.star;
         await g.face('ryan', q[0], q[1], 0.4);
         g.shot({ from: [q[0] + 1.9, 0.75, q[1] + 1.5], look: [q[0], 0.35, q[1]], fov: 40 }, { ease: 0.9 });
         a.h.pose('crouch', { time: 0.5 }); await g.sleep(0.9);
@@ -67,7 +67,7 @@ export const dawn = {
       await g.walk('ryan', L.x - 5, L.z + 6.5, { timeout: 12 });
       await g.face('ryan', 0, 300, 0.7);
       g.dogStay('snooki', 'sit');
-      const a = g.me, back = [a.x + 3.2, 1.95, a.z - 4.4];
+      const a = g.star, back = [a.x + 3.2, 1.95, a.z - 4.4];
       g.shot({ from: back, to: [a.x + 2.2, 1.8, a.z - 3.1], look: [a.x - 60, -14, a.z + 90], time: 14, fov: 50 }, { ease: 1.6 });
       g.sky.setRate(0.035);
       await g.sleep(3.4);

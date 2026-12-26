@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { KINDS, PREFS } from '../../server/pair/room.mjs';
 import { createPush } from '../../src/game/winter/duo/push.js';
-import { apart, createGps, fromGame, heading, latOf, metres, spots } from '../../src/game/winter/duo/gps.js';
+import { apart, askPlace, createGps, fromGame, heading, latOf, metres, spots } from '../../src/game/winter/duo/gps.js';
 import { MISSIONS, PLANS } from '../../src/game/winter/duo/rules.js';
 import { SITES } from '../../src/game/winter/world/places.js';
 import { TOGETHER, HOW } from '../../src/game/winter/duo/watch.js';
@@ -29,6 +29,10 @@ describe('a knock from outside', () => {
     expect(w.shown.map(([, o]) => o.body)).toEqual(['أنجي دخلت الحديقة.', 'نشاط مشترك ينتظرك.']); expect(new Set(w.shown.map(([, o]) => o.tag)).size).toBe(2);
   });
   it('is still shown when what arrives is nonsense', async () => { const w = worker(); await w.fire('push', { data: { json: () => { throw new Error('x'); } } }); await w.fire('push', { data: null }); await w.fire('push', { data: { json: () => ({ k: 'constructor' }) } }); expect(w.shown).toHaveLength(3); });
+  it('tells the pages that are open that it was shown, and only the kind', async () => {
+    const told = [], page = (url) => ({ url, postMessage: (m) => told.push([url, m]) }), w = worker([page('https://x.test/anji/'), page('https://x.test/other')]);
+    await w.fire('push', { data: { json: () => ({ k: 'letter', t: 'سر' }) } }); expect(w.shown).toHaveLength(1); expect(told).toEqual([['https://x.test/anji/', { type: 'shown', kind: 'letter' }]]);
+  });
   it('opens the game, or the page that is open already', async () => {
     const note = { notification: { close() {} } }, a = worker(); await a.fire('notificationclick', note); expect(a.opened).toEqual(['https://x.test/anji/#sg-open-system']);
     const l = worker(); await l.fire('push', { data: { json: () => ({ k: 'letter' }) } }); await l.fire('notificationclick', { notification: { close() {}, data: l.shown[0][1].data } }); expect(l.opened).toEqual(['https://x.test/anji/#sg-open-letter']);
@@ -40,16 +44,26 @@ describe('a knock from outside', () => {
 
 describe('asking for knocks', () => {
   const key = Buffer.from(new Uint8Array(65).fill(4)).toString('base64url');
-  const make = ({ permission = 'default', answer = 'granted', active = true, L = {}, noKey = false } = {}) => {
+  const make = ({ permission = 'default', answer = 'granted', active = true, L = {}, noKey = false, wish = false, patience } = {}) => {
     const calls = { asked: 0, subs: 0, on: [], off: 0 };
     const N = function () {}; N.permission = permission; N.requestPermission = async () => { calls.asked++; N.permission = answer; };
     let sub = null; const pushManager = { getSubscription: async () => sub, subscribe: async (o) => { calls.subs++; sub = { options: { applicationServerKey: o.applicationServerKey }, toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'p', auth: 'a' } }), unsubscribe: async () => { sub = null; } }; return sub; } };
+    const reg = { active, pushManager, showNotification: async () => {} }; let up; const ready = new Promise((r) => { up = () => { reg.active = true; r(reg); }; }); if (active) up();
+    const asked = { on: wish, get: () => asked.on, set: (v) => { asked.on = v; } };
     const link = { state: 'on', push: false, prefs: { ...PREFS }, pushOn: (s, p) => { calls.on.push([s, p]); link.push = true; }, pushOff: () => { calls.off++; link.push = false; }, setPrefs: (p) => { link.prefs = p; }, ...L };
-    return { calls, link, P: createPush({ L: link, key: noKey ? '' : key, win: { Notification: N, PushManager: function () {}, navigator: { serviceWorker: { getRegistration: async () => ({ active, pushManager, showNotification: async () => {} }) } } } }) };
+    return { calls, link, asked, up, lose: () => { sub = null; }, P: createPush({ L: link, key: noKey ? '' : key, wish: asked, ...(patience === undefined ? {} : { patience }), win: { Notification: N, PushManager: function () {}, navigator: { serviceWorker: { getRegistration: async () => reg, ready } } } }) };
   };
   it('asks the browser nothing until the button', async () => { const { calls, P } = make(); expect(P.state()).toBe('ask'); await P.renew(); await P.local('x', 'y'); expect([calls.asked, calls.subs]).toEqual([0, 0]); await P.on(); expect([calls.asked, calls.subs, calls.on.length, P.state()]).toEqual([1, 1, 1, 'on']); });
   it('takes no for an answer', async () => { const { calls, P } = make({ answer: 'denied' }); await P.on(); expect(P.state()).toBe('denied'); await P.on(); expect([calls.asked, calls.subs]).toEqual([1, 0]); });
-  it('says what is missing instead of pretending', async () => { expect(make({ noKey: true }).P.state()).toBe('server'); const a = make({ active: false }); await a.P.on(); expect(a.P.state()).toBe('later'); const b = make({ L: { state: 'connecting' } }); await b.P.on(); expect([b.P.state(), b.calls.subs]).toEqual(['line', 0]); });
+  it('says what is missing instead of pretending', async () => { expect(make({ noKey: true }).P.state()).toBe('server'); const a = make({ active: false, patience: 5 }); await a.P.on(); expect(a.P.state()).toBe('later'); const b = make({ L: { state: 'connecting' } }); await b.P.on(); expect([b.P.state(), b.calls.subs]).toEqual(['line', 0]); });
+  it('a press on a first visit is finished by itself once the worker works', async () => { const { calls, P, up } = make({ active: false, patience: 5 }); await P.on(); expect([P.state(), calls.subs]).toEqual(['later', 0]); up(); await new Promise((r) => setTimeout(r, 20)); expect([P.state(), calls.subs, calls.on.length]).toEqual(['on', 1, 1]); });
+  it('a press with no line is finished when the line is back', async () => { const { calls, P, link } = make({ L: { state: 'connecting' } }); await P.on(); expect(P.state()).toBe('line'); link.state = 'on'; await P.renew(); expect([P.state(), calls.on.length]).toEqual(['on', 1]); });
+  it('an address the browser lost is made anew, without asking again', async () => { const { calls, P, lose, link } = make(); await P.on(); lose(); link.push = false; await P.renew(); expect([calls.asked, calls.subs, P.state()]).toEqual([1, 2, 'on']); });
+  it('a dead address is replaced, and not over and over', async () => { const { calls, P, link } = make(); await P.on(); link.push = false; await P.renew({ dead: true }); expect([calls.subs, calls.on.length, P.state()]).toEqual([2, 2, 'on']); link.push = false; await P.renew({ dead: true }); await P.renew({ dead: true }); expect(calls.subs).toBe(2); });
+  it('what was turned off stays off, whatever comes back', async () => { const { calls, P, asked } = make(); await P.on(); await P.off(); expect(asked.on).toBe(false); await P.renew(); await P.renew({ dead: true }); expect([calls.subs, P.state()]).toEqual([1, 'off']); await P.on(); expect([calls.asked, P.state()]).toEqual([1, 'on']); });
+  it('turned off with no line, it stays off when the line is back, and the room is told again', async () => { const { calls, P, link, asked } = make({ L: { pushOff: () => { calls.off++; } } }); await P.on(); link.state = 'connecting'; await P.off(); link.state = 'on'; link.push = true; await P.renew(); await P.renew(); expect([asked.on, calls.subs, calls.off]).toEqual([false, 1, 3]); });
+  it('a device that had them before this was written down keeps them', async () => { const { calls, P, link, asked, lose } = make(); await P.on(); asked.on = false; link.push = true; await P.renew(); expect([asked.on, calls.subs, calls.off]).toEqual([true, 1, 0]); lose(); await P.renew(); expect(calls.subs).toBe(2); });
+  it('a refusal is not a wish: nothing is tried behind it', async () => { const { calls, P, asked } = make({ answer: 'denied' }); await P.on(); await P.renew(); expect([asked.on, calls.subs]).toEqual([false, 0]); });
   it('can be turned off, there and here', async () => { const { calls, P, link } = make(); await P.on(); await P.off(); expect([calls.off, link.push, P.state()]).toEqual([1, false, 'off']); });
 });
 
@@ -63,6 +77,18 @@ describe('the real map', () => {
     expect(ok).toBeUndefined(); G.start(); ok({ coords: { latitude: 36.7, longitude: 43.1, accuracy: 900 } }); expect(G.at).toMatchObject({ lat: 36.7, lon: 43.1, acc: 900 });
     no({ code: 3 }); expect(G.state).toBe('on'); no({ code: 1 }); expect([G.state, G.at, cleared]).toEqual(['denied', null, 1]);
     ok({ coords: { latitude: 1, longitude: 1, accuracy: 1 } }); expect(G.at).toBeNull(); G.start(); G.stop(); expect([G.state, cleared]).toEqual(['idle', 2]);
+  });
+  it('takes an answer that comes before the browser has given a number', () => { const G = createGps({ geo: { watchPosition: (ok) => { ok({ coords: { latitude: 2, longitude: 3, accuracy: 10 } }); return 1; }, clearWatch() {} } }); G.start(); expect(G.state).toBe('on'); expect(G.at).toMatchObject({ lat: 2, lon: 3 }); });
+  it('asks once more for less where the exact answer does not come, and only then says so', () => {
+    const asks = [], cleared = [], G = createGps({ geo: { watchPosition: (ok, no, o) => { asks.push({ ok, no, o }); return asks.length; }, clearWatch: (i) => cleared.push(i) } });
+    G.start(); asks[0].no({ code: 3 }); expect([asks.length, asks[1].o.enableHighAccuracy, G.state]).toEqual([2, false, 'asking']); expect(cleared).toContain(1);
+    asks[0].ok({ coords: { latitude: 9, longitude: 9, accuracy: 1 } }); expect(G.at).toBeNull(); // the first question is over
+    asks[1].no({ code: 2 }); expect(G.state).toBe('missing'); asks[1].ok({ coords: { latitude: 2, longitude: 3, accuracy: 900 } }); expect(G.state).toBe('on');
+  });
+  it('one question from one press says yes or no, and never where', async () => {
+    const geo = (f) => ({ getCurrentPosition: f });
+    expect(await askPlace(geo((ok) => ok({ coords: { latitude: 2, longitude: 3 } })))).toBe('on');
+    for (const [code, w] of [[1, 'denied'], [2, 'missing'], [3, 'late']]) expect(await askPlace(geo((ok, no) => no({ code })))).toBe(w);
   });
   it('invents nothing where there is no position', () => { const G = createGps({ geo: undefined }); expect(G.at).toBeNull(); });
 });

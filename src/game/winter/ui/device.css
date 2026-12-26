@@ -1,6 +1,6 @@
 /* the telephone fills the whole picture: an edge of dark glass, and inside it everything in one column as wide as the eye likes */
 .w-sheet.w-device { overflow: hidden; padding: 0; background: #05070d; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
-.w-sheet.w-device.is-rising { background: transparent; } .w-device.is-rising .w-ph { animation: w-rise .62s cubic-bezier(.3, .7, .2, 1) both; }
+.w-sheet.w-device.is-rising { background: transparent; } .w-device.is-held .w-ph { visibility: hidden; } .w-device.is-rising .w-ph { pointer-events: none; animation: w-rise .62s cubic-bezier(.3, .7, .2, 1) var(--hand, 0s) both; }
 @keyframes w-rise { 0%, 28% { opacity: 0; transform: translate(4%, 16%) scale(.16); } 45% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 .w-phwrap { height: 100%; } .w-ph { --col: max(18px, calc((100% - 700px) / 2)); position: relative; width: 100%; height: 100%; box-sizing: border-box; display: grid; grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; background: radial-gradient(120% 70% at 80% 0, #24305a 0, #111831 62%); border: 6px solid #05070d; border-radius: 34px; box-shadow: inset 0 0 0 1px rgba(214, 226, 255, .16); padding: var(--safe-t) 0 max(10px, var(--safe-b)); }
 .w-ph.is-duo { background: radial-gradient(120% 70% at 80% 0, #1d4750 0, #0f2230 62%); }

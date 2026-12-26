@@ -160,7 +160,7 @@ export const chainScene = {
         A('محد گالي. وأني تصورت محد تذكرني.', 'hurt', { c: 'close', away: true, wait: 1 }),
       ]);
       g.dogStay('husky', 'sit');
-      g.goal('دگي على ريان، أو اگعدي شوية', g.spot('school', 11, 4.8), 'الدچة يم الباب. ريان بالبيت، والتلفون بجيبچ.');
+      if (g.who === 'ryan') g.goal('اگعد يم أنجي', g.spot('school', 11, 4.8), 'الدچة يم الباب.'); else g.goal('دگي على ريان، أو اگعدي شوية', g.spot('school', 11, 4.8), 'الدچة يم الباب. ريان بالبيت، والتلفون بجيبچ.');
       await g.use({ id: 'sit', at: g.spot('school', 11, 4.8), r: 2, label: 'اگعدي' });
       g.goal(null);
     } finally { g.unloadCar('van'); }
@@ -172,28 +172,38 @@ export const calm = {
   id: 'calm', chapter: 'c6', title: 'بهدوء',
   async play(g) {
     await cast(g, 'jojo');
+    const his = g.self === 'ryan'; // on his device it is his telephone that rings, and he who drives
     await g.black(async () => {
-      g.time2(15.6, 'cloudy'); g.setWho('anji'); alone(g); g.actors.jojo.space = 'away';
+      g.time2(15.6, 'cloudy'); g.setWho('anji'); alone(g); g.split = his; g.actors.jojo.space = 'away';
       g.park('hers', 'school', { shift: -8 });
       await sitOn(g, 'anji', 'school', 0.9, { walk: false }); g.actors.anji.h.feel({ sad: 0.5 });
       const [hx, hz, hy] = benchSpot('school', 0.9); g.put('husky', hx + Math.sin(hy) * 1.05, hz + Math.cos(hy) * 1.05, hy + Math.PI); g.dogStay('husky', 'lie');
+      if (his) { g.park('zefiro', 'ryanHome', { shift: 2 }); g.putAt('ryan', 'ryanHome', 0.1, 6, 0); }
       g.settle(g.me.x, g.me.z);
-      wide(g, 0);
+      if (his) { g.cam.mode('walk', { time: 0 }); g.cam.recentre(g.me.yaw); } else wide(g, 0);
     });
     g.sound.song('still');
     // there is no hurry: she may sit as long as she likes
+    if (his) { const still = g.still(); await g.sleep(3); for (;;) { const taken = await g.rung('anji'); still(); if (taken) break; await g.sleep(6); } } else { // a chapter that was left while it rang does not ring on
     while ((await g.choose(['دگي على ريان', 'اگعدي شوية بعد'])) === 1) await g.direct(async () => { wide(g, 2); g.actors.husky.h.lookAt(g.headOf('anji')); await g.sleep(5); });
     await g.ring('ryan');
+    }
     await g.direct(async () => {
-      close(g, 0.4);
+      if (his) g.frame('ryan', null, 'close'); else close(g, 0.4);
       await g.say([R('هلا أنجي.'), A('إنت مشغول؟', 'sad', { away: true }), R('لا. گولي.'), A('أريد أحچي. ما أريد حل… بس أحچي.', 'sad', { away: true, wait: 0.7 }), R('وين إنتِ؟'), A('دچة المدرسة.', 'calm', { away: true }), R('أني بالطريق.')], { keep: true });
     });
     const line = await g.choose(['ابقى عالخط.', 'سد، بس تعال.']);
     g.w.picks.line = line === 0;
     if (line === 1) g.hang();
     else g.safe(g.tell([{ s: 'ryan', wait: 2, t: 'باقي. ما لازم تحچين شي.' }, { s: 'ryan', wait: 5, t: 'هذا صوت زفيرو، لا تخافين.' }]));
-    wide(g, 1.2);
-    await g.comes('anji', { car: 'zefiro', from: 190, walk: 1.7 });
+    if (his) {
+      const [bx, bz, by] = benchSpot('school', -0.9);
+      g.goal('روح لأنجي', 'school', ['اركب زفيرو واتبع الخط البرتقالي.', 'هي على دچة المدرسة.']);
+      await arrive(g, 'school');
+      g.goal('أنجي على الدچة', [bx, bz], 'الدچة يم باب المدرسة.');
+      await g.use({ id: 'beside', at: [bx + Math.sin(by) * 0.8, bz + Math.cos(by) * 0.8], r: 2.1, label: 'اگعد يمها' });
+      g.goal(null); g.split = false;
+    } else { wide(g, 1.2); await g.comes('anji', { car: 'zefiro', from: 190, walk: 1.7 }); }
     g.hang();
     await g.direct(async () => { wide(g, 1); await sitOn(g, 'ryan', 'school', -0.9); await g.sleep(1.6); });
 
@@ -241,17 +251,20 @@ export const calm = {
         g.actors.jojo.space = 'world'; await sitOn(g, 'jojo', 'squareL', 0.6, { walk: false });
         g.putAt('anji', 'meeting', 1, 11, Math.PI); g.putAt('husky', 'meeting', 2, 11.6, Math.PI); g.dogFollow('husky');
         g.actors.ryan.follow = null; if (pick === 0) g.putAt('ryan', 'meeting', 5.5, 14.5, Math.PI); else { g.putAt('ryan', 'meeting', 2, 12, Math.PI); g.actors.ryan.follow = { of: 'anji', side: 0.95, back: 1.1, gap: 1.9 }; }
+        g.split = his && pick === 0; // she wants to speak to him by herself: he stays by the car
         g.settle(g.me.x, g.me.z); g.cam.mode('walk', { time: 0 }); g.cam.recentre(Math.PI + g.SITES.meeting.yaw);
       });
       g.sound.song('grey');
+      if (g.split) { const [jx, jz] = g.pos('jojo'); await g.sleep(1.5); await g.walk('anji', jx, jz, { near: 2, timeout: 14 }); } else {
       g.goal('العم جوجو بمكانه', () => g.pos('jojo'), 'على الدچة، يم الشجرة. على كيفچ.');
       await g.use({ id: 'jojo', at: () => g.pos('jojo'), r: 2.7, label: 'سلّمي عليه' });
+      }
       g.goal(null);
       await faceJojo(g);
     }
     // home, with oranges
     await g.black(async () => {
-      g.time2(18.6, 'snow');
+      g.split = false; g.time2(18.6, 'snow');
       g.park('zefiro', 'garden', { shift: 9 }); g.park('hers', 'garden', { shift: -9 }); g.actors.jojo.space = 'away'; g.actors.snooki.space = 'world';
       for (const id of ['anji', 'ryan']) if (g.actors[id].h.state.pose === 'sit') g.actors[id].h.pose('stand', { time: 0.01 });
       g.actors.ryan.follow = null; g.putAt('anji', 'garden', -0.7, 13, 0.6); g.putAt('ryan', 'garden', 0.9, 13.4, -0.9); g.putAt('snooki', 'garden', 2, 12.4, -0.8); g.putAt('husky', 'garden', -1.9, 12.6, 0.8); g.dogStay('snooki', 'sit'); g.dogStay('husky', 'sit');

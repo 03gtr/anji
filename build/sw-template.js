@@ -80,7 +80,11 @@ const KNOCKS = {
 self.addEventListener('push', (event) => {
   let kind = 'system';
   try { const k = event.data?.json()?.k; if (Object.hasOwn(KNOCKS, k)) kind = k; } catch { /* the plain sentence, then */ }
-  event.waitUntil(self.registration.showNotification('الحديقة السرّية', { body: KNOCKS[kind], tag: `sg-${kind}`, lang: 'ar', dir: 'rtl', data: { kind } }));
+  event.waitUntil((async () => {
+    await self.registration.showNotification('الحديقة السرّية', { body: KNOCKS[kind], tag: `sg-${kind}`, lang: 'ar', dir: 'rtl', data: { kind } });
+    // the pages that are open are told that one was really shown: only then does the game say that they arrive
+    for (const c of await self.clients.matchAll({ includeUncontrolled: true, type: 'window' })) if (c.url.startsWith(BASE)) c.postMessage({ type: 'shown', kind });
+  })());
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

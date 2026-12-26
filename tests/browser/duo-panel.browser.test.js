@@ -14,7 +14,7 @@ afterAll(async () => { await X?.stop(); }, 60000);
 /** The game as anybody opens it, at its front page, with its settings open. */
 const front = async (c) => {
   const p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-  await p.addInitScript(() => { if (!localStorage.getItem('snooki-game:winter-settings')) localStorage.setItem('snooki-game:winter-settings', JSON.stringify({ quality: 'low', sound: false })); });
+  await p.addInitScript(() => { if (!localStorage.getItem('snooki-game:winter-device')) localStorage.setItem('snooki-game:winter-device', JSON.stringify({ asked: true })); /* the first page has its own test: hero.browser.test.js */ if (!localStorage.getItem('snooki-game:winter-settings')) localStorage.setItem('snooki-game:winter-settings', JSON.stringify({ quality: 'low', sound: false })); });
   await p.goto(X.base); return p;
 };
 const settings = async (p) => { await p.click('[data-act="settings"]', { timeout: 60000 }); await p.waitForSelector('[data-made]'); await p.waitForTimeout(400); };

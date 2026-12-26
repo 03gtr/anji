@@ -24,20 +24,32 @@ export const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const heading = (a, b) => ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'][Math.round(((Math.atan2(b[0] - a[0], a[1] - b[1]) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
 
 /** The device's own answer, as it is: 'idle' | 'asking' | 'on' | 'denied' | 'missing' | 'late' | 'none'. */
+/** What the browser says of its own accord: 'granted' | 'denied' | 'prompt', or '' where it does not say. Asks nobody anything. */
+export const allowed = async (perms = globalThis.navigator?.permissions) => { try { return (await perms.query({ name: 'geolocation' })).state; } catch { return ''; } };
+/** One question from one press: 'on' | 'denied' | 'missing' | 'late' | 'none'. Where the device is goes nowhere, not even back to whoever asked. */
+export const askPlace = (geo = globalThis.navigator?.geolocation) => new Promise((ok) => {
+  if (!geo) return ok('none');
+  geo.getCurrentPosition(() => ok('on'), (e) => ok({ 1: 'denied', 3: 'late' }[e?.code] ?? 'missing'), { enableHighAccuracy: false, timeout: 30000, maximumAge: 600000 });
+});
 export function createGps({ geo = globalThis.navigator?.geolocation, onChange = () => {} } = {}) {
-  let id = null, slow = 0;
+  let id = null, turn = 0;
   const G = { state: 'idle', at: null, start, stop };
   const set = (o) => { Object.assign(G, o); onChange(G); };
-  function start() {
+  /** Exact first. A computer, or a phone indoors, may have no satellite to ask: then once more, for whatever the device does know. */
+  function start({ exact = true } = {}) {
     if (!geo) return set({ state: 'none' });
-    stop(true); set({ state: 'asking', at: null });
-    const mine = (id = geo.watchPosition((p) => {
-      if (id !== mine) return;
+    stop(true); if (exact) set({ state: 'asking', at: null, off: false });
+    const mine = ++turn, w = geo.watchPosition((p) => { // some browsers answer before they have given the watch a number
+      if (turn !== mine) return;
       const { latitude: lat, longitude: lon, accuracy } = p.coords; if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
       set({ state: 'on', at: { lat, lon, acc: Number.isFinite(accuracy) ? accuracy : null, t: Date.now() } });
-    }, (e) => { if (id !== mine) return; const s = { 1: 'denied', 2: 'missing', 3: 'late' }[e?.code] ?? 'missing'; if (s === 'denied') stop(true); if (s === 'denied' || !G.at) set({ state: s, at: s === 'denied' ? null : G.at }); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }));
-    void slow;
+    }, async (e) => {
+      if (turn !== mine) return; const s = { 1: 'denied', 2: 'missing', 3: 'late' }[e?.code] ?? 'missing';
+      if (s === 'denied') { stop(true); set({ state: s, at: null, off: false }); const now = turn; if ((await allowed()) === 'granted' && turn === now) set({ off: true }); return; } // allowed here, and refused all the same: it is off in the device itself
+      if (G.at) return; if (exact) return start({ exact: false }); set({ state: s });
+    }, exact ? { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 } : { enableHighAccuracy: false, timeout: 30000, maximumAge: 600000 });
+    if (turn === mine) id = w; else geo.clearWatch(w);
   }
-  function stop(quiet = false) { if (id !== null) geo?.clearWatch(id); id = null; if (!quiet) set({ state: 'idle', at: null }); }
+  function stop(quiet = false) { turn++; if (id !== null) geo?.clearWatch(id); id = null; if (!quiet) set({ state: 'idle', at: null }); }
   return G;
 }

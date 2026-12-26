@@ -21,6 +21,7 @@ const PEOPLE = [['ryan', () => true], ['salam', (w) => w.done.includes('storm')]
 const KIND = { story: 'الحچاية', season: 'الموسم', activity: 'نشاط', call: 'مكالمة', food: 'وصل', update: 'تحديث', memory: 'ذكرى', dream: 'حلم' };
 /** Said wherever somebody written speaks, so nobody takes them for the real one. */
 const TALE = '<em class="w-tale">من الحچاية</em>';
+const TALE_APPS = ['chats', 'album', 'notes', 'mission', 'memories', 'place', 'setup'];
 const CALLK = { out: 'دگيتي', in: 'دگ', missed: 'فايتة', none: 'ما رد' };
 
 export function addPhoneScreen(g) {
@@ -28,6 +29,8 @@ export function addPhoneScreen(g) {
   let s = null, page = 'home', who = 'ryan', where = false, offer = null, live = 0, shot = {};
   const known = () => PEOPLE.filter(([, f]) => f(g.w)).map(([id]) => id);
   const unread = (id) => P().log.filter((m) => m.new && (!id || m.w === id)).length;
+  /** In the middle of a chapter the telephone is hers to look at; what would call somebody into the scene waits until it is told. */
+  const tale = () => Boolean(g.running);
   const dot = (n) => (n ? `<em class="w-n">${num(n)}</em>` : '');
 
   const PAGES = {
@@ -37,17 +40,17 @@ export function addPhoneScreen(g) {
       return `<div class="w-ph-now"><b>${g.clockText()}</b><span>${esc(g.date().text)}</span></div>
         ${g.w.seen.includes('tip-phone') ? '' : '<div class="w-ph-ask"><h3>تلفونچ بإيدچ</h3><p>الرسايل والمكالمات هنا، و«المهمة» تگولچ شنو هسه وتساعدچ بيها. من تسدّيه ترجعين لمكانچ.</p><button type="button" class="w-b is-main" data-tip>تمام</button></div>'}
         ${o || nx ? `<button type="button" class="w-ph-card is-goal" data-go="mission">${esc(o?.text ?? nx.title)}<small>${o ? 'هسه' : 'الحچاية الجاية'}</small></button>` : ''}
-        ${settings.get().needs && c ? `<button type="button" class="w-ph-card" data-go="me">${esc(WORDS[c.k][c.level])}<small>شنو يساعد؟</small></button>` : ''}
-        <div class="w-apps">${[...APPS, ...(g.duo ? [DUO] : [])].map(([k, t, i]) => `<button type="button" data-go="${k}">${i}${dot(n[k])}<span>${t}</span></button>`).join('')}</div>`;
+        ${settings.get().needs && c && !tale() ? `<button type="button" class="w-ph-card" data-go="me">${esc(WORDS[c.k][c.level])}<small>شنو يساعد؟</small></button>` : ''}
+        <div class="w-apps">${[...APPS.filter(([k]) => !tale() || TALE_APPS.includes(k)), ...(g.duo ? [DUO] : [])].map(([k, t, i]) => `<button type="button" data-go="${k}">${i}${dot(n[k])}<span>${t}</span></button>`).join('')}</div>`;
     },
     contacts: () => `<div class="w-list is-faces">${g.duo ? `<button type="button" data-real1>${g.faceOf('ryan')}<b>ريان</b><small>${g.duo.link.paired ? 'الحقيقي، من جهازه' : 'الحقيقي: من تنفتح حديقة أنجي'}</small></button>` : ''}${known().map((id) => `<button type="button" data-chat="${id}">${g.actors[id]?.h?.headBone ? g.faceOf(id) : `<i class="w-face" aria-hidden="true">${esc(g.names(id).slice(0, 1))}</i>`}<b>${esc(g.names(id))}</b><small>${TALE}</small></button>`).join('')}</div>`,
     album: () => g.albumPage(shot),
     chats: () => `<div class="w-list">${known().map((id) => { const l = P().log.filter((m) => m.w === id).at(-1); return `<button type="button" data-chat="${id}"><b>${esc(g.names(id))}${dot(unread(id))}</b><small>${TALE} ${esc(l ? `${l.me ? 'إنتِ: ' : ''}${l.t}` : 'ماكو رسايل بعد')}</small></button>`; }).join('')}</div>`,
     chat() {
       const l = P().log.filter((m) => m.w === who), last = l.at(-1), busy = g.phone.typing === who;
-      const r = offer ? '' : where ? `<p class="w-ph-q">وين؟</p>${meetable().map((q) => `<button type="button" data-meet="${q.id}">${esc(q.name)}</button>`).join('')}<button type="button" data-meet="">غير مرة</button>` : !busy && last && !last.me && last.r?.length ? last.r.filter((x) => REPLIES[x] || x === 'call').map((x) => (x === 'call' ? '<button type="button" data-call="now">أدگلك أحسن.</button>' : `<button type="button" data-r="${x}">${esc(REPLIES[x].t)}</button>`)).join('') : '';
+      const r = offer || tale() ? '' : where ? `<p class="w-ph-q">وين؟</p>${meetable().map((q) => `<button type="button" data-meet="${q.id}">${esc(q.name)}</button>`).join('')}<button type="button" data-meet="">غير مرة</button>` : !busy && last && !last.me && last.r?.length ? last.r.filter((x) => REPLIES[x] || x === 'call').map((x) => (x === 'call' ? '<button type="button" data-call="now">أدگلك أحسن.</button>' : `<button type="button" data-r="${x}">${esc(REPLIES[x].t)}</button>`)).join('') : '';
       return `<div class="w-chat is-tale" tabindex="0" role="log" aria-label="رسايل ${esc(g.names(who))}">${l.length ? l.map((m) => `<p class="${m.me ? 'is-me' : ''}">${esc(m.t)}<small>${g.phone.when(m.at)}</small></p>`).join('') : '<div class="w-empty">ماكو رسايل بعد.</div>'}${busy ? '<p class="is-typing" role="status">دا يكتب…</p>' : ''}</div>
-        <div class="w-replies">${offer ? `<p class="w-ph-q">${esc(offer)}</p><button type="button" data-call="now">دگي على ريان</button><button type="button" data-call="">مو هسه</button>` : r || (who === 'ryan' && !busy ? [...(g.phone.toShare ? ['found'] : []), 'ok', 'meet', 'help'].map((x) => `<button type="button" data-r="${x}">${esc(REPLIES[x].t)}</button>`).join('') : '')}<small class="w-ph-q">${TALE} كلام مكتوب بالقصة، وإنتِ تختارين جوابچ.</small></div>`;
+        <div class="w-replies">${offer ? `<p class="w-ph-q">${esc(offer)}</p><button type="button" data-call="now">دگي على ريان</button><button type="button" data-call="">مو هسه</button>` : r || (who === 'ryan' && !busy && !tale() ? [...(g.phone.toShare ? ['found'] : []), 'ok', 'meet', 'help'].map((x) => `<button type="button" data-r="${x}">${esc(REPLIES[x].t)}</button>`).join('') : '')}<small class="w-ph-q">${TALE} كلام مكتوب بالقصة، وإنتِ تختارين جوابچ.</small></div>`;
     },
     people: () => `<div class="w-list">${known().map((id) => `<div><b>${esc(g.names(id))}</b><small>${id === 'ryan' ? (g.withMe() ? 'يمچ هسه' : 'تگدرين تدگين بأي وگت') : id === 'sarkis' ? 'خبز وشوربة، توصيل للحديقة' : 'رسايل بس'}</small>${id === 'ryan' ? '<button type="button" class="w-b is-main" data-call="now">دگي</button>' : id === 'sarkis' ? `<button type="button" class="w-b" data-order ${P().order ? 'disabled' : ''}>${P().order ? 'بالطريق' : 'اطلبي أكل'}</button>` : ''}</div>`).join('')}</div>
       <p class="w-ph-q">${TALE} هذي مكالمات القصة. مكالمة صوت حقيقية بين جهازين مو موجودة بهذه النسخة.</p><h3 class="w-h">آخر المكالمات</h3><div class="w-list">${P().calls.slice(-12).reverse().map((c) => `<div class="${c.k === 'missed' ? 'is-missed' : ''}"><b>${esc(g.names(c.w))}</b><small>${CALLK[c.k]} · ${g.phone.when(c.at)}</small></div>`).join('') || '<p class="w-empty">ماكو مكالمات بعد.</p>'}</div>`,
@@ -99,7 +102,7 @@ export function addPhoneScreen(g) {
 
   api.open = (p = 'home') => {
     if (g.duo?.on) return g.duo.open('home'); // here the other one is real: the phone of the story waits at home
-    if (s || !g.freeOn || g.who !== 'anji' || g.photoing || g.asleep || g.dreams.on || g.onCall) return;
+    if (s || !(g.freeOn || (g.running && !g.busy)) || g.who !== 'anji' || g.photoing || g.asleep || g.dreams.on || g.onCall || g.inMenu) return;
     if (g.car && Math.abs(g.car.d.v) > 1) return hud.toast('وگّفي السيارة أول. الطريق أهم من الرسالة.', 'hint', 2600);
     page = p; where = false; offer = null;
     s = g.device.open({ title: 'تلفون أنجي', time: () => g.clockText(), line: () => (g.sky.state.name === 'heavy' ? 'الشبكة ضعيفة، بس تمشي' : 'القوش'), onClose: () => { s = null; clearInterval(live); } });

@@ -59,7 +59,7 @@ export const storm = {
       g.mayLeave = null;
       const tail = () => [z.d.x, z.d.z];
       await g.use({ id: 'rope', at: () => (Math.hypot(log.mesh.position.x - z.d.x, log.mesh.position.z - z.d.z) < 9.5 ? [log.mesh.position.x - Math.sin(lyaw) * 0.9 + Math.cos(lyaw) * 1.6, log.mesh.position.z - Math.cos(lyaw) * 0.9 - Math.sin(lyaw) * 1.6] : null), r: 2.6, label: 'اربط الحبل بالجذع وبزفيرو' });
-      await g.direct(async () => { await g.face('ryan', log.mesh.position.x, log.mesh.position.z, 0.3); g.me.h.pose('crouch', { time: 0.4 }); await g.sleep(1.2); g.me.h.pose('stand', { time: 0.4 }); });
+      await g.direct(async () => { await g.face('ryan', log.mesh.position.x, log.mesh.position.z, 0.3); g.star.h.pose('crouch', { time: 0.4 }); await g.sleep(1.2); g.star.h.pose('stand', { time: 0.4 }); });
       g.sound.play('pick');
       rope = g.build((b, f) => b.box(f, 0, 0.5, 0.035, 1, 0, 0.035, col('#b99a62'), K.cloth), { x: lx, z: lz });
       const hook = { x: log.mesh.position.x + Math.cos(lyaw) * 1.6, z: log.mesh.position.z - Math.sin(lyaw) * 1.6 }, start = { ...hook };
@@ -191,7 +191,8 @@ const pathLen = (p) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1]
  */
 export async function sharafiyaMemory(g) {
   const back = { hour: g.sky.state.hour, w: g.sky.state.name, ryan: { ...pick(g.actors.ryan) }, anji: { ...pick(g.actors.anji) } };
-  const jojo = g.actors.jojo;
+  const jojo = g.actors.jojo, apart = g.split, unseen = g.unseen;
+  g.split = true; g.unseen = false; // both of them are in this one, each from their own side of the square
   await g.black(async () => { g.time2(16.9, 'clear'); if (jojo) (jojo.space = 'away'); for (const d of ['snooki', 'husky']) g.actors[d].space = 'away'; g.putAt('ryan', 'meeting', -9.5, 6.5, Math.PI / 2); g.putAt('anji', 'meeting', 9.5, 5.2, -Math.PI / 2); g.actors.anji.follow = null; g.settle(g.SITES.meeting.x, g.SITES.meeting.z); g.shot({ site: 'meeting', from: [-13, 1.7, 12], to: [-6, 2.1, 13], look: [0, 1.7, 2], lookTo: [1.5, 1.5, 4], time: 9, fov: 44 }); }, { ms: 700 });
   await g.direct(async () => {
     g.sound.song('still');
@@ -211,6 +212,7 @@ export async function sharafiyaMemory(g) {
     g.time2(back.hour, back.w); if (jojo) jojo.space = 'world';
     for (const id of ['ryan', 'anji']) { const b = back[id]; g.put(id, b.x, b.z, b.yaw); }
     for (const d of ['snooki', 'husky']) { const o = g.actors[d === 'snooki' ? 'ryan' : 'anji']; g.put(d, o.x + 1, o.z + 0.6, o.yaw); g.dogFollow(d); }
+    g.split = apart; g.unseen = unseen;
     g.settle(g.me.x, g.me.z);
   }, { ms: 700 });
   g.sound.song('warm');

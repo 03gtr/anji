@@ -51,7 +51,7 @@ export function addFree(g) {
   /** Both dogs hop in when both people go. */
   g.dogsOf = (id) => ['snooki', 'husky'].filter((d) => { const o = d === 'snooki' ? 'ryan' : 'anji', a = g.actors[d]; return a && a.space === g.space.name && a.follow && (o === id || (g.freeOn && g.together)); });
   g.switchTo = (id) => {
-    if (g.who === id || g.busy || g.duo?.on) return;
+    if (g.who === id || g.busy || g.duo?.on || (g.self && g.self !== id)) return; // a device plays its own person
     if (g.moving) return hud.toast(`${g.names(g.moving)} بالطريق.`, '', 2000);
     const old = g.me, now = g.actors[id];
     if (old.car && now.car === old.car) return hud.toast('انزلوا من السيارة أول.', 'hint', 2000);
@@ -66,14 +66,14 @@ export function addFree(g) {
   g.leaveFree = () => { if (!g.freeOn) return; g.freeOn = false; g.needsNow(); g.phone?.close(); g.moving = null; g.photo?.(false); g.fetchStop = true; removeAll(); hud.setGoal(null); hud.meter(null); };
   /** Hands the world to the player. from: 'menu' puts everyone where they were; otherwise they stay about where a scene left them. */
   g.free = async ({ from = 'menu' } = {}) => {
-    g.reset(); g.halt();
+    g.reset(); g.halt(); g.lead = g.who;
     g.keepsake = true; g.w.free = true; g.w.scene = null;
     if (from !== 'activity') {
       const last = g.story.by(g.w.done.at(-1))?.chapter;
       g.together = from !== 'menu' || !g.w.apart; g.w.apart = !g.together; g.dayAfter();
       await g.black(async () => {
         await g.takeOut();
-        const who = from === 'menu' ? g.w.who : from === 'story' && last === 'c6' ? 'anji' : 'ryan', keepAt = from === 'menu' && g.w.at[who];
+        const who = g.self ?? (from === 'menu' ? g.w.who : from === 'story' && last === 'c6' ? 'anji' : 'ryan'), keepAt = from === 'menu' && (g.w.at[who] ?? (g.self ? g.w.at[g.w.who] : null)); // on somebody's own device it is always them, wherever the last one played stood
         g.home();
         if (from !== 'menu') { g.time2(from === 'story' ? 15.2 : g.sky.state.hour, g.w.done.includes('here') ? 'after' : 'cloudy'); }
         g.setWho(who);

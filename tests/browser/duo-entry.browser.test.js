@@ -13,7 +13,7 @@ let R, link, hash;
 /** Her phone, at the game's own door. What it kept from before is there on the first opening only. */
 const phone = async (kept = {}) => {
   const ctx = await X.browser.newContext(PHONE), errors = [];
-  await ctx.addInitScript((kept) => { if (location.protocol === 'about:' || localStorage.getItem('here')) return; localStorage.setItem('here', '1'); localStorage.setItem('snooki-game:winter-settings', JSON.stringify({ quality: 'low', sound: false })); for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v); }, kept);
+  await ctx.addInitScript((kept) => { if (location.protocol === 'about:' || localStorage.getItem('here')) return; localStorage.setItem('here', '1'); localStorage.setItem('snooki-game:winter-device', JSON.stringify({ asked: true })); /* the first page has its own test: hero.browser.test.js */ localStorage.setItem('snooki-game:winter-settings', JSON.stringify({ quality: 'low', sound: false })); for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v); }, kept);
   const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); return { ctx, p, errors };
 };
 const winter = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('snooki-game:w1') || 'null')?.w ?? null);

@@ -1,6 +1,7 @@
 /**
  * Development only: starts every replayable activity the way a player does and carries it to its end. Cars are driven
  * along the real roads by the real physics. node scripts/winter/play-check.mjs <outDir> [name,name…]   SPEED=4 JOBS=4
+ * SELF=anji|ryan: as on that person's own device.
  */
 import { chromium } from 'playwright-core';
 const [out, which] = process.argv.slice(2);
@@ -45,7 +46,7 @@ const setup = (speed) => {
         const d = Math.hypot(g.car.d.x - a[0], g.car.d.z - a[1]);
         if (a !== was && String(a) !== String(was)) { was = a; const p = (window.route ||= (await import('/src/game/winter/world/map.js')).route)(g.car.d.x, g.car.d.z, ...a); W.log.push(`road ${Math.round(d)} m, ${p.length} points: ${g.hud.goal.text}`); if (g.mayLeave) { const e = p.at(-1), f = p.at(-2) ?? [g.car.d.x, g.car.d.z], l = Math.hypot(e[0] - f[0], e[1] - f[1]) || 1; if (g.running !== 'coffee') p.push([e[0] + ((e[0] - f[0]) / l) * 26, e[1] + ((e[1] - f[1]) / l) * 26]); } g.car.ai = { path: p, speed, i: 1, hold: 0 }; }
         if (g.mayLeave === null || g.mayLeave === undefined || g.mayLeave()) { if ((g.car.ai?.done || d < 13) && Math.abs(g.car.d.v) < 9) { const c = g.car; c.ai = null; c.d.v = 0; await g.leave().catch(() => {}); was = null; } } else if (d < 6 && g.car.ai) was = d < 5.6 ? was : was;
-      } else { const p = g.hud.el.querySelector('.w-prompt:not([hidden])')?.textContent ?? ''; if (p && !/اركب|انزل/.test(p)) { g.act(); await W.sleep(300); } else if (g.dist(g.who, a) < 90) { g.put(g.who, a[0] + Math.random() - 0.5, a[1] + Math.random() - 0.5, 0); } else { const c = g.cars[g.who === 'anji' ? 'hers' : 'zefiro']; g.put(g.who, c.d.x + Math.cos(c.d.yaw) * 1.7, c.d.z - Math.sin(c.d.yaw) * 1.7, 0); await g.enter(g.who, c.id, 'driver', { quick: true }); if (g.actors[g.mate()].follow) await g.enter(g.mate(), c.id, 'front', { quick: true }).catch(() => {}); was = null; } }
+      } else { const p = g.hud.el.querySelector('.w-prompt:not([hidden])')?.textContent ?? ''; if (p && !/اركب|انزل/.test(p)) { g.act(); await W.sleep(300); } else if (g.dist(g.who, a) < 90) { g.put(g.who, a[0] + Math.random() - 0.5, a[1] + Math.random() - 0.5, 0); } else { const c = Object.values(g.cars).sort((x, y) => g.dist(g.who, [x.d.x, x.d.z]) - g.dist(g.who, [y.d.x, y.d.z]))[0]; g.put(g.who, c.d.x + Math.cos(c.d.yaw) * 1.7, c.d.z - Math.sin(c.d.yaw) * 1.7, 0); await g.enter(g.who, c.id, 'driver', { quick: true }); if (g.actors[g.mate()].follow) await g.enter(g.mate(), c.id, 'front', { quick: true }).catch(() => {}); was = null; } }
     }
   };
 };
@@ -102,7 +103,7 @@ const TESTS = {
     g.switchTo('anji'); await window.until(() => g.who === 'anji' && !g.busy);
     g.time2(16, 'clear'); g.together = false; g.w.apart = true; g.apartNow();
     if (g.dist('ryan', 'anji') < 60 && g.actors.ryan.space === 'world') throw new Error('he is still here');
-    g.phone.open('people'); g.hud.sheets.querySelector('[data-call="now"]').click();
+    g.phone.open('people'); await window.until(() => g.hud.sheets.querySelector('[data-call="now"]') && !document.querySelector('.w-device.is-rising')); g.hud.sheets.querySelector('[data-call="now"]').click();
     const pick = async (t) => { await window.until(() => [...g.hud.el.querySelectorAll('.w-talk.is-choice:not([hidden]) .w-opt')].some((x) => x.textContent.includes(t))); [...g.hud.el.querySelectorAll('.w-opt')].find((x) => x.textContent.includes(t)).click(); };
     await pick('تعال يمي'); await window.until(() => g.moving === 'ryan'); let least = 1e9, most = 0, jump = 0, was = null, wd = 1e9, first = 0, car = false; const start = g.pos('ryan').join();
     const off = g.each(() => { const a = g.actors.ryan; if (a.space !== 'world') return; const q = g.pos('ryan'), d = g.dist('ryan', 'anji'); if (q.join() === start) return; first ||= d; most = Math.max(most, d); least = Math.min(least, d); car ||= Boolean(a.car); if (was && (d < 120 || wd < 120)) jump = Math.max(jump, Math.hypot(q[0] - was[0], q[1] - was[1])); was = q; wd = d; });
@@ -179,7 +180,7 @@ const TESTS = {
     if (g.car !== g.cars.hers || !g.cars.hers.d.on) throw new Error('her engine went with him'); await g.leave('anji');
     // called to the garden; she goes in before he is there
     g.settle(...g.SITES.garden.gate); await window.touch('door-in'); await window.until(() => g.indoors && !g.busy); await g.goOutside(); await window.until(() => !g.indoors && !g.busy);
-    g.apartNow(); g.phone.open('people'); g.hud.sheets.querySelector('[data-call="now"]').click(); await pick('تعال يمي'); await window.until(() => g.moving === 'ryan' && g.actors.ryan.car);
+    g.apartNow(); g.phone.open('people'); await window.until(() => g.hud.sheets.querySelector('[data-call="now"]') && !document.querySelector('.w-device.is-rising')); g.hud.sheets.querySelector('[data-call="now"]').click(); await pick('تعال يمي'); await window.until(() => g.moving === 'ryan' && g.actors.ryan.car);
     await window.touch('door-in'); await window.until(() => g.indoors && !g.busy); await window.sleep(5000); if (g.actors.ryan.goal && Math.abs(g.actors.ryan.goal.x) > 8000) throw new Error('he walks to a room that is not on the map');
     await g.goOutside(); await window.until(() => [...g.hud.el.querySelectorAll('.w-opt')].some((x) => x.textContent.includes('خليك وياي')) && g.hud.el.querySelector('.w-talk').classList.contains('is-choice'), 60000);
     if (g.dist('ryan', 'anji') > 5) throw new Error(`he talks from ${Math.round(g.dist('ryan', 'anji'))} m`); await pick('أكمل وحدي'); await window.until(() => !g.moving && !g.busy, 90000);
@@ -190,7 +191,7 @@ const TESTS = {
     const l = (t) => [...g.hud.el.querySelectorAll('.w-talk.is-choice:not([hidden]) .w-opt')].find((x) => x.textContent.includes(t)), pick = async (t) => { await window.until(() => l(t)); l(t).click(); };
     // seen from near, he is walking his dog
     const [x, z] = g.pos('ryan'); g.settle(x, z); g.put('anji', x + 14, z + 9, 0); g.settle(x, z); let far = 0; const off = g.each(() => { const q = g.pos('ryan'); far = Math.max(far, Math.hypot(q[0] - x, q[1] - z)); }); await window.sleep(5000); off(); if (g.plan().id !== 'dogs' || far < 2.5) throw new Error(`he stands like a post (${g.plan().id}, ${far.toFixed(1)} m)`);
-    window.log.length = 0; g.phone.open('people'); g.hud.sheets.querySelector('[data-call="now"]').click(); await pick('عالگة بشغلة'); await window.until(() => l('وصلت الفكرة')); if (g.moving) throw new Error('came without being asked'); await pick('أوضح شوية'); await window.until(() => l('وصلت الفكرة')); await pick('تعال نشوفها سوة'); await window.until(() => g.moving === 'ryan'); if (!g.way) throw new Error('no way there');
+    window.log.length = 0; g.phone.open('people'); await window.until(() => g.hud.sheets.querySelector('[data-call="now"]') && !document.querySelector('.w-device.is-rising')); g.hud.sheets.querySelector('[data-call="now"]').click(); await pick('عالگة بشغلة'); await window.until(() => l('وصلت الفكرة')); if (g.moving) throw new Error('came without being asked'); await pick('أوضح شوية'); await window.until(() => l('وصلت الفكرة')); await pick('تعال نشوفها سوة'); await window.until(() => g.moving === 'ryan'); if (!g.way) throw new Error('no way there');
     await window.until(() => l('خليك وياي'), 90000); await pick('خليك وياي'); await window.until(() => g.together && !g.busy);
     const b = g.spot('church', 8.4, 3.4); g.settle(...b); g.put('anji', ...b, 0); g.put('ryan', b[0] + 1.5, b[1], 0); await window.until(() => g.things.has('hunt-bells')); g.act; g.things.get('hunt-bells').act(); await window.until(() => g.hud.sheets.querySelector('[data-b]'));
     const S = g.hud.sheets, say = () => S.querySelector('.w-say').textContent; S.querySelector('[data-b="2"]').click(); S.querySelector('[data-b="0"]').click(); if (!say().includes('أغلظ من اللي قبله')) throw new Error(`he said nothing: ${say()}`); const heard = say(); S.querySelector('[data-b="3"]').click(); S.querySelector('[data-b="1"]').click(); await window.until(() => g.hud.sheets.querySelector('.w-paper')); g.hud.sheets.querySelector('[data-v]').click(); await window.until(() => g.w.hunt.step === 2);
@@ -311,12 +312,12 @@ await Promise.all(Array.from({ length: JOBS }, async () => {
     const id = queue.shift(), t0 = Date.now(), errs = [];
     const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } }), page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(`${e.message} ${(e.stack || '').split('\n').slice(1, 3).join('|')}`)); page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errs.push(m.text().slice(0, 400)); });
-    const url = 'http://localhost:5391/';
+    const url = process.env.BASE || 'http://localhost:5391/';
     const road = ROADS.includes(id), most = road ? LIMIT * 4 : LIMIT; let over = false;
     const p = { page, url, wait: (ms) => page.waitForTimeout(ms), shot: (n) => page.screenshot({ path: `${out}/a-${n}.png` }), go: (f, a) => page.evaluate(`(async()=>(${f})(window.__w.game,${JSON.stringify(a ?? null)}))()`), until: (f) => page.waitForFunction(f, null, { timeout: most * 1000, polling: 150 }) };
     let r;
     try {
-      await page.goto(`${url}dev/winter.html?tier=low${id === 'keep' ? '&keep=1' : ''}`); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
+      await page.goto(`${url}dev/winter.html?tier=low${id === 'keep' ? '&keep=1' : ''}${process.env.SELF ? `&self=${process.env.SELF}` : ''}`); await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
       await page.evaluate(`(${setup})(${id === 'photo' || id === 'things' ? 1 : TESTS[id].length && road ? SPEED * 2.5 : SPEED})`);
       await page.evaluate(() => { const g = window.__w.game; g.w.done = ['dawn']; g.menu.close(); return g.free({ from: 'menu' }); }); await page.waitForTimeout(700);
       const clock = () => page.evaluate(() => window.__w.game.time), from = road ? await clock() : 0;
@@ -325,6 +326,7 @@ await Promise.all(Array.from({ length: JOBS }, async () => {
       r = `ok   ${id}: ${text}${road ? `, ${Math.round((await clock()) - from)} s of play` : ''}`;
     } catch (e) { r = `FAIL ${id}: ${e.message.split('\n')[0].slice(0, 700)}\n     last: ${(await page.evaluate(() => [...(window.log || []).slice(-4), window.__w.game?.hud.goal?.text, window.__w.game?.car?.d.v].join(' | ')).catch(() => ''))}`; await p.shot(`fail-${id}`).catch(() => {}); }
     over = true;
+    const own = await page.evaluate(() => { const g = window.__w.game; return !g || !g.self || (g.who === g.self && g.lead === g.who) ? '' : `${g.self}'s device was left with ${g.who}, lead ${g.lead}`; }).catch(() => ''); if (own) errs.push(own);
     if (errs.length) r = r.replace(/^ok  /, 'FAIL') + `\n     ${[...new Set(errs)].slice(0, 3).join('\n     ')}`;
     results[id] = `${r} (${Math.round((Date.now() - t0) / 1000)} s)`; await ctx.close();
   }
