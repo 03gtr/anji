@@ -1,5 +1,5 @@
 /** Chapter 3, «ثقل الكلام». Her side of it: nothing here hurries her, scores her, or asks her to be fine. His is in his.js. */
-import { along, crouch, easier, hook, timer, way } from './kit.js';
+import { along, crouch, easier, hook, learns, timer, way } from './kit.js';
 import * as together from './both.js';
 import * as his from './his.js';
 import { paper } from '../ui/papers.js';
@@ -46,7 +46,7 @@ export const weight = {
           g.use({ id: 't-sit', space: 'home', at: P(-3.1, 3.05), r: 0.85, label: read.size ? 'اگعدي' : 'مو هسه. اگعدي شوية' }).then(() => 'sit'),
         ]);
         for (const k of [...Object.keys(things), 'sit']) g.drop(`t-${k}`);
-        if (c === 'sit') sat = true; else { read.add(c); await things[c].go(); }
+        if (c === 'sit') sat = true; else { read.add(c); await things[c].go(); learns(g, c); }
         if (read.size === 2) g.sound.song('grey');
       }
       g.w.picks.read = read.size;
@@ -78,8 +78,8 @@ export const prints = {
       g.actors.snooki.follow = { of: 'anji', side: 0.9, back: 0.4, gap: 1.3 };
       g.walkTo('ryan', 'garden', 8, 24, { speed: 3.6 }).then(() => { g.actors.ryan.space = 'away'; }, () => {});
       const T = easier(g, 0, 190, 120);
-      let lead = false;
-      const help = () => { if (lead) return; lead = true; g.hud.toast('سنوكي شم الأثر. اتبعيه.', 'hint', 5200); const s = g.actors.snooki; g.sound.play('bark', { deep: true }); s.follow = null; let d = nearest(path, s, END); const go = () => { d = Math.min(END - 4, Math.max(d, nearest(path, g.me, END)) + 13); const [x, z] = trailAt(path, d); return g.walk('snooki', x, z, { speed: 3.4, near: 0.8, timeout: 9 }); }; const run = async () => { while (d < END - 5) { if (g.dist('snooki', 'anji') < 16) await go(); else await g.sleep(0.4); } }; run().catch(() => {}); g.goal(`اتبعي سنوكي`, () => g.pos('snooki')); };
+      let lead = false, found = false;
+      const help = () => { if (lead) return; lead = true; g.hud.toast('سنوكي شم الأثر. اتبعيه.', 'hint', 5200); const s = g.actors.snooki; g.sound.play('bark', { deep: true }); s.follow = null; let d = nearest(path, s, END); const go = () => { d = Math.min(END - 4, Math.max(d, nearest(path, g.me, END)) + 13); const [x, z] = trailAt(path, d); return g.walk('snooki', x, z, { speed: 3.4, near: 0.8, timeout: 9 }); }; const run = async () => { while (d < END - 5 && !found) { if (g.dist('snooki', 'anji') < 16) await go(); else await g.sleep(0.4); } }; run().catch(() => {}); g.goal(`اتبعي سنوكي`, () => g.pos('snooki')); };
       g.goal(`لگّي ${g.names('husky')}: اتبعي أثرها`, null, ['آثار جفوفها على حافة الشارع، تبدي من باب الحديقة.', `صفّري (${g.hud.el.classList.contains('is-touch') ? '«نداء»' : 'Q'}). هي ترد عليچ.`, 'امشي ويا الأثر، يمر من يم الحايط.']);
       if (T) clock = timer(g, T, 'الضو يروح', help);
       let barkT = 0;
@@ -89,7 +89,7 @@ export const prints = {
       clock?.stop(); clock = null; g.goal('روحي يمها، على كيفچ', hide, ['هي تنتظر، بس تخاف من الركض.', 'امشي على كيفچ. لمن توصلين يمها يطلعلچ «انزلي يمها».']);
       g.sound.play('whine');
       await g.use({ id: 'found', at: hide, r: 2.2, label: 'انزلي يمها' });
-      g.goal(null); g.sound.song('still');
+      found = true; g.goal(null); g.sound.song('still');
       await g.direct(async () => {
         const a = g.actors.anji, d = g.actors.husky;
         await g.facing('anji', 'husky');

@@ -14,7 +14,7 @@ export const storm = {
     const [lx, lz, lyaw] = along(path, LOG);
     const crates = [];
     let log = null, rope = null;
-    await g.loadCar('van', { from: 'hers', colour: '#76817d' });
+    await g.bringCar('van', { from: 'hers', colour: '#76817d' });
     try {
       await g.black(async () => {
         g.time2(18.6, 'heavy');

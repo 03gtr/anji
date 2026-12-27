@@ -63,12 +63,14 @@ export function stretch(path, from, to, step = 14) { const out = []; for (let d 
 /** Whether the player holds a phone or tablet: the words that teach a control name the one that is there. */
 export const thumbs = (g) => g.hud.el.classList.contains('is-touch');
 /** What each hand is called, said to him or to her. */
+/** What somebody reads or is told in a quiet scene goes into their own book, and no notice of it stands in the picture. */
+export const learns = (g, ...ids) => { for (const id of ids) if (!g.w.clues.includes(id)) g.w.clues.push(id); };
 const SKILLS = {
   walk: (t) => (t ? ['حرّك العصا اللي عاليسار وامشِ', 'حرّكي العصا اللي عاليسار وامشي'] : ['W A S D حتى تمشي', 'W A S D حتى تمشين']),
   look: (t) => (t ? ['اسحب الشاشة بإصبعك حتى تباوع', 'اسحبي الشاشة بإصبعچ حتى تباوعين'] : ['اسحب الماوس حتى تباوع حواليك', 'اسحبي الماوس حتى تباوعين حواليچ']),
   act: (t) => (t ? ['من تقرب من شي يطلع زر باسمه: اضغطه', 'من تقربين من شي يطلع زر باسمه: اضغطيه'] : ['من تقرب من شي يطلع اسمه: اضغط E', 'من تقربين من شي يطلع اسمه: اضغطي E']),
   whistle: (t) => (t ? ['زر «نداء» يصفّر للكلاب', 'زر «نداء» يصفّر للكلاب'] : ['Q تصفّر للكلاب', 'Q تصفّرين للكلاب']),
-  drive: (t) => (t ? ['«بنزين» و«بريك» عاليمين، والعصا للستيرن', '«بنزين» و«بريك» عاليمين، والعصا للستيرن'] : ['W بنزين، S بريك، A و D للستيرن', 'W بنزين، S بريك، A و D للستيرن']),
+  drive: (t) => (t ? ['«بنزين» و«بريك» عاليمين، والعصا للستيرن', '«بنزين» و«بريك» عاليمين، والعصا للستيرن'] : ['W بنزين، S بريك وراجع، A و D للستيرن', 'W بنزين، S بريك وراجع، A و D للستيرن']),
 };
 /**
  * One control, taught in the moment it is needed: the words stay until it has been done once, then go and never come back.

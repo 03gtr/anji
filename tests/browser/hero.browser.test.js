@@ -79,6 +79,27 @@ describe.skipIf(!X)('each device plays its own person' + noPair(), () => {
     // twenty seconds of the game's own time: the next ring would have come after six
     expect(await R.ev(async () => { const g = window.__w.game; let rang = 0; for (let i = 0; i < 400; i++) { g.update(0.05); await Promise.resolve(); if (i % 20 === 0) await new Promise((r) => setTimeout(r)); if (g.hud.el.querySelector('.w-call')) rang++; } return rang; })).toBe(0); await R.ctx.close();
   }, 120000);
+  it('a chapter that is left while a telephone rings, a paper is open or a car is still coming ends there: nothing of it goes on in the village, and nothing done since is undone', async () => {
+    const R = await X.device('stops', { q: '&self=ryan' }); await R.ev(() => { const g = window.__w.game; g.w.done = ['dawn']; g.menu.close(); return g.free(); }); await R.until(() => window.__w.game.freeOn && !window.__w.game.busy);
+    const kinds = {
+      ring: [async (g) => { for (let n = 0; n < 3 && !(await g.rung('anji')); n++) await g.sleep(0.2); window.went = true; await g.until(() => false); }, '.w-call.is-in'],
+      paper: [async (g) => { await window.papers.paper(g, { head: 'ورقة' }); window.went = true; await g.until(() => false); }, '.w-paper'],
+      odd: [async (g) => { let ok = false; while (!ok) ok = await window.papers.oddLine(g, { head: 'دفتر', odd: 1, rows: [[{ t: '١' }], [{ t: '٢' }]], ask: '؟', nudges: ['لا'] }); window.went = true; await g.until(() => false); }, '[data-later]'],
+      van: [async (g) => { await g.bringCar('van', { from: 'hers', colour: '#76817d' }); window.went = true; await g.until(() => false); }, ''],
+    };
+    await R.p.evaluate("import('/src/game/winter/ui/papers.js').then((m) => { window.papers = m; })"); // as text: the test runner rewrites an import of its own
+    for (const [k, [play, seen]] of Object.entries(kinds)) {
+      await R.ev(([src, seen]) => { window.went = false; window.over = null; const g = window.__w.game; g.run((0, eval)(`(${src})`), 'left').then((v) => { window.over = v; }); if (!seen) g.stopStory(); /* at once: a car that was here before may come in no time */ }, [play.toString(), seen]);
+      if (seen) await R.p.waitForSelector(seen, { timeout: 20000 });
+      await R.ev(() => { const g = window.__w.game; g.stopStory(); return g.free({ from: 'exit' }); }); await R.until(() => window.over !== null, null, 20000);
+      expect(await R.ev(() => window.over), k).toBe(false); await R.p.waitForTimeout(900); expect(await R.ev(() => [window.went, document.querySelectorAll('.w-call, .w-sheet').length, window.__w.game.running]), k).toEqual([false, 0, null]);
+    }
+    expect(await moved(R)).toBeGreaterThan(0.5); await R.ctx.close();
+  }, 120000);
+  it('the book is one person’s: opened from the menu of a device nobody was named on, it asks whose', async () => {
+    const D = await X.device('book'); await D.ev(() => { const g = window.__w.game; g.w.done = ['dawn', 'back']; g.menu.draw(); }); await D.p.click('[data-m="journal"]'); await D.p.waitForSelector('[data-self="anji"]'); expect(await D.p.locator('.w-sheet').count()).toBe(1);
+    await D.p.click('[data-self="anji"]'); await D.until(() => document.querySelector('.w-sheet')?.textContent.includes('ضو الحديقة')); expect(await D.p.textContent('.w-sheet')).not.toContain('قبل الفجر'); await D.ctx.close();
+  }, 60000);
   for (const self of ['anji', 'ryan']) it(`every chapter that is continued from the menu gives the camera back with the hands: ${self}`, async () => {
     // «calm» is not among them: she sits and rings him there, and the wide picture is the scene's own
     const all = ['dawn', 'back', 'lanterns', 'boot', 'market', 'dark', 'storm', 'count', 'jojo', 'weight', 'prints', 'here', 'feast', 'newyear', 'boxes', 'chain'], stuck = [];

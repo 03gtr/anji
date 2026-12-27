@@ -79,6 +79,7 @@ export function addDirector(g, { names }) {
   g.fade = async (on, ms) => { const still = g.still(); await hud.fade(on, ms); still(); };
   g.card = async (o) => { const still = g.still(); await hud.card(o); still(); };
   g.bring = async (...a) => { const still = g.still(); await g.load(...a); still(); };
+  g.bringCar = async (...a) => { const still = g.still(); await g.loadCar(...a); still(); };
   g.goal = (text, at, hint) => hud.setGoal(text ? { text, at, hint } : null);
 
   // ── running a story ──

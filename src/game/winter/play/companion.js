@@ -5,6 +5,7 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { SITES } from '../world/places.js';
 import { h, esc } from '../../ui/dom.js';
+import { Stopped } from './waits.js';
 import { rightLane, stretch, way, wayLength } from '../story/kit.js';
 
 const ear = new Vector3();
@@ -39,8 +40,8 @@ export function addCompanion(g) {
   };
   g.hang = () => { hold(false); if (strip) { strip.remove(); strip = null; if (g.onCall) sound.play('click'); } g.onCall = null; };
 
-  /** Somebody rings her: resolves true when it is taken, false when it is left or turned away. */
-  g.rung = (id = 'ryan', { s: secs = 11 } = {}) => new Promise((ok) => {
+  /** Somebody rings her: resolves true when it is taken, false when it is left or turned away. A story stopped while it rings ends there: that is no answer, and nothing rings on. */
+  g.rung = (id = 'ryan', { s: secs = 11 } = {}) => new Promise((ok, no) => {
     g.hang();
     strip = h(`<div class="w-call is-in" role="alertdialog" aria-label="${esc(g.names(id))} يدگ"><i aria-hidden="true"></i><b>${esc(g.names(id))}</b><button type="button" class="w-b is-main" data-a="1">${id === 'ryan' ? 'ردّي' : 'رد'}</button><button type="button" class="w-b" data-a="">مو هسه</button></div>`);
     const el = strip;
@@ -48,7 +49,7 @@ export function addCompanion(g) {
     let t = 0, beat = 0;
     const end = (v) => { off(); drop(); if (strip === el) { el.remove(); strip = null; } if (v) { g.onCall = id; sound.play('pick'); strip = h(`<div class="w-call is-on" role="status"><i aria-hidden="true"></i><b>${esc(g.names(id))}</b><span>عالخط</span></div>`); hud.el.append(strip); hold(true); } ok(v); };
     const off = g.each((dt) => { t += dt; beat -= dt; if (beat <= 0) { beat = 2.1; sound.play('phone'); } if (t > secs || !el.isConnected) end(false); });
-    const drop = g.onHalt(() => end(false));
+    const drop = g.onHalt(() => { no(new Stopped()); end(false); });
     el.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) end(Boolean(b.dataset.a)); });
   });
 

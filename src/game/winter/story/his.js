@@ -131,12 +131,12 @@ export async function feast(g) {
     const SPOTS = [[-3.4, 1.6, 0.62], [-0.6, 0.8, 1.02], [2.6, 1.4, 1.55]];
     trees = SPOTS.map(([x, z, s]) => { const [wx, wz] = g.spot('market', x, z); return g.prop('tree', { x: wx, z: wz, look: 'silver', lights: false, s, solid: { r: 0.4 * s, h: 2 } }); });
     g.goal('جيب الشجرة من السوگ', 'market', ['زفيرو واگف يم باب الحديقة. اتبع الخط البرتقالي.', 'العم حنّا يبيع الأشجار بنص الساحة.']);
-    await g.until(() => g.dist('ryan', 'market') < g.SITES.market.r + 12 && !g.me.car);
+    await g.until(() => g.dist('ryan', 'market') < g.SITES.market.r + 12 && !g.me.car); gone(g, 'anji', 'husky'); // she is in the house by the time he is back
     g.goal('سلّم على العم حنّا', () => g.pos('hanna'));
     await g.use({ id: 'hanna-t', at: () => g.pos('hanna'), r: 2.6, label: 'سلّم على العم حنّا' });
     await g.facing('ryan', 'hanna');
     await g.say([{ s: 'hanna', m: 'laugh', t: 'شجرة؟ لبيت أنجي؟ أخيراً!', c: 'both' }, { s: 'hanna', m: 'smile', t: 'باقيات ثلاثة. وحدة تستحي، ووحدة مغرورة، ووحدة على گد البيت.', g: 'explain' }, R('منو المغرورة؟', 'tease'), { s: 'hanna', m: 'smile', t: 'شوفها بعينك.' }]);
-    const LABEL = ['شوف الزغيرة', 'شوف الوسطى', 'شوف الچبيرة'], NO = [[T('هاي توصل لركبتي. تضيع يم الموقد.', 'smile')], null, [T('هاي أطول مني براس ونص. وين أروح بالسگف؟', 'smile')]];
+    const LABEL = ['شوف الزغيرة', 'شوف الوسطى', 'شوف الچبيرة'], NO = [[T('هاي توصل لصدري. تضيع يم الموقد.', 'smile')], null, [T('هاي أطول مني براس ونص. وين أروح بالسگف؟', 'smile')]];
     let got = false;
     while (!got) {
       g.goal('اختار الشجرة اللي ترهم على البيت', null, ['أنجي گالت: لا تضرب السگف، ولا تضيع يم الموقد.', 'السگف يعلى عليك شوية. الوسطى.']);
@@ -147,7 +147,7 @@ export async function feast(g) {
     g.sound.play('pick'); g.goal(null);
     await g.say([T('هاي. تفوت من الباب، وتبين من الشباچ.', 'smile'), { s: 'hanna', m: 'smile', t: 'اربطها زين. الشجرة ما تحب المستعجل.', c: 'mid' }]);
     trees[1].remove(); trees = [trees[0], trees[2]];
-    const c = () => g.cars[g.out ?? 'zefiro'];
+    const came = [g.out ?? 'zefiro', 'hers'].sort((a, b) => g.dist('ryan', [g.cars[a].d.x, g.cars[a].d.z]) - g.dist('ryan', [g.cars[b].d.x, g.cars[b].d.z]))[0], c = () => g.cars[came]; // the one he came in, hers too
     g.goal('اربط الشجرة على السيارة', () => tailOf(g, c().id), 'من ورا السيارة.');
     await g.use({ id: 'tie', at: () => tailOf(g, c().id), r: 2.6, label: 'اربط الشجرة' });
     g.sound.play('click');
@@ -177,7 +177,7 @@ export async function feast(g) {
 export async function boxes(g) {
   const MEN = { hanna: '#7f9bb0', salam: '#6d5a43', sarkis: '#8d8a80' };
   for (const [id, dye] of Object.entries(MEN)) await g.bring(id, { from: 'jojo', bare: true, dye });
-  await g.loadCar('van', { from: 'hers', colour: '#76817d' });
+  await g.bringCar('van', { from: 'hers', colour: '#76817d' });
   let pile = [];
   try {
     await open(g, async () => {

@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CHAPTERS, CLUES, MEMORIES, SCENES } from '../../src/game/winter/story/index.js';
+import { learns } from '../../src/game/winter/story/kit.js';
+import { LETTERS } from '../../src/game/winter/play/letters.js';
 
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 const files = walk('src/game/winter').filter((f) => f.endsWith('.js') && !/[\\/]assets[\\/]/.test(f));
@@ -18,6 +20,15 @@ describe('the rules of the story', () => {
   it('gives Jojo no motive and never calls it proof about anybody real', () => { expect(story).toContain('ما چان دقيق'); expect(/قصة حقيقية|شخص حقيقي|بالواقع صار/.test(story)).toBe(false); });
   it('says the two lines it was built around', () => { expect(story.replace(/\\'|’/g, "'")).toContain("But they don't get to decide our tomorrow"); expect(story).toContain('Some are still waiting to become real'); });
   it('does not say «ما نسيت» again and again', () => { const n = (story.match(/ما نسي(ت|تچ)/g) ?? []).length; expect(n).toBeLessThanOrEqual(4); });
+});
+describe('what one of them learns, the other one’s book does not miss for no reason', () => {
+  const of = (f) => ALL.find(([k]) => k.endsWith(f))[1];
+  it('what Anji reads at the table and what she tells Ryan on the bench are written down for the one who learnt it', () => {
+    const g = { w: { clues: ['ticket'] } }; learns(g, 'ticket', 'card'); expect(g.w.clues).toEqual(['ticket', 'card']);
+    expect(of('c3-weight.js')).toContain('await things[c].go(); learns(g, c);'); for (const k of ['ticket', 'ledger', 'lantern', 'card', 'boxes', 'knock', 'wall', 'stay', 'source']) expect(CLUES[k], k).toBeTruthy();
+    expect(of('c6-neighbours.js')).toContain("learns(g, 'stay', 'source')");
+  });
+  it('his word at midnight reaches her device, where his letters come: the one that keeps it is not lost', () => { expect(of('c5-feast.js')).toContain('g.w.picks.year = 0'); expect(LETTERS.find((l) => l.id === 'promise').when({ year: 0, last: 'boxes', done: () => true, wall: null })).toBe(true); });
 });
 describe('its shape', () => {
   it('has seventeen scenes in seven parts, each with a side of its own for him and for her', () => { expect(SCENES.map((s) => s.id)).toEqual(['dawn', 'back', 'lanterns', 'boot', 'market', 'dark', 'storm', 'count', 'jojo', 'weight', 'prints', 'here', 'feast', 'newyear', 'boxes', 'chain', 'calm']); for (const c of CHAPTERS) expect(SCENES.some((s) => s.chapter === c.id), c.id).toBe(true); for (const s of SCENES) for (const who of ['ryan', 'anji']) { expect(typeof s.play[who], `${s.id} ${who}`).toBe('function'); expect(typeof (s.title[who] ?? s.title), `${s.id} ${who}`).toBe('string'); } expect(SCENES.filter((s) => s.manual).map((s) => s.id)).toEqual(['newyear', 'boxes']); });

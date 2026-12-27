@@ -15,6 +15,7 @@ export const TOGETHER = {
 export const HOW = { apart: 'كل واحد بمكان، والخط بينكم مفتوح', same: 'نفس المشهد، وكل واحد يعيشه من جهته' };
 /** What somebody is doing, as the other one's strip says it: [of him, of her]. */
 const DOING = { walk: ['يمشي', 'تمشي'], drive: ['يسوق', 'تسوق'], talk: ['يحچي', 'تحچي'], read: ['يفكر بشي', 'تفكر بشي'], still: ['واگف', 'واگفة'], done: ['خلّص فصله', 'خلّصت فصلها'], left: ['طلع من الفصل', 'طلعت من الفصل'] };
+const OUT = (k) => k === 'done' || k === 'left'; // through with it: nothing more is said of the chapter, and that is no broken line
 const QUIET = 9; // seconds without a word from the other device before the strip says the line is gone
 
 /** The agreement this visit has already gone through: one that comes back within a moment is not taken into the same chapter twice. */
@@ -43,8 +44,8 @@ export function addWatch(g, D, L) {
   }
   function write() {
     if (!bar) return;
-    const gone = L.state !== 'on' ? 'الخط مقطوع. فصلك يكمل عادي.' : !open() && D.there() ? `${D.name()} على الخط. كل واحد يكمّل فصله.` : !theirs || g.time - heard > QUIET ? `${D.name()} ${D.he('مو على الخط', 'مو على الخط')}. فصلك يكمل عادي.` : '';
-    const [p, k] = theirs ?? [], where = p === 'home' ? 'بالبيت' : p && SITES[p] ? SITES[p].name : 'بالطريق', t = gone || (k === 'done' || k === 'left' ? `${D.name()} ${DOING[k][D.he(0, 1)]}` : `${D.name()} ${DOING[k]?.[D.he(0, 1)] ?? ''} · ${where}`);
+    const gone = L.state !== 'on' ? 'الخط مقطوع. فصلك يكمل عادي.' : !open() && D.there() ? `${D.name()} على الخط. كل واحد يكمّل فصله.` : g.time - heard > QUIET && !OUT(theirs?.[1]) ? `${D.name()} ${D.he('مو على الخط', 'مو على الخط')}. فصلك يكمل عادي.` : '';
+    const [p, k] = theirs ?? [], where = p === 'home' ? 'بالبيت' : p && SITES[p] ? SITES[p].name : 'بالطريق', t = gone || (!k ? `${D.name()} ${D.he('دا يدخل فصله', 'دا تدخل فصلها')}` : k === 'done' || k === 'left' ? `${D.name()} ${DOING[k][D.he(0, 1)]}` : `${D.name()} ${DOING[k]?.[D.he(0, 1)] ?? ''} · ${where}`);
     if (t !== was) { was = t; bar.querySelector('b').textContent = t; bar.classList.toggle('is-gone', Boolean(gone)); }
   }
 

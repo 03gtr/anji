@@ -24,7 +24,7 @@ export const CHAPTERS = [
 ];
 export const MEMORIES = {
   'cairns-made': { title: 'كومات الحجار', text: 'كل فجر حجارة، بالمكان اللي وصل له. الطريق بعده يتذكرها.', of: 'ryan' },
-  'garden-light': { title: 'ضو الحديقة', text: 'كل فجر ضو، وأحد بعيد يشوفه وما يگول.', of: 'anji' },
+  'garden-light': { title: 'ضو الحديقة', text: 'كل فجر ضو، وأحد بعيد يشوفه وما يگول.', of: 'anji', from: 'dawn' },
   sharafiya: { title: 'ساحة الشرفية', text: 'المكان اللي التقوا بيه. شلون؟ حچايتهم هم.', replay: true },
   lantern17: { title: 'الفانوس ١٧', text: 'تأخر شتائين، وانولع. معلّگ بالعريشة، وبعده ضاوي.' },
   oranges: { title: 'صناديق البرتقال', text: 'جابوهن للنقل. هسه بيهن نعناع، ومحد انتقل.' },

@@ -405,7 +405,7 @@ export async function count(g) {
       ok = await against(g, {
         title: 'شنو انگال، وشنو انشاف',
         says: [{ id: 'small', by: 'ريان، بالرسالة', t: 'شغلة زغيرة وأرجع.' }, { id: 'dunno', by: 'العم جوجو، الصبح', t: 'ما أعرف. الجو بارد هواي.' }, { id: 'none', by: 'العم جوجو، قبل سنتين', t: 'محد حجز لكم فانوس.' }],
-        finds: [{ id: 'silent', t: 'ريان سكت من سمع هالجملة، ومن رجع من السيارة چان وجهه ثاني.' }, { id: 'late', t: 'رجع بنص الليل، وصوته تعبان مثل واحد شايل صخرة.' }, { id: 'eyes', t: 'عينه ما فارگت الفوانيس، من أول كلمة لآخر كلمة.' }],
+        finds: [{ id: 'silent', t: 'ريان سكت من سمع هالجملة، ومن رجع من السيارة چان وجهه ثاني.' }, { id: 'late', t: 'رجع متأخر بالليل، وصوته تعبان مثل واحد شايل صخرة.' }, { id: 'eyes', t: 'عينه ما فارگت الفوانيس، من أول كلمة لآخر كلمة.' }],
         pairs: { small: 'late', dunno: 'eyes', none: 'silent' },
         why: { small: 'الشغلة الزغيرة ما تاخذ ليلة كاملة.', dunno: 'يعرف. واللي يعرفه يخص الفوانيس.', none: 'ريان سمعها أول مرة مني. ومن وقتها وهو ساكت.' },
         hints: { small: ['شگد تاخذ الشغلة الزغيرة؟'], dunno: ['واحد ما يعرف، وين يباوع؟'], none: ['منو تغيّر من انگالت هالجملة گدامه؟'] },
@@ -426,7 +426,7 @@ export async function jojo(g) {
   const H = g.house, P = (x, z) => [H.X + x, H.Z + z], out = [];
   const inside = async () => { g.goIn({ anji: [-2.2, 2.9, Math.PI], husky: [-2.6, 3, 2] }); g.dogFollow('husky'); };
   try {
-    await g.black(async () => { g.time2(15.4, 'snow'); gone(g, 'ryan', 'snooki'); g.park('hers', 'garden', { shift: -9 }); g.park('zefiro', 'ryanHome', { shift: 2 }); g.goIn({ anji: [0, 3.8, Math.PI], husky: [-1, 3.6, Math.PI] }); g.dogFollow('husky'); g.cam.mode('walk', { time: 0 }); g.cam.recentre(Math.PI); });
+    await g.black(async () => { g.time2(16.6, 'snow'); gone(g, 'ryan', 'snooki'); g.park('hers', 'garden', { shift: -9 }); g.park('zefiro', 'ryanHome', { shift: 2 }); g.goIn({ anji: [0, 3.8, Math.PI], husky: [-1, 3.6, Math.PI] }); g.dogFollow('husky'); g.cam.mode('walk', { time: 0 }); g.cam.recentre(Math.PI); });
     g.sound.song('still');
     await g.card({ kicker: '٢٣ كانون الأول · العصر', title: 'قبل ما يجي', ms: 1900 });
     await g.say([T('أياً چان اللي راح يگوله، يگوله ببيت دافي.', 'firm')]);

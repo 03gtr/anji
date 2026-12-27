@@ -5,7 +5,7 @@
  * All of it is village fiction (a rumour about a move, a list for the lantern wall, who may knock on whose door). Nobody here
  * stands for anybody. Jojo says how a story grows in his mouth; why he does it is not something the game claims to know.
  */
-import { arrive, benchSpot, sitOn } from './kit.js';
+import { arrive, benchSpot, learns, sitOn } from './kit.js';
 import * as his from './his.js';
 import { chain, oddLine } from '../ui/papers.js';
 
@@ -18,7 +18,7 @@ export const boxes = {
   id: 'boxes', chapter: 'c6', title: { ryan: 'ثلاث توديعات', anji: 'صناديق' }, kicker: 'الفصل السادس', manual: true,
   play: { ryan: his.boxes, async anji(g) {
     await cast(g, 'salam', 'jojo');
-    await g.loadCar('van', { from: 'hers', colour: '#76817d' });
+    await g.bringCar('van', { from: 'hers', colour: '#76817d' });
     let pile = [];
     try {
       const [bx, bz] = g.spot('garden', 1.6, 22.4);
@@ -81,7 +81,7 @@ export const chainScene = {
   id: 'chain', chapter: 'c6', title: { ryan: 'زفيرو ما يشتغل', anji: 'منو گال؟' },
   play: { ryan: his.chain, async anji(g) {
     await cast(g, 'hanna', 'salam', 'sarkis');
-    await g.loadCar('van', { from: 'hers', colour: '#76817d' });
+    await g.bringCar('van', { from: 'hers', colour: '#76817d' });
     try {
       await g.black(async () => {
         g.time2(10.6, 'after'); alone(g); g.park('zefiro', 'ryanHome', { shift: 2 });
@@ -215,7 +215,7 @@ async function listen(g) {
       wall: ['حايط الفوانيس', [A('اختاروني. بالإجماع. وأحد كتب عني «تعتذر».', 'hurt'), R('شنو چنتي تسوين بيه، لو گالولچ؟', 'soft', { wait: 0.6 }), A('…أزرگ وذهبي. وبالنص فراغ، للي ما وصل فانوسه.', 'soft', { wait: 0.7 }), R('هذا بعده بيچ. محد گدر يعتذر عنه.', 'soft')]],
     };
     const left = Object.keys(say);
-    if (!she) for (const k of left.splice(0)) await g.direct(async () => { close(g, 1); await g.say(say[k][1], { keep: true }); });
+    if (!she) for (const k of left.splice(0)) await g.direct(async () => { close(g, 1); await g.say(say[k][1], { keep: true }); learns(g, k); });
     while (left.length) {
       const i = await g.choose([...left.map((k) => say[k][0]), ...(left.length < 3 ? ['يكفي حچي'] : [])], { title: 'منين تبدين؟' });
       if (i >= left.length) break;
@@ -227,10 +227,11 @@ async function listen(g) {
       close(g, 1);
       await g.say([A('الصناديق أعرف منين طلعت: من العم جوجو. گلتله باقين سنة كاملة، وگال للسوگ رايحين. والباقي… عندي سؤال، مو جواب.', 'think', { wait: 0.8 }), A('ليش واحد يسوي هيچي، ريان؟', 'sad')], { keep: true });
     });
-    if (!she) g.w.picks.why = (await g.choose(['ما أعرف شنو بگلبه.', '(أسكت شوية، وبعدين أجاوب)'])) === 0;
+    if (!she) learns(g, 'stay', 'source'); // she has just told him both
+    if (!she) g.w.picks.answer = (await g.choose(['ما أعرف شنو بگلبه.', '(أسكت شوية، وبعدين أجاوب)'])) === 0;
     await g.direct(async () => {
       close(g, 1.2, -1);
-      if (!she && !g.w.picks.why) await g.sleep(3.5);
+      if (!she && !g.w.picks.answer) await g.sleep(3.5);
       await g.say([
         R('ما أعرف شنو بگلبه. وما أريد أحچي عنه بمكانه.', 'calm', { wait: 0.8 }),
         R('بس أنجي… مو كل الناس تتمنى الخير للغير. أكو ناس من تشوف غيرها يتقدم، بدل ما تفرحله، تقلل منه، أو تنقل عنه كلام مو صحيح.', 'calm'),

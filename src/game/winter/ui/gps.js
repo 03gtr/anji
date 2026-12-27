@@ -32,7 +32,7 @@ export function addGps(g) {
     const mine = () => (gps.at ? metres(gps.at.lat, gps.at.lon) : null);
     function found() {
       const p = mine(); if (st.follow && p && near(p) < 20000) [st.x, st.y] = p; if (!st.zoomed && p) { st.zoomed = true; if (near(p) < 4000) st.k = Math.max(0.1, Math.min(0.9, 150 / Math.max(gps.at.acc ?? 60, 60))); }
-      const l = L(); if (l && l.where[l.role] > l.now() && Date.now() - st.sentAt > 5000) { st.sentAt = Date.now(); l.sendWhere({ la: gps.at.lat, lo: gps.at.lon, ac: Math.round(gps.at.acc ?? 0), t: Math.round(l.now()) }); }
+      const l = L(); if (l && l.where[l.role] > l.now() && Date.now() - st.sentAt > 5000) { st.sentAt = Date.now(); l.sendWhere({ la: gps.at.lat, lo: gps.at.lon, ac: Math.round(gps.at.acc ?? 500) /* not known: never a point */, t: Math.round(l.now()) }); }
     }
     const near = (p) => Math.min(...all.map((q) => apart(p, q.at)));
     function words() {

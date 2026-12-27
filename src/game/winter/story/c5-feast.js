@@ -77,7 +77,7 @@ async function lastNight(g) {
         ], { keep: true });
       });
       let i = 0;
-      if (she) { await g.direct(async () => { behind(); await g.say([{ s: 'ryan', m: 'soft', t: 'أوعدچ بشي واحد: ما أسكت.', wait: 0.5 }], { keep: true }); }); i = await g.choose(['وأني أوعدك: أسأل، ما أتصور.', 'هذا يكفي. الليلة بس نباوع.']); g.w.picks.promise = i === 0; } else { i = await g.choose(['أوعدچ بشي واحد: ما أسكت.', 'خلينا بس نباوع الليلة.']); g.w.picks.year = i; }
+      if (she) { await g.direct(async () => { behind(); await g.say([{ s: 'ryan', m: 'soft', t: 'أوعدچ بشي واحد: ما أسكت.', wait: 0.5 }], { keep: true }); }); i = await g.choose(['وأني أوعدك: أسأل، ما أتصور.', 'هذا يكفي. الليلة بس نباوع.']); g.w.picks.promise = i === 0; g.w.picks.year = 0; /* on her side he always gives his word, and a letter of his keeps it (play/letters.js) */ } else { i = await g.choose(['أوعدچ بشي واحد: ما أسكت.', 'خلينا بس نباوع الليلة.']); g.w.picks.year = i; }
       await g.direct(async () => {
         behind();
         await g.say(she ? [{ s: 'ryan', m: 'smile', t: i === 0 ? 'تصير صفقة.' : 'بس نباوع.' }] : [{ s: 'anji', m: 'smile', t: i === 0 ? 'هذا يكفي.' : 'حلو. الليلة بس نباوع.' }], { keep: true });
