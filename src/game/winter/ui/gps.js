@@ -2,7 +2,7 @@
 import { esc, h } from '../../ui/dom.js';
 import { openSheet } from './papers.js';
 import { num } from './hud.js';
-import { allowed, apart, createGps, heading, metres, realRoads, spots } from '../duo/gps.js';
+import { allowed, apart, createGps, heading, metres, realRoads, sharp, spots } from '../duo/gps.js';
 
 const far = (m) => (m >= 950 ? `${num(Math.round(m / 100) / 10)} كم` : `${num(Math.round(m / 10) * 10)} م`);
 const WAY = { 3: ['#e0a24a', 5], 2: ['#e9c98e', 3.6], 1: ['#ffffff', 2.4], 0: ['#ffffff', 1.4], '-1': ['#c8c2b2', 1] };
@@ -32,22 +32,22 @@ export function addGps(g) {
     const mine = () => (gps.at ? metres(gps.at.lat, gps.at.lon) : null);
     function found() {
       const p = mine(); if (st.follow && p && near(p) < 20000) [st.x, st.y] = p; if (!st.zoomed && p) { st.zoomed = true; if (near(p) < 4000) st.k = Math.max(0.1, Math.min(0.9, 150 / Math.max(gps.at.acc ?? 60, 60))); }
-      const l = L(); if (l && l.where[l.role] > l.now() && Date.now() - st.sentAt > 5000) { st.sentAt = Date.now(); l.sendWhere({ la: gps.at.lat, lo: gps.at.lon, ac: Math.round(gps.at.acc ?? 0), t: Math.round(l.now()) }); }
+      const l = L(); if (l && l.where[l.role] > l.now() && Date.now() - st.sentAt > 5000) { st.sentAt = Date.now(); l.sendWhere({ la: gps.at.lat, lo: gps.at.lon, ac: Math.round(gps.at.acc ?? 500) /* not known: never a point */, t: Math.round(l.now()) }); }
     }
     const near = (p) => Math.min(...all.map((q) => apart(p, q.at)));
     function words() {
       const p = mine(), a = gps.at;
-      if (gps.state === 'asking') return 'نسأل جهازك عن موقعه…';
+      if (gps.state === 'asking') return Date.now() - gps.since > 6000 ? 'الـGPS دا يدور على موقعك. أول مرة ممكن ياخذ نص دقيقة، وبرّه أو يم الشباك أسرع.' : 'نسأل جهازك عن موقعه…';
       if (gps.state === 'denied' && gps.off) return `المتصفح مسموح له، بس خدمة الموقع مطفية بالجهاز نفسه. شغّلها من إعدادات الجهاز: بالويندوز الخصوصية ← الموقع، وبالتلفون الإعدادات ← الموقع. وبعدين «جرّب مرة ثانية». باقي اللعبة شغّالة.`;
       if (gps.state === 'denied') return `الموقع مرفوض من المتصفح، فالاستكشاف بالموقع ما يشتغل. باقي اللعبة كلها شغّالة وتقدمك محفوظ. ${HELP}`;
       if (gps.state === 'none') return 'هذا المتصفح ما يعطي الموقع. الخريطة تبقى تتصفحها بإيدك.';
       if (gps.state === 'late') return 'الجهاز تأخر بالجواب. جرّب بمكان مفتوح.';
       if (gps.state === 'missing') return 'الجهاز ما عرف موقعه هسه. شغّل خدمة الموقع وجرّب مرة ثانية.';
       if (gps.state !== 'on' || !p) return 'الموقع مطفي.';
-      const q = all.filter((x) => !x.big || x.id === 'hormizd').sort((x, y) => apart(p, x.at) - apart(p, y.at))[0], d = apart(p, q.at), acc = a.acc === null ? 'الدقة غير معروفة' : a.acc > 500 ? `موقع تقريبي بس: ضمن ${far(a.acc)}` : `الدقة: ${far(Math.max(10, a.acc))}`;
-      const to = st.goal && all.find((x) => x.id === st.goal), rough = (a.acc ?? 0) > 500;
+      const q = all.filter((x) => !x.big || x.id === 'hormizd').sort((x, y) => apart(p, x.at) - apart(p, y.at))[0], d = apart(p, q.at), kind = sharp(a.acc), acc = a.acc === null ? 'الدقة غير معروفة' : kind === 'exact' ? `موقع دقيق. الدقة: ${far(Math.max(10, a.acc))}` : gps.better ? `هذا تقريبي لحد هسه (ضمن ${far(a.acc)}). ننتظر الـGPS يحدده بالضبط…` : kind === 'about' ? `موقع تقريبي. الدقة: ${far(a.acc)}` : `موقع تقريبي بس: ضمن ${far(a.acc)}. جهازك ما دا يعطي أدق: جرّب برّه، وبإعدادات الموقع شغّل «الموقع الدقيق»`;
+      const to = st.goal && all.find((x) => x.id === st.goal), rough = kind === 'rough';
       if (near(p) > 20000) return `إنت برّه خريطة القوش: ${far(apart(p, mid))} عنها. ${acc}.`;
-      return `${acc}. ${to ? (apart(p, to.at) < Math.max(35, a.acc ?? 0) ? `وصلت: ${to.name}.` : `${to.name}: ${far(apart(p, to.at))}، ${heading(p, to.at)}.`) : rough ? '' : d < 40 ? `إنت يم ${q.name}.` : `أقرب معلم: ${q.name}، ${far(d)} ${heading(p, q.at)}.`}`;
+      return `${acc}. ${to ? (!rough && apart(p, to.at) < Math.max(35, a.acc ?? 0) ? `وصلت: ${to.name}.` : `${to.name}: ${far(apart(p, to.at))}، ${heading(p, to.at)}.`) : rough ? '' : d < 40 ? `إنت يم ${q.name}.` : `أقرب معلم: ${q.name}، ${far(d)} ${heading(p, q.at)}.`}`;
     }
     function acts() {
       const l = L(), can = l?.paired && l.state === 'on', on = can && l.where[l.role] > l.now(), left = (t) => num(Math.max(1, Math.ceil((t - l.now()) / 60000))), them = can && l.where[g.duo.link.role === 'ryan' ? 'anji' : 'ryan'] > l.now();

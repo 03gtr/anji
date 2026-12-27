@@ -43,12 +43,14 @@ describe.skipIf(!X)('one’s own winter' + noPair(), () => {
   }, 60000);
 
   it('a chapter played again together, left by the main menu, leaves no trace', async () => {
-    const before = await alone(R, 'ryan'); await alone(A, 'anji'); await shared();
+    const before = await alone(R, 'ryan'); const hersWas = await alone(A, 'anji'); await shared();
     await act(R, { do: 'plan', k: 'story', place: 'garden', id: 'dawn' }); await A.until(() => window.__w.game.duo.link.doc.plan); await act(A, { do: 'answer', yes: true });
-    await R.until(() => window.__w.game.running === 'dawn'); await A.until(() => window.__w.game.duo.watch); await R.p.waitForTimeout(700);
+    await R.until(() => window.__w.game.running === 'dawn'); await A.until(() => window.__w.game.running === 'dawn'); await R.p.waitForTimeout(700);
     expect(await R.ev(() => { const g = window.__w.game; g.menu.pause(); const n = g.hud.el.querySelectorAll('[data-p="again"]').length; g.hud.el.querySelector('[data-p="menu"]').click(); return n; })).toBe(0);
     await R.until(() => window.__w.game.inMenu); await R.p.waitForTimeout(300); const w = await R.ev(() => structuredClone(window.__w.game.w)); same(w, before, 'ryan'); expect(w.done).toEqual(before.done); same(await stored(R), before, 'ryan');
-    await A.until(() => !window.__w.game.duo.watch && window.__w.game.freeOn);
+    // hers was not stopped by his going; it leaves no trace either
+    expect(await A.ev(() => [window.__w.game.running, window.__w.game.who])).toEqual(['dawn', 'anji']); const hers = await stored(A); expect(hers.done).toEqual(hersWas.done);
+    await A.ev(async () => { const g = window.__w.game; g.stopStory(); await g.free({ from: 'exit' }); }); await A.until(() => window.__w.game.freeOn && !window.__w.game.duo.leads());
   }, 90000);
 
   it('a chapter half played is still marked', async () => {
@@ -56,14 +58,14 @@ describe.skipIf(!X)('one’s own winter' + noPair(), () => {
     await R.ev(() => window.__w.game.duo.leave()); await R.until(() => window.__w.game.inMenu); expect((await stored(R)).scene).toBe('lanterns'); expect(await R.ev(() => [window.__w.game.w.scene, window.__w.game.w.free])).toEqual(['lanterns', false]);
   }, 60000);
 
-  it('a chapter agreed on while one is outside begins when they come, and the one beside learns no places', async () => {
+  it('a chapter agreed on while one is outside begins when they come, and one may leave it while the other plays on', async () => {
     await alone(R, 'ryan'); await alone(A, 'anji'); await A.ev(() => window.__w.game.duo.enter()); await A.until(() => window.__w.game.duo.on && window.__w.game.freeOn);
     await act(R, { do: 'plan', k: 'story', place: 'garden', id: 'back' }); await A.until(() => window.__w.game.duo.link.doc.plan); await act(A, { do: 'answer', yes: true }); await A.until(() => window.__w.game.duo.link.doc.scene); await A.p.waitForTimeout(600);
-    expect(await A.ev(() => [Boolean(window.__w.game.duo.watch), window.__w.game.freeOn])).toEqual([false, true]); // nothing to look at yet: she walks about
-    const places = await A.ev(() => window.__w.game.w.places.slice()); await R.ev(() => window.__w.game.duo.enter()); await R.until(() => window.__w.game.running === 'back'); await A.until(() => window.__w.game.duo.watch); await A.p.waitForTimeout(1500);
-    expect(await A.ev(() => window.__w.game.w.places)).toEqual(places);
-    // she goes for a walk by the ordinary button, and is herself again
-    await A.ev(() => window.__w.game.free({ from: 'exit' })); await A.until(() => !window.__w.game.duo.watch && window.__w.game.freeOn); await A.p.waitForTimeout(500); expect(await A.ev(() => [window.__w.game.who, Boolean(window.__w.game.duo.watch), window.__w.game.me.remote ?? null])).toEqual(['anji', false, null]);
+    expect(await A.ev(() => [window.__w.game.duo.leads(), window.__w.game.freeOn])).toEqual([false, true]); // it begins once both are here: she walks about
+    await R.ev(() => window.__w.game.duo.enter()); for (const d of [R, A]) await d.until(() => window.__w.game.running === 'back' && window.__w.game.duo.leads()); await A.p.waitForTimeout(1500);
+    expect(await Promise.all([R, A].map((d) => d.ev(() => window.__w.game.who)))).toEqual(['ryan', 'anji']);
+    // she goes for a walk by the ordinary button, and is still herself; his chapter is not touched by it
+    await A.ev(() => { const g = window.__w.game; g.stopStory(); return g.free({ from: 'exit' }); }); await A.until(() => !window.__w.game.duo.leads() && window.__w.game.freeOn); await A.p.waitForTimeout(500); expect(await A.ev(() => [window.__w.game.who, window.__w.game.me.remote ?? null])).toEqual(['anji', null]); expect(await R.ev(() => window.__w.game.running)).toBe('back');
     await R.ev(() => { const g = window.__w.game; g.stopStory(); return g.free({ from: 'exit' }); }); await R.until(() => window.__w.game.freeOn && !window.__w.game.duo.link.doc.scene);
   }, 120000);
 

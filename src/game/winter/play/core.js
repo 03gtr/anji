@@ -391,10 +391,10 @@ export async function createCore({ stage, controls, sound, progress, settings, h
     for (const f of [...tickers]) f(dt);
     // people
     for (const a of Object.values(actors)) {
-      if (a.remote) { a.remote(a, dt); continue; } // moved by somebody else's hands, on another device (duo/world.js) or in a scene looked on at (duo/watch.js)
+      if (a.remote) { a.remote(a, dt); continue; } // moved by somebody else's hands, on another device (duo/world.js)
       if (a.space !== g.space.name && !a.car) { a.root.visible = false; continue; }
       // somebody far off with nothing to do costs nothing
-      const by = a.follow && !(g.unseen && a.kind === 'dog' && a.follow.of === g.who && g.lead !== g.who) ? a.follow : g.tieOf?.(a); // her own dog does not come into a story she walks through unseen
+      const by = a.follow;
       if (!a.car && !a.goal && !by && a !== me && Math.abs(a.x - focus.x) + Math.abs(a.z - focus.z) > 160) { a.root.visible = false; continue; }
       if (a.kind === 'dog') a.root.visible = true;
       if (a.kind === 'human' && a.hidden !== true) a.root.visible = true;
@@ -455,7 +455,6 @@ export async function createCore({ stage, controls, sound, progress, settings, h
         if (k) { k.update(d, world.uNight.value); k.root.getWorldPosition(focus.eye); } else me.h.headBone.getWorldPosition(focus.eye).add(v0.set(Math.sin(d.yaw) * 0.25, 0.05, Math.cos(d.yaw) * 0.25));
       } else Object.assign(focus, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, speed: me.v, eyeY: me.h.body?.eye ? me.h.body.eye - 0.2 : 1.5, reverse: false });
     }
-    const beside = g.duo?.watch?.look; if (beside) Object.assign(focus, { x: beside[0], y: beside[1] - 1, z: beside[2] }); // watching the other one play: the world is built where they are
     cam.update(dt, { ...hands, lookX: raw.lookX * (g.paused ? 0 : 1), lookY: raw.lookY * (g.paused ? 0 : 1) }, focus);
     sky.update(g.paused ? 0 : dt, { x: focus.x + Math.sin(cam.state.yaw) * 9, y: focus.y, z: focus.z + Math.cos(cam.state.yaw) * 9 }, camera, stage.heightPx);
     farLights.update(stage.heightPx);
@@ -502,7 +501,6 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   }
   let seenT = 0;
   function discover() {
-    if (g.duo?.watch) return; // somebody else's walk, seen from here
     if ((seenT += 1) % 20) return;
     const [x, z] = g.pos(g.who);
     for (const s of Object.values(SITES)) if (!g.w.places.includes(s.id) && Math.hypot(s.x - x, s.z - z) < s.r + 8) { g.w.places.push(s.id); if (!g.inMenu) hud.place(s.name); g.onPlace?.(s.id); }

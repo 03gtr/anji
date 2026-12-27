@@ -38,7 +38,7 @@ How Ryan's device and Anji's device enter the same world. The game stays one gam
 6. **Real location** is sealed the same way, passed on only while its owner's switch is on, and never stored. The yes lives in the open page: closing it, losing the line, opening a second page or pressing stop ends it, a new line needs a new yes, and the server cannot switch it on. The game's own "nearby" uses game coordinates only.
 7. **The real map** is drawn from the OpenStreetMap roads already in the game. No map company learns where anybody stands.
 8. **Who decides.** Each device owns its own body and the car it drives. The server owns everything two people could disagree about: seats, invitations, mission steps, scores. Every such move carries an id, so a repeated one counts once.
-9. **Chapters together** are a live follow-along (`duo/watch.js`). One plays, in their own save. The other's device rebuilds the same scene in 3D from what arrives ten times a second (people, cars, camera, words, objectives, sky), says what they would choose, and can send the hints. The one who plays decides. The companion's save is never written. A chapter agreed on while one is outside begins when both are in the world. Limit: a few props that a scene builds by hand (the van's load, for instance) are not drawn on the companion's side.
+9. **Chapters together** (`duo/watch.js`) are played by both at once: each plays their own side of the chapter, with their own hands, camera, decisions and save, and nobody waits. What crosses the line is that the other one is there: near which place, doing what, a heart, a laugh, a message. What they were told or found does not; that is theirs to say. If one leaves or the line breaks, the other plays on. One agreement is one chapter: when it is told, both are back in the shared village. Whoever goes out on the way is said to have gone out, not to have finished. Somebody who has not come to that chapter yet plays their own next one, so nobody is told ahead of their story. A chapter agreed on while one is outside begins when both are in the world, and the last of the two to finish closes it.
 
 10. **Each one's own winter** is put aside on entering and put back on leaving: place, hour, weather, cars, a half-played chapter, the story phone's promises. Whoever came in from the opening menu goes back to it.
 11. **Nothing is done to anybody.** A game, a gift, a ride, a plan or a chapter waits for the other's yes, and each can be switched off.
@@ -47,13 +47,13 @@ How Ryan's device and Anji's device enter the same world. The game stays one gam
 
 | Kind | Chapters |
 |---|---|
-| Watched together, quiet | `dawn` `weight` `here` `newyear` `calm` |
-| One plays, the other advises, votes and holds the hints | `back` `lanterns` `boot` `market` `dark` `storm` `count` `jojo` `prints` `feast` `boxes` `chain` |
+| One scene, lived from both sides | `back` `lanterns` `weight` `here` `feast` `newyear` `calm` |
+| Each somewhere else, with the line open | `dawn` `boot` `market` `dark` `storm` `count` `jojo` `prints` `boxes` `chain` |
 | Made for two, cannot be finished alone | the missions `halves` `wires` `star` `road` |
 
 ## What the server can see
 
-That two devices exist, when they are online, game positions, mission steps, message sizes and times, and the push address each browser gave. Not letters, not real places, not photographs. While a chapter is followed together, the lines of the story that the scene shows and the choices made in it pass through the room unsealed, and are not kept.
+That two devices exist, when they are online, game positions, mission steps, message sizes and times, and the push address each browser gave. Not letters, not real places, not photographs. While a chapter is played by both, the name of the nearest place in the game and a word for what each is doing (walks, drives, talks) pass through the room unsealed, and are not kept. No line of the story and no choice does.
 
 ## The one link, step by step
 

@@ -39,14 +39,20 @@ describe.skipIf(!X)('one link, and the winter begins' + noPair(), () => {
     await p.goto(`${X.base}garden.html${hash}`); await scene(p, 'dawn'); expect(p.url()).not.toContain('sg-');
     const all = said.join(' '); expect(all).not.toMatch(/ASKED|رمز|\d{6}|ربط|اقتران|جهاز|موافقة|كلمة المرور|ثاني/); expect((await winter(p)).done).toEqual([]); expect(await kept(p)).toBe(OLD); expect(Object.keys(X.host.kv.get('state').devices).sort()).toEqual(['anji', 'ryan']);
     // she closes it, and comes back by the public address: the first button is the winter, at the same scene
-    await p.goto('about:blank'); await p.goto(X.base); await p.waitForSelector('[data-act="play"]'); expect((await p.textContent('[data-act="play"]')).trim()).toBe('كمّلي المغامرة'); expect(await p.textContent('.title-actions')).toContain('قبل الفجر');
+    await p.goto('about:blank'); await p.goto(X.base); await p.waitForSelector('[data-act="play"]'); expect((await p.textContent('[data-act="play"]')).trim()).toBe('كمّلي المغامرة'); expect(await p.textContent('.title-actions')).toContain('ضو الحديقة');
     await p.click('[data-act="play"]'); await scene(p, 'dawn'); expect(await kept(p)).toBe(OLD); expect(errors).toEqual([]); await ctx.close();
   }, 180000);
 
   it('a winter half told goes on by its own place, by the link and by the first button; finished chapters stay finished', async () => {
     const W = JSON.stringify({ v: 1, rev: 4, w: { done: ['dawn', 'back', 'lanterns'], scene: null } }), { ctx, p, errors } = await phone({ 'snooki-game:save': OLD, 'snooki-game:w1': W });
-    await p.goto(X.base); await p.waitForSelector('[data-act="play"]'); expect(await p.textContent('.title-actions')).toContain('رقم ١٧'); await p.click('[data-act="play"]'); await scene(p, 'boot');
-    await p.goto('about:blank'); await p.goto(`${X.base}garden.html${hash}`); await scene(p, 'boot'); expect((await winter(p)).done).toEqual(['dawn', 'back', 'lanterns']); expect(await kept(p)).toBe(OLD); expect(errors).toEqual([]); await ctx.close();
+    // by the public address, before her link: it does not know whose phone this is. It says no name and no chapter, and asks before anybody is put in anybody's place
+    await p.goto(X.base); await p.waitForSelector('[data-act="play"]'); expect(await p.textContent('.title-actions')).not.toContain('وين نعلّگهم؟'); await p.click('[data-act="play"]'); await p.waitForSelector('[data-self="anji"]', { timeout: 60000 }); expect((await winter(p)).scene).toBe(null); await p.goto('about:blank');
+    // her link answers it for good: straight to her own place, and from then on by the first button too
+    await p.goto(`${X.base}garden.html${hash}`); // when the room keeps a sealed copy from another phone of hers, it is offered over the menu, which by then says who she is; where it keeps none, her chapter begins at once
+    const asked = await (await p.waitForFunction(() => (document.querySelector('[data-a="askcopynew"]') ? 'copy' : JSON.parse(localStorage.getItem('snooki-game:w1')).w.scene === 'boot' && 'begun'), null, { timeout: 60000 })).jsonValue();
+    if (asked === 'copy') { await p.waitForFunction(() => document.querySelector('.w-menu .w-mi small')?.textContent.includes('وين نعلّگهم؟') && /إنتِ أنجي/.test(document.querySelector('.w-iam')?.textContent ?? '')); await p.click('[data-a="askcopynew"]'); await p.click('[data-a="copynew"]'); }
+    await scene(p, 'boot');
+    await p.goto('about:blank'); await p.goto(X.base); await p.waitForSelector('[data-act="play"]'); expect(await p.textContent('.title-actions')).toContain('وين نعلّگهم؟'); await p.click('[data-act="play"]'); await scene(p, 'boot'); expect((await winter(p)).done).toEqual(['dawn', 'back', 'lanterns']); expect(await kept(p)).toBe(OLD); expect(errors).toEqual([]); await ctx.close();
   }, 180000);
 
   it('the older stories are in their own page: open, in their order, and gone on with from their own save; the winter is not touched by it', async () => {
@@ -58,7 +64,7 @@ describe.skipIf(!X)('one link, and the winter begins' + noPair(), () => {
 
   it('the public address, and the garden’s page without its secret, are the public game: no garden of two, no seat taken', async () => {
     const { ctx, p } = await phone(), seat = JSON.stringify(X.host.kv.get('state').devices.anji);
-    for (const at of ['', 'garden.html']) { await p.goto(X.base + at); await p.waitForSelector('[data-act="play"]'); await p.waitForTimeout(700); expect(await p.$('.winter')).toBe(null); expect((await p.textContent('[data-act="play"]')).trim()).toBe('ابدي المغامرة'); }
+    for (const at of ['', 'garden.html']) { await p.goto(X.base + at); await p.waitForSelector('[data-act="play"]'); await p.waitForTimeout(700); expect(await p.$('.winter')).toBe(null); expect((await p.textContent('[data-act="play"]')).trim()).toBe('بداية المغامرة'); }
     expect(JSON.stringify(X.host.kv.get('state').devices.anji)).toBe(seat); await ctx.close();
   }, 60000);
 

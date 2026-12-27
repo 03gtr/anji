@@ -1,12 +1,14 @@
 /**
  * «قبل الفجر»: the months nobody saw. A man, a road uphill, a dog who waits for him. Nothing is explained: he gets a
- * little further each morning, and lays a stone where he stopped.
+ * little further each morning, and lays a stone where he stopped. The light he climbs to see is lit by her, on the same
+ * three mornings, on her side of the chapter (hers.js); neither knows of the other.
  */
-import { along, crouch, way } from './kit.js';
+import { along, looked, teach, walked, way } from './kit.js';
+import { dawn as hers } from './hers.js';
 
 export const dawn = {
-  id: 'dawn', chapter: 'c0', title: 'قبل الفجر', kicker: 'قبل هذا الشتا بهواي',
-  async play(g) {
+  id: 'dawn', chapter: 'c0', title: { ryan: 'قبل الفجر', anji: 'ضو الحديقة' },
+  play: { anji: hers, async ryan(g) {
     const road = way('lookout', 'garden');
     const DAYS = [
       { from: 168, to: 116, hour: 5.3, weather: 'cloudy', breath: 15, stones: 2, card: 'أول فجر', end: 'اليوم… لهنا.' },
@@ -24,34 +26,35 @@ export const dawn = {
         g.put('ryan', x, z, yaw + Math.PI); g.put('snooki', x + 1, z + 0.5, yaw + Math.PI);
         g.dogFollow('snooki'); g.actors.snooki.follow.gap = 1;
         g.cam.mode('walk', { yaw: yaw + Math.PI, time: 0 }); g.cam.recentre(yaw + Math.PI);
-        for (let i = 0; i < n; i++) if (!cairns[i]) { const [cx, cz] = along(road, DAYS[i].to), q = spot(road, DAYS[i].to); cairns[i] = g.prop('cairn', { x: q[0], z: q[1], n: DAYS[i].stones }); void cx; void cz; }
+        for (let i = 0; i < n; i++) if (!cairns[i]) { const q = spot(road, DAYS[i].to); cairns[i] = g.prop('cairn', { x: q[0], z: q[1], n: DAYS[i].stones }); }
         g.settle(x, z);
         g.pace = 0.84;
         await g.sleep(0.05);
       });
       g.sound.song(n === 2 ? 'still' : null);
-      await g.card({ kicker: d.card, title: n === 0 ? 'قبل الفجر' : '', ms: n === 0 ? 2600 : 1500 });
-      if (n === 0) g.hud.toast(g.hud.el.classList.contains('is-touch') ? 'العصا اليسار للمشي، واسحب الشاشة تباوع.' : 'W A S D للمشي، والماوس تسحبه تباوع.', 'hint', 6000);
-      g.goal(n === 2 ? 'اصعد للمطل' : 'اصعد شگد ما تگدر', [tx, tz], ['لمن يخلص النَفَس، أوگف. سنوكي ينتظر.', 'على كيفك. الركض يخلّص النَفَس أسرع.']);
+      await g.card({ kicker: d.card, title: n === 0 ? 'قبل الفجر' : '', text: n === 0 ? 'ريان، قبل هذا الشتا بهواي' : '', ms: n === 0 ? 2600 : 1500 });
+      if (n === 0) teach(g, ['walk', walked(g)], ['look', looked(g)]);
+      g.goal(n === 2 ? 'اصعد للمطل' : 'اصعد درب المطل، شگد ما تگدر', [tx, tz], ['لمن يخلص النَفَس، أوگف. سنوكي ينتظر.', 'على كيفك. الركض يخلّص النَفَس أسرع.']);
       // breath: spent by climbing, given back by standing still
       let breath = 1, spent = false, rested = 0;
       const off = g.each((dt) => {
         if (g.busy || g.paused) return;
-        const a = g.star, me = g.me, moving = (me.real ?? me.v) > 0.3; // the hands climb, and he is the one who runs out of it
-        breath = Math.min(1, Math.max(0, breath + dt * (moving ? -(me.v > 2 ? 2.4 : 1) / d.breath : 0.17)));
+        const a = g.me, moving = (a.real ?? a.v) > 0.3;
+        breath = Math.min(1, Math.max(0, breath + dt * (moving ? -(a.v > 2 ? 2.4 : 1) / d.breath : 0.17)));
         if (breath <= 0 && !spent) { spent = true; rested++; a.h.pose('heavy', { time: 0.6 }); const s = g.actors.snooki; s.follow.gap = 0.8; s.think = 0.4; g.sound.play('whine'); }
         if (spent && breath > 0.45) { spent = false; a.h.pose('stand', { time: 0.7 }); g.actors.snooki.follow.gap = 1.2; }
         g.pace = spent ? 0.0001 : 0.55 + 0.3 * breath;
         g.hud.meter({ label: spent ? 'نَفَس…' : 'النَفَس', value: breath, tone: spent ? 'bad' : '' });
       });
       try { await g.until(() => g.dist('ryan', [tx, tz]) < (n === 2 ? 5 : 3.4)); } finally { off(); g.hud.meter(null); g.pace = 0.84; }
-      g.star.h.pose('stand', { time: 0.6 });
+      g.me.h.pose('stand', { time: 0.6 });
       const q = spot(road, d.to);
       g.goal(n === 2 ? 'حط آخر حجارة' : 'حط حجارة اليوم', q, null);
-      await g.use({ id: 'stone', at: q, r: 2.4, label: 'حط حجارة' });
+      let laid = false; if (n === 0) teach(g, ['act', () => laid]);
+      await g.use({ id: 'stone', at: q, r: 2.4, label: 'حط حجارة' }); laid = true;
       g.goal(null);
       await g.direct(async () => {
-        const a = g.star;
+        const a = g.me;
         await g.face('ryan', q[0], q[1], 0.4);
         g.shot({ from: [q[0] + 1.9, 0.75, q[1] + 1.5], look: [q[0], 0.35, q[1]], fov: 40 }, { ease: 0.9 });
         a.h.pose('crouch', { time: 0.5 }); await g.sleep(0.9);
@@ -67,12 +70,12 @@ export const dawn = {
       await g.walk('ryan', L.x - 5, L.z + 6.5, { timeout: 12 });
       await g.face('ryan', 0, 300, 0.7);
       g.dogStay('snooki', 'sit');
-      const a = g.star, back = [a.x + 3.2, 1.95, a.z - 4.4];
+      const a = g.me, back = [a.x + 3.2, 1.95, a.z - 4.4];
       g.shot({ from: back, to: [a.x + 2.2, 1.8, a.z - 3.1], look: [a.x - 60, -14, a.z + 90], time: 14, fov: 50 }, { ease: 1.6 });
       g.sky.setRate(0.035);
       await g.sleep(3.4);
       await g.say([
-        { s: 'ryan', m: 'calm', t: 'يمكن شافت سكوتي… وگالت: كمّل طريقه.', away: true },
+        { s: 'ryan', m: 'calm', t: 'يمكن أنجي شافت سكوتي… وگالت: كمّل طريقه.', away: true },
         { s: 'ryan', m: 'soft', t: 'وما شافت إني كل فجر أصعد لهنا، علمود أشوف ضو الحديقة.', away: true, wait: 0.8 },
       ], { keep: true });
       g.sky.setRate(0);
@@ -83,9 +86,8 @@ export const dawn = {
     });
     g.pace = 1;
     g.w.memories.includes('cairns-made') || g.w.memories.push('cairns-made');
-  },
+  } },
 };
 /** Beside the road, not on it. */
 export const spot = (road, d) => { const [x, z, yaw] = along(road, d); return [x + Math.cos(yaw) * 4.1, z - Math.sin(yaw) * 4.1]; };
 export const CAIRNS = [[116, 2], [58, 3], [4, 5]];
-void crouch;

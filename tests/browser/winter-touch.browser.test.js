@@ -54,7 +54,7 @@ describe.skipIf(!X)('two thumbs in the winter' + noPair(), () => {
   }, 60000);
 
   it('her phone: said once what it is for, then the chapter that waits is on its first page, and begins from there', async () => {
-    const H = await X.device('hers', { w: 390, h: 844, hasTouch: true, isMobile: true }); await free(H); await H.ev(() => { window.__w.game.setWho('anji'); window.__w.game.w.done = ['dawn', 'back']; window.__w.game.phone.open(); });
+    const H = await X.device('hers', { w: 390, h: 844, hasTouch: true, isMobile: true, q: '&self=anji' }); await free(H); await H.ev(() => { window.__w.game.setWho('anji'); window.__w.game.w.done = ['dawn', 'back']; window.__w.game.phone.open(); });
     await H.p.click('[data-tip]'); expect(await H.p.$('[data-tip]')).toBe(null); const card = '.w-ph-card.is-goal'; expect(await H.p.textContent(card)).toContain('ثلاثة فوانيس'); await H.p.waitForTimeout(900); /* it is lifted first, and grows on the way */ expect((await crowding(H.p, '.w-ph', '.w-ph-body button, .w-ph-head button', 40)).wrong.filter((x) => /px$/.test(x))).toEqual([]);
     await H.ev(() => { window.__w.game.phone.close(); }); await H.until(() => !window.__w.game.paused); await H.ev(() => window.__w.game.phone.open()); expect(await H.p.$('[data-tip]')).toBe(null); // not said twice
     await H.p.click(card); expect(await H.p.textContent('.w-ph-title')).toBe('المهمة'); await H.p.click('[data-story]'); await H.until(() => window.__w.game.running === 'lanterns' && !document.querySelector('.w-device')); expect(await H.ev(() => window.__w.game.w.done)).toEqual(['dawn', 'back']); await H.ctx.close();

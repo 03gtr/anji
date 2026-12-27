@@ -81,7 +81,7 @@ export function addFirst(g) {
 
   const page = (html, { stay = false, onClose }) => { const s = openSheet(g, h(`<div class="w-page w-first" dir="rtl">${html}</div>`), { cls: 'w-firstsheet', title: 'قبل البداية', onClose }); if (stay) s.el.dataset.stay = ''; const off = g.onHalt(() => s.close()); void off; return s; };
   const who = () => new Promise((ok) => {
-    const s = page('<div class="w-ask"><h2>منو يلعب على هالجهاز؟</h2><p>كل واحد يلعب بشخصيته، والحچاية نفسها. ينسأل مرة وحدة، ويتغيّر من الإعدادات.</p><div class="w-row"><button type="button" class="w-b is-main" data-self="anji" data-first>أنجي</button><button type="button" class="w-b is-main" data-self="ryan">ريان</button></div></div>', { stay: true, onClose: ok });
+    const s = page('<div class="w-ask"><h2>منو إنت بهالحچاية؟</h2><p>إلها بطلين، وكل واحد إله جهته: فصوله، وألغازه، وقراراته. تنسأل مرة وحدة على هالجهاز.</p><div class="w-whos"><button type="button" class="w-whob is-anji" data-self="anji" data-first><b>أنجي</b><span>الحديقة، والضو، والحقيقة اللي تخصها.</span></button><button type="button" class="w-whob is-ryan" data-self="ryan"><b>ريان</b><span>الطريق، وزفيرو، والوصل اللي ما يتفق.</span></button></div></div>', { stay: true, onClose: ok });
     s.el.addEventListener('click', (e) => { const id = e.target.closest('[data-self]')?.dataset.self; if (!id) return; sound.play('click'); set({ self: id }); g.setSelf(id); s.close(); });
   });
   const perms = () => new Promise((ok) => {
@@ -92,11 +92,14 @@ export function addFirst(g) {
 
   g.first = {
     /** Before the story opens: is there something this device was never asked? */
-    needed: () => !passed && !S().asked,
+    needed: () => !g.self || (!passed && !S().asked),
+    /** Only whose device this is. */
+    ask: () => (g.self ? Promise.resolve() : who()),
     async show() {
       passed = true; // whatever is answered, or not: once in one visit
+      const asked = S().asked;
       if (!g.self) await who();
-      if (g.dead) return;
+      if (g.dead || !g.self || asked) return;
       await look();
       // both are there already: nothing to ask, nothing to show
       if (notes() === 'on' && place === 'granted') return void set({ asked: true, geo: S().geo || 'on' });

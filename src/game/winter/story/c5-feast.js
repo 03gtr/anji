@@ -1,66 +1,60 @@
 /** After the four chapters: Christmas at the garden house, and the last night of the year up on the lookout. */
-import { along, arrive, way } from './kit.js';
+import { along, arrive, crouch, open, way } from './kit.js';
+import * as together from './both.js';
+import * as his from './his.js';
 import { createFireworks } from '../world/fireworks.js';
 
 export const feast = {
   id: 'feast', chapter: 'c5', title: 'البيت يضوي', kicker: 'عيد الميلاد',
-  async play(g) {
-    await g.black(async () => {
-      g.time2(9.6, 'after'); g.setWho('anji'); g.park('zefiro', 'garden', { shift: 9 }); g.park('hers', 'garden', { shift: -9 });
-      g.putAt('anji', 'garden', -1, 1.2, Math.PI); g.putAt('ryan', 'garden', 1.1, 1.4, Math.PI); g.putAt('snooki', 'garden', 2.4, 2.4, Math.PI); g.putAt('husky', 'garden', -2.6, 2.6, Math.PI); g.dogFollow('snooki'); g.dogFollow('husky');
-      g.settle(g.me.x, g.me.z); g.cam.mode('walk', { time: 0 }); g.cam.recentre(g.me.yaw);
-    });
-    g.sound.song('warm');
-    await g.card({ kicker: '٢٤ كانون الأول', title: 'البيت يضوي', ms: 2200 });
-    await g.facing('anji', 'ryan');
-    await g.say([
-      { s: 'ryan', m: 'calm', t: 'نمتي؟', c: 'both' },
-      { s: 'anji', m: 'tired', t: 'شوية. بعده الموضوع ثگيل، بس مو نفس ثگل البارحة.' },
-      { s: 'ryan', m: 'soft', t: 'نگدر نخلي اليوم هادئ. ما لازم نسوي شي.' },
-      { s: 'anji', m: 'think', t: 'لا. سنتين وهالبيت ما صار بيه عيد.', c: 'close', wait: 0.4 },
-      { s: 'anji', m: 'smile', t: 'أريد شجرة. وأريد ريحة كليچة. وأريد كل واحد منّا يلگى شي ملفوف باسمه، حتى هذني الاثنين.', g: 'open' },
-      { s: 'ryan', m: 'smile', t: 'سنوكي سمع كلمة «ملفوف» وصار مهتم.' },
-    ]);
-    if (!g.w.items.includes('feast-open')) g.w.items.push('feast-open');
+  play: { ryan: his.feast, async anji(g) {
+    await open(g, async () => { together.morning(g); });
+    await together.wants(g);
+    await g.say([{ s: 'ryan', m: 'smile', t: 'الشجرة عليّ. دقايق وأرجع.' }, { s: 'anji', m: 'smile', t: 'وأني أفضّيلها مكان.' }]);
     g.goal('ادخلي البيت', () => g.spot('garden', 0, -8.6), 'الباب الأزرگ.');
     await g.use({ id: 'door', at: g.spot('garden', 0, -8.8), r: 1.8, label: 'ادخلي' });
     g.sound.play('house');
-    await g.black(async () => { g.goIn({ anji: [0, 3.9, Math.PI], ryan: [0.6, 4.3, Math.PI], snooki: [-0.9, 3.9, Math.PI], husky: [-1.6, 3.4, Math.PI] }); g.dogFollow('snooki'); g.dogFollow('husky'); g.actors.ryan.follow = { of: 'anji', side: 0.9, back: 0.7, gap: 1.5 }; g.cam.recentre(Math.PI); });
-    g.goal('حطي الشجرة', [g.house.X - 5.0, g.house.Z + 0.5], 'المكان الفاضي بين الموقد والحايط.');
-    await g.use({ id: 'tree', space: 'home', at: [g.house.X - 5.2, g.house.Z + 0.35], r: 1.5, label: 'اختاري الشجرة' });
-    const i = await g.choose(['أحمر وذهبي، مثل زمان', 'ورد أزرق، مثل الحديقة', 'فضة وثلج'], { title: 'شلون تحبيها؟' });
+    await g.black(async () => { g.goIn({ anji: [0, 3.9, Math.PI], husky: [-1.6, 3.4, Math.PI] }); g.dogFollow('husky'); for (const id of ['ryan', 'snooki']) { g.actors[id].follow = null; g.actors[id].space = 'away'; } g.show('zefiro', false); g.cam.recentre(Math.PI); });
+    const corner = [g.house.X - 5.0, g.house.Z + 0.5];
+    g.goal('فضّي مكان للشجرة', corner, 'المكان بين الموقد والحايط.');
+    await g.use({ id: 'room', space: 'home', at: [g.house.X - 5.2, g.house.Z + 0.35], r: 1.5, label: 'فضّي المكان' });
+    g.goal(null); await crouch(g, 'anji', 1.2); g.sound.play('door');
+    await g.black(async () => { g.time2(12.2, 'after'); g.show('zefiro', true); g.goIn({ anji: [-3.4, 1, 2.2], ryan: [-1.4, 3, Math.PI], snooki: [-0.9, 3.9, Math.PI], husky: [-2.2, 3.4, Math.PI] }); g.dogFollow('snooki'); g.dogFollow('husky'); });
+    await Promise.all([g.facing('ryan', 'anji'), g.facing('anji', 'ryan')]);
+    await g.say([{ s: 'ryan', m: 'smile', t: 'هاي هي. من السوگ، على ظهر زفيرو. تفوت من الباب، وتبين من الشباچ.', c: 'both' }, { s: 'anji', m: 'smile', t: 'والزينة عليّ.' }]);
+    g.goal('زيّني الشجرة اللي جابها ريان', [g.house.X - 5.0, g.house.Z + 0.5], 'المكان الفاضي بين الموقد والحايط.');
+    await g.use({ id: 'tree', space: 'home', at: [g.house.X - 5.2, g.house.Z + 0.35], r: 1.5, label: 'زيّني الشجرة' });
+    const i = await g.choose(['أحمر وذهبي، مثل زمان', 'ورد أزرق، مثل الحديقة', 'فضة وثلج'], { title: 'شلون تحبينها؟' });
     g.w.home.tree = ['classic', 'roses', 'silver'][i];
-    g.house.redress(); g.sound.play('done'); g.save();
-    await g.direct(async () => {
-      g.shot({ from: [g.house.X - 2.4, 1.5, g.house.Z + 2.4], to: [g.house.X - 3, 1.35, g.house.Z + 1.8], look: [g.house.X - 5.6, 1.1, g.house.Z + 0.1], time: 5, fov: 44 }, { ease: 1 });
-      await g.sleep(3.4);
-      await g.say([{ s: 'anji', m: 'smile', t: 'هسه صار بيت.' }], { keep: true });
-    });
-    g.hud.toast('من هسه البيت والقرية إلكم. الدفتر (J) بيه تحضيرات العيد.', 'good', 6500);
-  },
+    await together.dressed(g);
+  } },
 };
 
 export const newyear = {
   id: 'newyear', chapter: 'c5', title: 'آخر ليلة بالسنة', kicker: 'راس السنة', manual: true,
-  async play(g) {
+  play: { ryan: lastNight, anji: lastNight },
+};
+/** Each drives up in their own car; the promise each of them hears is the other's, the one they give is theirs. */
+async function lastNight(g) {
+    const she = g.who === 'anji', car = she ? 'hers' : 'zefiro', other = she ? 'zefiro' : 'hers', mate = she ? 'ryan' : 'anji';
     let fw = null, off = null;
     try {
       const path = way('garden', 'lookout');
       await g.black(async () => {
-        g.time2(22.9, 'clear'); g.sky.state.w.cover = 0.85; g.setWho('ryan');
+        g.time2(22.9, 'clear'); g.sky.state.w.cover = 0.85;
         const len = path.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - path[i - 1][0], q[1] - path[i - 1][1]) : 0), 0), [x, z, yaw] = along(path, Math.max(0, len - 900));
-        g.putCar('zefiro', x, z, yaw); g.park('hers', 'garden', { shift: -9 });
+        g.putCar(car, x, z, yaw); g.park(other, 'garden', { shift: -9 });
         for (const id of ['ryan', 'anji', 'snooki', 'husky']) g.put(id, x + 2, z, yaw);
         g.dogFollow('snooki'); g.dogFollow('husky');
-        await g.enter('ryan', 'zefiro', 'driver', { quick: true }); await g.enter('anji', 'zefiro', 'front', { quick: true });
-        if (!g.actors.husky.car) g.dogIn('husky', g.cars.zefiro);
+        await g.enter(g.who, car, 'driver', { quick: true }); await g.enter(mate, car, 'front', { quick: true });
+        for (const d of ['snooki', 'husky']) if (!g.actors[d].car) g.dogIn(d, g.cars[car]);
         g.settle(x, z);
       });
       g.sound.song('warm');
       await g.card({ kicker: '٣١ كانون الأول ٢٠٢٦', title: 'آخر ليلة بالسنة', ms: 2400 });
-      g.goal('اصعدوا للمطل', 'lookout', ['الطريق اللي يصعد للجبل، شمال القرية.', 'اتبع الخط البرتقالي.']);
+      g.goal('اصعدوا للمطل', 'lookout', ['الطريق اللي يصعد للجبل، شمال القرية.', g.her('اتبع الخط البرتقالي.')]);
       g.safe(g.tell([{ s: 'anji', wait: 5, m: 'smile', t: 'كلها أضوية جوّه. شوف الحديقة، تبين من هنا.' }, { s: 'ryan', wait: 5, m: 'smile', t: 'أعرف. حافظ مكانها.' }, { s: 'anji', wait: 4, m: 'think', t: 'أكو كومات حجار على صفحة الطريق. منو يسويها؟' }, { s: 'ryan', wait: 2.5, m: 'soft', t: 'واحد چان يتعلم يصعد.' }]));
       await arrive(g, 'lookout', { r: 24 });
+      if (she && !g.w.memories.includes('cairns-made')) g.w.memories.push('cairns-made'); // she asked, and he told her
       await g.black(async () => {
         const L = g.SITES.lookout;
         g.sky.setHour(23.9);
@@ -77,16 +71,16 @@ export const newyear = {
         await g.say([
           { s: 'anji', m: 'soft', t: 'تعرف شنو أريد من السنة الجاية؟' },
           { s: 'ryan', m: 'calm', t: 'گولي.' },
-          { s: 'anji', m: 'calm', t: 'إذا شي ما وصلني، تگولي. حتى لو چان ثگيل.', wait: 0.4 },
+          { s: 'anji', m: 'calm', t: 'إذا شي ما وصلني، تگلّي. حتى لو چان ثگيل.', wait: 0.4 },
           { s: 'ryan', m: 'calm', t: 'وإذا اختفيت بالسكوت، ادگين الباب.' },
           { s: 'anji', m: 'smile', t: 'أدگه. وأجيب وياي اثنين ينبحون.' },
         ], { keep: true });
       });
-      const i = await g.choose(['أوعدچ بشي واحد: ما أسكت.', 'خلينا بس نباوع الليلة.']);
-      g.w.picks.year = i;
+      let i = 0;
+      if (she) { await g.direct(async () => { behind(); await g.say([{ s: 'ryan', m: 'soft', t: 'أوعدچ بشي واحد: ما أسكت.', wait: 0.5 }], { keep: true }); }); i = await g.choose(['وأني أوعدك: أسأل، ما أتصور.', 'هذا يكفي. الليلة بس نباوع.']); g.w.picks.promise = i === 0; g.w.picks.year = 0; /* on her side he always gives his word, and a letter of his keeps it (play/letters.js) */ } else { i = await g.choose(['أوعدچ بشي واحد: ما أسكت.', 'خلينا بس نباوع الليلة.']); g.w.picks.year = i; }
       await g.direct(async () => {
         behind();
-        await g.say(i === 0 ? [{ s: 'anji', m: 'smile', t: 'هذا يكفي.' }] : [{ s: 'anji', m: 'smile', t: 'حلو. الليلة بس نباوع.' }], { keep: true });
+        await g.say(she ? [{ s: 'ryan', m: 'smile', t: i === 0 ? 'تصير صفقة.' : 'بس نباوع.' }] : [{ s: 'anji', m: 'smile', t: i === 0 ? 'هذا يكفي.' : 'حلو. الليلة بس نباوع.' }], { keep: true });
         g.sound.song(null);
         for (const [a, b] of [['snooki', 'husky']]) (g.actors[a].h.lookAt(null), g.actors[b].h.mood(1));
         for (let n = 10; n > 0; n--) { g.hud.place(n.toLocaleString('ar-IQ'), true); g.sound.play(n > 3 ? 'tick' : 'pick'); g.actors.anji.h.talk(n < 6); g.actors.ryan.h.talk(n < 6); await g.sleep(1); }
@@ -106,7 +100,7 @@ export const newyear = {
           if (seen === 2 && t > 8.4) { seen = 3; behind(2); g.actors.anji.h.lookAt(null); g.actors.ryan.h.lookAt(null); }
           await g.sleep(0.1);
         }
-        await g.say([{ s: 'ryan', m: 'smile', t: 'كل عام وإنتِ بخير، أنجي.' }, { s: 'anji', m: 'smile', t: 'وإنت بخير. وهنا.', wait: 0.4 }], { keep: true });
+        await g.say(she ? [{ s: 'anji', m: 'smile', t: 'كل عام وإنت بخير، ريان.' }, { s: 'ryan', m: 'smile', t: 'وإنتِ بخير. وهنا.', wait: 0.4 }] : [{ s: 'ryan', m: 'smile', t: 'كل عام وإنتِ بخير، أنجي.' }, { s: 'anji', m: 'smile', t: 'وإنت بخير. وهنا.', wait: 0.4 }], { keep: true });
         g.sound.song('still');
         await g.sleep(1.4);
         await g.card({ title: 'أكو ذكريات مو ورانا.', text: 'أكو ذكريات بعدها تنتظر تصير.', kicker: 'Some memories are not behind us. Some are still waiting to become real.', ms: 7500 });
@@ -114,5 +108,4 @@ export const newyear = {
       if (!g.w.memories.includes('newyear')) g.w.memories.push('newyear');
       await g.fade(true, 1100);
     } finally { off?.(); fw?.dispose(); }
-  },
-};
+}

@@ -19,7 +19,9 @@ export const TRIPS = [
     talk: [[A('لو ضاعت الأضوية، تعرف ترجع؟', 'think'), R('أرجع على الريحة. كليچة.', 'tease')], [R('شفتي شگد هادئ؟', 'soft')], [A('سوّي أغنية.', 'smile'), R('زفيرو يغني.', 'smile')]] },
 ];
 export async function trip(g, id) {
-  const T = TRIPS.find((t) => t.id === id);
+  const T0 = TRIPS.find((t) => t.id === id), who = T0.with ? g.self ?? T0.who : T0.who; // a trip for two is driven by whoever plays
+  if (!T0.with && g.self && g.self !== who) return;
+  const T = who === T0.who ? T0 : { ...T0, who, talk: [[R('اليوم زفيرو بإيدچ. على كيفچ.', 'smile'), A('أعرف. لا تباوع على الدعسات.', 'tease')], ...T0.talk] };
   let crate = null, off = null;
   try {
     await g.black(async () => {

@@ -116,8 +116,8 @@ const REASONS = {
 /** He rings, now and then. Not taking it is fine. */
 export async function heRings(g) {
   const l = C.RINGS, r = l.find((x) => !g.w.seen.includes(`ring-${x.id}`)) ?? vary(g, 'ring', l), now = g.now();
-  const took = await g.rung('ryan');
-  g.w.phone.calls.push({ w: 'ryan', k: took ? 'in' : 'missed', at: now });
+  let took = false;
+  try { took = await g.rung('ryan'); } finally { g.w.phone.calls.push({ w: 'ryan', k: took ? 'in' : 'missed', at: now }); } // cut off by a chapter that begins: missed too
   if (!took) { g.note('call', 'مكالمة فايتة من ريان.'); return; }
   if (!g.w.seen.includes(`ring-${r.id}`)) g.w.seen.push(`ring-${r.id}`);
   try { await through(g, r.lines); const i = await g.choose(r.ask); await through(g, r.back[i]); g.w.phone.last = g.now(); } finally { g.hang(); g.save(); }

@@ -326,7 +326,7 @@ await Promise.all(Array.from({ length: JOBS }, async () => {
       r = `ok   ${id}: ${text}${road ? `, ${Math.round((await clock()) - from)} s of play` : ''}`;
     } catch (e) { r = `FAIL ${id}: ${e.message.split('\n')[0].slice(0, 700)}\n     last: ${(await page.evaluate(() => [...(window.log || []).slice(-4), window.__w.game?.hud.goal?.text, window.__w.game?.car?.d.v].join(' | ')).catch(() => ''))}`; await p.shot(`fail-${id}`).catch(() => {}); }
     over = true;
-    const own = await page.evaluate(() => { const g = window.__w.game; return !g || !g.self || (g.who === g.self && g.lead === g.who) ? '' : `${g.self}'s device was left with ${g.who}, lead ${g.lead}`; }).catch(() => ''); if (own) errs.push(own);
+    const own = await page.evaluate(() => { const g = window.__w.game; return !g || !g.self || g.who === g.self ? '' : `${g.self}'s device was left with ${g.who}`; }).catch(() => ''); if (own) errs.push(own);
     if (errs.length) r = r.replace(/^ok  /, 'FAIL') + `\n     ${[...new Set(errs)].slice(0, 3).join('\n     ')}`;
     results[id] = `${r} (${Math.round((Date.now() - t0) / 1000)} s)`; await ctx.close();
   }

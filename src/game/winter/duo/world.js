@@ -67,7 +67,8 @@ export function addDuo(g, L) {
 
   // ── the save: the place where she left off alone is not touched by where the two of them go ──
   const pick = () => structuredClone(Object.fromEntries(ALONE.map((k) => [k, g.w[k]])));
-  const shelfRun = (f) => { const live = pick(); Object.assign(g.w, structuredClone(shelved)); try { return f(); } finally { Object.assign(g.w, live); } };
+  const told = () => { if (shelved.scene && g.w.done.includes(shelved.scene)) shelved.scene = null; }; // a chapter left half way alone, and finished here meanwhile, is finished
+  const shelfRun = (f) => { told(); const live = pick(); Object.assign(g.w, structuredClone(shelved)); try { return f(); } finally { Object.assign(g.w, live); } };
 
   // ── in and out ──
   D.alone = ALONE;
@@ -89,10 +90,9 @@ export function addDuo(g, L) {
   /** Out of the shared world. What belongs to being alone is back in place, and returned. */
   function end() {
     if (!D.on) return null;
-    D.watch?.stop(); up(); L.world(null); D.on = false; free(); clear();
+    up(); L.world(null); D.on = false; free(); clear();
     for (const b of balls_) b.m.removeFromParent(); balls_.length = 0;
-    // a chapter finished meanwhile stays finished
-    if (shelved.scene && g.w.done.includes(shelved.scene)) shelved.scene = null;
+    told();
     const kept = shelved; Object.assign(g.w, structuredClone(kept)); shelved = null; D.shelf = null;
     hud.meter(null);
     return kept;
@@ -101,7 +101,6 @@ export function addDuo(g, L) {
     if (!D.on || busyOut) return;
     busyOut = true;
     try {
-      D.watch?.stop();
       if (g.running) { g.stopStory(); await D.leading; await new Promise((ok) => setTimeout(ok, 0)); } // a chapter played again puts back what it changed before anything is written
       if (g.me.car) await leave0(g.who, { quick: true });
       if (g.dead) return;
@@ -119,7 +118,7 @@ export function addDuo(g, L) {
   g.free = async (o = {}) => {
     if (!D.on) return free0(o);
     if (busyOut) return; // on the way out already: whatever was stopped for it does not take her anywhere
-    D.watch?.stop(); up();
+    up();
     if (o.from !== 'activity' || g.who !== role()) { g.w.who = role(); g.w.apart = true; o = { from: 'menu' }; } // whoever a scene was about, this device is still its own person
     await free0(o);
     if (D.on && !g.dead) { g.together = false; g.w.apart = true; for (const id of [mate(), DOG[mate()]]) g.actors[id].follow = null; cars(true); }
@@ -239,7 +238,7 @@ export function addDuo(g, L) {
 
   // ── telling the other one ──
   function tell() {
-    const me = g.me, c = me.car, d = c?.d, away = !g.freeOn || !['world', 'home'].includes(g.space.name) || D.watch, own = g.actors[DOG[role()]];
+    const me = g.me, c = me.car, d = c?.d, away = !g.freeOn || !['world', 'home'].includes(g.space.name), own = g.actors[DOG[role()]];
     const b = { x: me.car ? d.x : me.x, z: me.car ? d.z : me.z, y: me.car ? d.y : me.y, r: wrap(me.car ? d.yaw : me.yaw), v: me.real ?? me.v ?? 0, s: away ? 'away' : g.space.name, p: ['sit', 'crouch', 'drive', 'ride'].includes(me.h.state.pose) ? me.h.state.pose : 'stand', t: Math.round(L.now()) };
     if (c && me.seat === 'driver' && CARS.includes(c.id)) b.c = [c.id, d.x, d.z, d.y, wrap(d.yaw), d.v, d.steer, d.rpm, (c.lamps ? 1 : 0) | (c.signal === 1 ? 2 : 0) | (c.signal === -1 ? 4 : 0) | (d.brake > 0.1 ? 8 : 0) | (d.on ? 16 : 0)];
     if (!c && own && !own.car && own.space === g.space.name) b.d = [own.x, own.z, wrap(own.yaw), own.h.state.stance ?? 'stand'];
@@ -253,11 +252,11 @@ export function addDuo(g, L) {
   // ── every frame ──
   offs.push(g.each((dt) => {
     if (!D.on) return;
-    const live = g.freeOn && !g.dreams.on && !D.watch, m = g.actors[mate()], dg = g.actors[DOG[mate()]];
-    if (!D.watch) { m.remote = live ? foot : null; dg.remote = live ? dog : null; }
+    const live = g.freeOn && !g.dreams.on, m = g.actors[mate()], dg = g.actors[DOG[mate()]];
+    m.remote = live ? foot : null; dg.remote = live ? dog : null;
     clock();
     balls(dt);
-    if (live) { t -= dt; if (t <= 0) { t = 0.12; cars(); steps(); game(); D.join?.(); } } else if (!D.watch) for (const c of Object.values(g.cars)) c.remote = null;
+    if (live) { t -= dt; if (t <= 0) { t = 0.12; cars(); steps(); game(); D.join?.(); } } else for (const c of Object.values(g.cars)) c.remote = null;
     sent -= dt; if (sent <= 0) { sent = 0.1; if (L.state === 'on') tell(); }
     const there = D.there(); if (there !== wasThere) { wasThere = there; D.ui?.(); if (!there) trail.clear(); }
   }));
@@ -286,7 +285,7 @@ export function addDuo(g, L) {
   }
   let thrown = 0;
   D.throw = () => {
-    if (!D.on || !g.freeOn || g.busy || g.me.car || sat || g.indoors || D.watch || g.time - thrown < 0.6) return;
+    if (!D.on || !g.freeOn || g.busy || g.me.car || sat || g.indoors || g.time - thrown < 0.6) return;
     thrown = g.time;
     const me = g.me, h = g.headOf(role()), yaw = cam.state.yaw, foe = g.actors[mate()], close = D.near();
     let dx = Math.sin(yaw), dz = Math.cos(yaw), up = 3.4;
@@ -298,7 +297,7 @@ export function addDuo(g, L) {
   };
   D.fx = (k) => { if (!D.on || !FX[k]) return; const a = g.me; if (FX[k][1] && !a.car) a.h.gesture(FX[k][1]); if (k === 'horn') sound.play('phone'); if (k === 'whistle') sound.play('whistle'); if (D.there()) L.fx({ k }); };
   offs.push(L.on('fx', (e) => {
-    if (!D.on || !g.freeOn || D.watch) return;
+    if (!D.on || !g.freeOn) return;
     if (e.k === 'throw') return fly(e, false);
     const a = g.actors[mate()]; if (FX[e.k]?.[1] && !a.car) a.h.gesture(FX[e.k][1]);
     if (e.k === 'whistle' || e.k === 'call') sound.play('whistle');

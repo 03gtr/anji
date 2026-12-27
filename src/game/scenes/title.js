@@ -42,7 +42,7 @@ export function createTitle(app, { message } = {}) {
         <p class="title-sub">حكاية غامضة، مضحكة، ومليانة ورد أزرق.</p>
         ${message ? `<p class="title-message" role="status">${esc(message)}</p>` : ''}
         <div class="stack title-actions">
-          <button type="button" class="btn btn-primary btn-big" data-act="play">${winter.started ? 'كمّلي المغامرة' : 'ابدي المغامرة'}</button>
+          <button type="button" class="btn btn-primary btn-big" data-act="play">${{ ryan: ['ابدأ المغامرة', 'كمّل المغامرة'], anji: ['ابدي المغامرة', 'كمّلي المغامرة'] }[winter.self]?.[+winter.started] ?? (winter.started ? 'تكملة المغامرة' : 'بداية المغامرة')}</button>
           <p class="title-objective">❄️ الشتاء اللي ما نسيناه${winter.next ? `: «${esc(winter.next)}»` : ''}</p>
           <button type="button" class="btn btn-ghost" data-act="winter">قائمة الشتا: تجوّل ودفتر وصور</button>
           <button type="button" class="btn btn-ghost" data-act="archive">الحچايات السابقة</button>

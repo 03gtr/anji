@@ -25,6 +25,7 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
       </div>
       <button type="button" class="w-map" data-w="map" aria-label="الخريطة"><canvas width="264" height="264"></canvas><span class="w-clock"></span></button>
       <div class="w-side"><button type="button" class="w-needb" data-w="phone" hidden></button><button type="button" class="w-ib w-phb" data-w="phone" aria-label="تلفون أنجي" hidden>${PHONE_ICON}<em class="w-n" hidden></em></button></div>
+      <div class="w-teach" role="status" aria-live="polite" hidden><span></span></div>
       <div class="w-mark" hidden aria-hidden="true"><i></i><span></span></div>
       <div class="w-meter" hidden><b></b><i><u></u></i></div>
       <div class="w-speed" hidden aria-hidden="true"><b>0</b><span>كم/س</span><em></em><i><u></u></i></div>
@@ -61,11 +62,13 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
   const px = (v) => `${v.toFixed(0)}px`;
   const resolveAt = () => { if (!goal?.at) return null; const a = typeof goal.at === 'function' ? goal.at() : goal.at; if (!a) return null; if (typeof a === 'string') return SITES[a].gate; return a; };
   const api = {
-    el, sheets,
+    el, sheets, hud,
     visible(on) { hud.hidden = !on; },
     get goal() { return goal; },
     /** { text, at: siteId | [x, z] | () => …, hint: string | [strings] } or null */
     setGoal(g) { goal = g ? { hinted: 0, ...g } : null; path = null; pathT = 0; goalEl.hidden = !goal; $('.w-hintb').hidden = !goal?.hint; if (goal) { goalEl.querySelector('b').textContent = goal.text; goalEl.classList.remove('is-new'); void goalEl.offsetWidth; goalEl.classList.add('is-new'); } },
+    /** How something is done, while it is being learnt: stays until it was done once. */
+    teach(t) { const e = $('.w-teach'); if (t) e.querySelector('span').textContent = t; e.hidden = !t; hud.parentElement.classList.toggle('is-taught', Boolean(t)); },
     /** Hints come one at a time, from vague to plain. */
     hint() { if (!goal?.hint) return; const l = [goal.hint].flat(); const t = l[Math.min(goal.hinted, l.length - 1)]; goal.hinted++; api.toast(t, 'hint', 6500); },
     /** What waits on the phone, and the one thing her body asks for. */
