@@ -75,13 +75,13 @@ export async function dawn(g) {
     await g.until(() => g.dist('anji', [ox, oz]) < 2.4);
     g.goal(null);
     const L = g.SITES.lookout, [gx, gz] = [ox, oz], gd = Math.hypot(L.x - gx, L.z - gz) || 1, up = [gx + ((L.x - gx) / gd) * 120, gz + ((L.z - gz) / gd) * 120];
-    const light = g.build((b) => b.ball(0, 0, 0, 0.55, 0.55, 0.55, col('#ffd9a0'), K.bulb, { seg: 7, lump: 0, r: 0.2 }), { x: up[0], z: up[1], y: g.space.floor(gx, gz) + 19 }); // the hill itself is too far away to be seen from here at this hour
+    const light = g.build((b) => b.ball(0, 0, 0, 0.55, 0.55, 0.55, col('#ffd9a0'), K.bulb, { seg: 7, lump: 0, r: 0.2 }), { x: up[0], z: up[1], y: g.space.floor(gx, gz) + 41 }); // over the roofs across the street: the hill itself is too far away to be seen from here at this hour
     try {
       await g.direct(async () => {
         const a = g.me, dx = L.x - a.x, dz = L.z - a.z, l = Math.hypot(dx, dz) || 1;
         await g.face('anji', L.x, L.z, 0.6);
         g.dogStay('husky', 'sit');
-        const y = g.space.floor(a.x, a.z), far = [a.x + (dx / l) * 60, y + 7, a.z + (dz / l) * 60];
+        const y = g.space.floor(a.x, a.z), far = [a.x + (dx / l) * 60, y + 14, a.z + (dz / l) * 60];
         g.shot({ abs: true, from: [a.x - (dx / l) * 3.4 + (dz / l) * 1.2, y + 1.35, a.z - (dz / l) * 3.4 - (dx / l) * 1.2], look: far, time: 12, fov: 46 }, { ease: 1.6 });
         g.sky.setRate(0.035);
         await g.sleep(3);

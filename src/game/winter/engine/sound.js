@@ -116,6 +116,12 @@ export function createSound(settings) {
     house: () => (burst({ dur: 0.3, f: 420, f2: 260, q: 7, v: 0.14 }), burst({ dur: 0.12, f: 150, f2: 80, q: 1, v: 0.6, at: 0.3, src: 'pink' })),
     starter: () => { for (let i = 0; i < 5; i++) burst({ dur: 0.09, f: 340 + i * 14, q: 3, v: 0.22, at: i * 0.105, type: 'bandpass', src: 'pink' }); },
     hit: ({ v = 1 } = {}) => (burst({ dur: 0.25, f: 160, f2: 60, q: 0.8, v: clamp(0.3 + v * 0.12, 0, 1), src: 'pink' }), burst({ dur: 0.1, f: 900, f2: 400, q: 1, v: 0.18 })),
+    /** A soft glove, or a pillow: round, padded, a little silly. */
+    bonk: ({ v = 0.6 } = {}) => (burst({ dur: 0.14, f: 240, f2: 90, q: 1, v: 0.25 + v * 0.35, src: 'pink' }), tone({ f: 330 + v * 120, f2: 150, dur: 0.16, v: 0.05 + v * 0.05, type: 'triangle' })),
+    /** Things nobody admits to. */
+    toot: () => { for (const [at, f] of [[0, 128], [0.13, 104], [0.24, 142]]) tone({ f, f2: f * 0.72, dur: 0.17, v: 0.07, type: 'sawtooth', at }); },
+    boing: () => (tone({ f: 190, f2: 560, dur: 0.22, v: 0.08, type: 'triangle' }), tone({ f: 540, f2: 260, dur: 0.3, v: 0.06, at: 0.2, type: 'triangle' })),
+    splash: () => (burst({ dur: 0.5, f: 1500, f2: 420, q: 0.8, v: 0.4 }), burst({ dur: 0.35, f: 3200, q: 1.4, v: 0.14, at: 0.08 })),
     click: () => burst({ dur: 0.03, f: 2400, q: 3, v: 0.1 }),
     tick: () => burst({ dur: 0.025, f: 1500, q: 6, v: 0.16 }),
     bark: ({ deep = false, pan = 0 } = {}) => { const f = deep ? 330 : 470; for (const at of deep ? [0] : [0, 0.19]) { tone({ f: f * 0.9, f2: f * 1.45, dur: 0.06, v: 0.12, type: 'sawtooth', at }); tone({ f: f * 1.4, f2: f * 0.7, dur: 0.13, v: 0.15, type: 'sawtooth', at: at + 0.05 }); burst({ dur: 0.15, f: f * 3.2, f2: f * 2, q: 1.6, v: 0.3, src: 'pink', at: at + 0.03, pan }); } },

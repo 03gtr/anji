@@ -11,7 +11,7 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const v = new Vector3(), w = new Vector3(), q = new Quaternion();
 export const LIMITS = { walk: [1.7, 6.5, 3.4], chase: [4.2, 12, 6.6], photo: [1.2, 14, 3.4], dog: [1.4, 5, 2.4] };
 
-export function createCamera(camera, { height, solids, ceiling = () => null, reduced = () => false }) {
+export function createCamera(camera, { height, solids, ceiling = () => null, reduced = () => false, follow = () => 1 }) {
   const s = { mode: 'walk', yaw: 0, pitch: 0.16, dist: 3.4, idle: 0, shake: 0, fov: 55, blend: 1, t: 0, clear: 1 };
   const from = { p: new Vector3(), q: new Quaternion(), fov: 55 };
   const aim = new Vector3(), pos = new Vector3(), smooth = new Vector3();
@@ -48,6 +48,8 @@ export function createCamera(camera, { height, solids, ceiling = () => null, red
      */
     shot(def, { ease = 0.9 } = {}) { begin(reduced() ? 0 : ease); shot = { ...def, t: 0 }; },
     get directed() { return Boolean(shot); },
+    /** A picture composed by hand (a lantern, a tree, a road), not a face: it may well have nobody in it. */
+    get staged() { return Boolean(shot?.staged); },
     recentre(yaw) { s.yaw = yaw; s.pitch = 0.16; s.idle = 0; },
     shake(v2) { if (!reduced()) s.shake = Math.max(s.shake, v2); },
     cut() { first = true; s.blend = 1; },
@@ -86,19 +88,21 @@ export function createCamera(camera, { height, solids, ceiling = () => null, red
         const chase = s.mode === 'chase';
         const behind = chase ? focus.yaw + (focus.reverse ? Math.PI : 0) : focus.yaw;
         const pull = s.mode === 'photo' ? 0 : chase ? (s.idle > 1.2 ? Math.min(3.2, 0.6 + focus.speed * 0.16) : 0) : s.idle > 1.6 && focus.speed > 0.6 ? 0.9 * Math.max(0, Math.cos(wrap(behind - s.yaw) / 2)) : 0;
-        s.yaw = wrap(s.yaw + wrap(behind - s.yaw) * (1 - Math.exp(-pull * dt)));
-        const dist = s.dist * (chase ? 1 + Math.min(0.26, focus.speed * 0.007) : 1);
+        s.yaw = wrap(s.yaw + wrap(behind - s.yaw) * (1 - Math.exp(-pull * follow() * dt)));
+        const dist = s.dist * (chase ? 1 + Math.min(0.26, focus.speed * 0.007) : 1 + 0.08 * (s.rush ?? 0));
         const up = chase ? focus.high ?? 1.25 : s.mode === 'dog' ? 0.55 : focus.eyeY ?? 1.52;
         smooth.set(damp(smooth.x, focus.x, 30, dt), damp(smooth.y, focus.y, 9, dt), damp(smooth.z, focus.z, 30, dt));
         if (Math.abs(smooth.x - focus.x) + Math.abs(smooth.z - focus.z) > 4) smooth.set(focus.x, focus.y, focus.z);
         const c = Math.cos(s.pitch);
         const sx = s.mode === 'walk' ? -Math.cos(s.yaw) * 0.32 : 0, sz = s.mode === 'walk' ? Math.sin(s.yaw) * 0.32 : 0;
+        // running flat out the picture opens a little and falls back a little; never while motion is asked to be calm
+        const rush = chase || s.mode !== 'walk' || reduced() ? 0 : MathUtils.clamp((focus.speed - 2.6) / 3, 0, 1); s.rush = damp(s.rush ?? 0, rush, 2.6, dt);
         const ax = focus.x + sx, ay = smooth.y + up, az = focus.z + sz;
         clear(ax, ay, az, ax - Math.sin(s.yaw) * c * dist, ay + Math.sin(s.pitch) * dist + (chase ? 0.75 : 0.05), az - Math.cos(s.yaw) * c * dist, dt);
         aim.set(ax, ay + (chase ? 0.1 : 0), az);
-        fov = chase ? 56 + Math.min(12, focus.speed * 0.28) : s.mode === 'photo' ? 46 : 55;
+        fov = chase ? 56 + Math.min(12, focus.speed * 0.28) : s.mode === 'photo' ? 46 : 55 + 6 * (s.rush ?? 0);
       }
-      if (camera.aspect < 0.8) fov = Math.min(78, fov * 1.22); // an upright phone sees less to the sides
+      if (camera.aspect < 0.8) fov = Math.min(78, fov * (shot?.staged ? 1.6 : 1.22)); // an upright phone sees less to the sides; a staged picture has more in it than one face
       camera.position.copy(pos);
       if (s.shake > 0.002) { camera.position.x += Math.sin(s.t * 47) * s.shake * 0.05; camera.position.y += Math.sin(s.t * 61) * s.shake * 0.05; }
       camera.up.set(0, 1, 0);

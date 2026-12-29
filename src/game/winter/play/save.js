@@ -5,6 +5,10 @@
  */
 import { createSeasonStore } from '../../core/s2-store.js';
 import { rested } from './day.js';
+import { cleanGrow } from './grow.js';
+import { cleanQuests } from './quests.js';
+import { cleanFeed } from './feed.js';
+import { cleanKeys } from '../engine/input.js';
 import { FLEET, INFO, RIMS, SEAMS, VEHICLES, colourOf } from '../vehicles/fleet.js';
 
 export const W_KEY = 'snooki-game:w1';
@@ -23,7 +27,7 @@ export const noPhone = () => ({ log: [], sent: [], calls: [], notes: [], next: 0
 export const fresh = () => ({
   v: W_VERSION, scene: null, done: [], hour: 8.5, weather: 'cloudy', who: 'ryan', free: false,
   at: {}, cars: {}, colour: each(colourOf), look: {}, ride: 'zefiro',
-  clues: [], items: [], places: [], memories: [], notes: [], home: {}, gifts: {}, meals: {}, dogs: {}, trips: {}, best: {}, shots: [], hunt: {}, picks: {}, day: 0, apart: false, needs: rested(), phone: noPhone(), dreams: [], km: each(() => 0), seen: [],
+  clues: [], items: [], places: [], memories: [], notes: [], home: {}, gifts: {}, meals: {}, dogs: {}, trips: {}, best: {}, shots: [], hunt: {}, picks: {}, day: 0, apart: false, needs: rested(), phone: noPhone(), dreams: [], km: each(() => 0), seen: [], grow: cleanGrow(null), quests: cleanQuests(null), feed: cleanFeed(null),
 });
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string'))].slice(0, 400) : []);
@@ -63,7 +67,7 @@ export function clean(raw) {
     clues: list(raw.clues), items: list(raw.items), places: list(raw.places), memories: list(raw.memories), shots: list(raw.shots), seen: list(raw.seen),
     notes: (Array.isArray(raw.notes) ? raw.notes : []).filter((n) => typeof n === 'string').map((n) => n.slice(0, 400)).slice(0, 60),
     home: map(raw.home, flat), gifts: map(raw.gifts, flat), meals: map(raw.meals, flat), dogs: map(raw.dogs, flat), trips: map(raw.trips, flat), hunt: map(raw.hunt, flat), picks: map(raw.picks, flat), best: map(raw.best, flat),
-    day: num(raw.day, 0, 0, 1e5), apart: raw.apart === true, needs: Object.fromEntries(Object.entries(d.needs).map(([k, v]) => [k, num(raw.needs?.[k], v, 0, 1)])), phone: cleanPhone(raw.phone), dreams: list(raw.dreams),
+    day: num(raw.day, 0, 0, 1e5), apart: raw.apart === true, needs: Object.fromEntries(Object.entries(d.needs).map(([k, v]) => [k, num(raw.needs?.[k], v, 0, 1)])), phone: cleanPhone(raw.phone), dreams: list(raw.dreams), grow: cleanGrow(raw.grow), quests: cleanQuests(raw.quests), feed: cleanFeed(raw.feed),
     km: each((id) => num(raw.km?.[id], 0, 0, 1e7)),
   };
 }
@@ -93,16 +97,17 @@ export function createProgress({ storage, owner, now } = {}) {
   return api;
 }
 
-export const DEFAULTS = Object.freeze({ quality: 'auto', master: 0.8, music: 0.6, fx: 0.8, ambient: 0.7, sound: true, look: 1, steer: 1, invert: false, text: 1, subtitles: true, map: true, help: true, assist: 'normal', motion: 'system', needs: true, near: true, preview: false, letters: 'normal', alerts: false, alertsLater: false, ownKeys: false, self: '', asked: false, push: false, geo: '' });
+export const DEFAULTS = Object.freeze({ quality: 'auto', master: 0.8, music: 0.6, fx: 0.8, ambient: 0.7, sound: true, look: 1, steer: 1, camera: 1, vibration: true, keys: Object.freeze({}), invert: false, text: 1, subtitles: true, map: true, help: true, assist: 'normal', motion: 'system', needs: true, near: true, preview: false, letters: 'normal', alerts: false, alertsLater: false, ownKeys: false, self: '', asked: false, push: false, geo: '' });
 export function createWinterSettings({ storage } = {}) {
   let ls = null;
   try { ls = storage ?? globalThis.localStorage ?? null; } catch { ls = null; }
   const sane = (r) => {
     const o = { ...DEFAULTS };
     if (!isObj(r)) return o;
-    for (const k of ['sound', 'invert', 'subtitles', 'map', 'help', 'needs', 'alerts', 'alertsLater', 'near', 'preview', 'ownKeys', 'asked', 'push']) if (typeof r[k] === 'boolean') o[k] = r[k];
-    for (const [k, a, b] of [['master', 0, 1], ['music', 0, 1], ['fx', 0, 1], ['ambient', 0, 1], ['look', 0.4, 2.2], ['steer', 0.5, 1.6], ['text', 0.85, 1.5]]) o[k] = num(r[k], o[k], a, b);
+    for (const k of ['sound', 'invert', 'subtitles', 'map', 'help', 'needs', 'alerts', 'alertsLater', 'near', 'preview', 'ownKeys', 'asked', 'push', 'vibration']) if (typeof r[k] === 'boolean') o[k] = r[k];
+    for (const [k, a, b] of [['master', 0, 1], ['music', 0, 1], ['fx', 0, 1], ['ambient', 0, 1], ['look', 0.4, 2.2], ['steer', 0.5, 1.6], ['camera', 0.5, 2], ['text', 0.85, 1.5]]) o[k] = num(r[k], o[k], a, b);
     for (const [k, l] of [['quality', ['auto', 'low', 'balanced', 'high']], ['assist', ['easy', 'normal', 'hard']], ['motion', ['system', 'reduce', 'full']], ['letters', ['normal', 'few', 'off']], ['self', ['', 'ryan', 'anji']], ['geo', ['', 'on', 'off']]]) if (l.includes(r[k])) o[k] = r[k];
+    o.keys = cleanKeys(r.keys);
     return o;
   };
   let value;

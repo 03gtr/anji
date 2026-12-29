@@ -78,6 +78,7 @@ export function addPhoto(g) {
     const full = shots.length >= MAX_SHOTS; if (!full) shots.push(img(s));
     const ok = !full && write(); if (!ok) shots = kept; // no room: the pictures she has are worth more than this one
     g.sound.play('shutter'); ui.classList.remove('is-flash'); void ui.offsetWidth; ui.classList.add('is-flash');
+    if (ok) g.grow?.count('photos');
     for (const x of got) if (!g.w.shots.includes(x.id)) { g.w.shots.push(x.id); g.hud.toast(`صورة جديدة للألبوم: ${x.title}`, 'good'); }
     if (!ok) g.hud.toast(g.her(full ? `الألبوم مليان: ${MAX_SHOTS.toLocaleString('ar-IQ')} صورة. احذف وحدة منه حتى تنحفظ الجديدة.` : 'ماكو مكان لصورة جديدة. احذف وحدة من الألبوم حتى ينفتح مكان.'), 'hint', 5200);
     g.save();

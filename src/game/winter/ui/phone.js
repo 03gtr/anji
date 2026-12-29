@@ -2,6 +2,7 @@
 import { esc } from '../../ui/dom.js';
 import { num } from './hud.js';
 import { line } from './icons.js';
+import { MORE, morePages, morePress } from './phone-apps.js';
 import { REPLIES } from '../play/letters.js';
 import { WORDS, calls, step } from '../play/day.js';
 import { MEMORIES } from '../story/index.js';
@@ -15,13 +16,14 @@ const APPS = [
   ['memories', 'الذكريات', line('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>')], ['dreams', 'الأحلام', line('<path d="M19 14.5A8 8 0 1 1 10 4.3a6.5 6.5 0 0 0 9 10.2zM17 4v3M15.5 5.5h3"/>')],
   ['place', 'وين أني', line('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/>')], ['me', 'يومي', line('<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/>')], ['setup', 'إعدادات', line('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>')],
 ];
+APPS.splice(-1, 0, ...MORE);
 /** The real two of them: opens a page of its own, not one of the story's. */
 const DUO = ['duo', 'حديقة أنجي', line('<circle cx="8.5" cy="9" r="3"/><circle cx="16" cy="10" r="2.5"/><path d="M3 19c.6-3.2 2.7-5 5.5-5s4.9 1.8 5.5 5M15 14.6c2.8-.3 5 1.4 5.6 4.4"/>')];
 const PEOPLE = [['ryan', () => true], ['salam', (w) => w.done.includes('storm')], ['hanna', (w) => w.done.includes('market')], ['sarkis', (w) => w.done.includes('chain')]];
 const KIND = { story: 'الحچاية', season: 'الموسم', activity: 'نشاط', call: 'مكالمة', food: 'وصل', update: 'تحديث', memory: 'ذكرى', dream: 'حلم' };
 /** Said wherever somebody written speaks, so nobody takes them for the real one. */
 const TALE = '<em class="w-tale">من الحچاية</em>';
-const TALE_APPS = ['chats', 'album', 'notes', 'mission', 'memories', 'place', 'setup'];
+const TALE_APPS = ['chats', 'album', 'notes', 'mission', 'memories', 'place', 'pad', 'setup'];
 const CALLK = { out: 'دگيتي', in: 'دگ', missed: 'فايتة', none: 'ما رد' };
 
 export function addPhoneScreen(g) {
@@ -34,6 +36,7 @@ export function addPhoneScreen(g) {
   const dot = (n) => (n ? `<em class="w-n">${num(n)}</em>` : '');
 
   const PAGES = {
+    ...morePages(g),
     home() {
       const c = calls(g.w.needs), n = { duo: g.duo?.link.unread(), chats: unread(), notes: P().notes.filter((x) => x.new).length };
       const o = hud.goal, nx = g.story.next();
@@ -118,6 +121,7 @@ export function addPhoneScreen(g) {
       if ('back' in d) return go(page === 'chat' ? 'chats' : 'home');
       if ('real1' in d) { s.close(); return g.duo.open('chat'); }
       if (d.shot) { shot = { one: Number(d.shot) }; return draw(); } if (d.shotask) { shot = { one: Number(d.shotask), sure: true }; return draw(); } if (d.shotdrop) { g.dropShot(Number(d.shotdrop)); shot = {}; return draw(); }
+      if (morePress(g, d, s.el, { draw, close: () => s?.close() })) return;
       if ('story' in d) { const n = g.story.next(); s.close(); return n && void g.story.from(n.id); }
       if ('tip' in d) { g.w.seen.push('tip-phone'); g.save(); return draw(); }
       if (d.go === 'duo') { s.close(); return g.duo.open(); }

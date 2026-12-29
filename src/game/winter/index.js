@@ -26,6 +26,14 @@ import { addPhone } from './play/phone.js';
 import { addCompanion } from './play/companion.js';
 import { addGarage } from './play/garage.js';
 import { addPhoto } from './play/photo.js';
+import { addGrow } from './play/grow.js';
+import { addFight } from './play/fight.js';
+import { addPranks } from './play/pranks.js';
+import { addQuests } from './play/quests.js';
+import { addWear } from './play/wear.js';
+import { addReal } from './play/real.js';
+import { addWonders } from './play/wonders.js';
+import { addWits } from './play/wits.js';
 import { addMenu } from './ui/menu.js';
 import { addGps } from './ui/gps.js';
 import { addFirst } from './ui/first.js';
@@ -72,7 +80,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     if (gone) return;
     if (carColour && !progress.started) progress.w.colour.zefiro = carColour;
     stage = createStage(el, { tier: settings.get().quality, onLost: () => { if (!gone) { g?.save?.(); exit(); onExit('الشاشة احتاجت ترتاح شوية. تقدمچ محفوظ، افتحي الشتا مرة ثانية.'); } } });
-    controls = createControls(el.querySelector('.w-look'), { sensitivity: () => settings.get().look, reverseLook: () => settings.get().invert });
+    controls = createControls(el.querySelector('.w-look'), { sensitivity: () => settings.get().look, reverseLook: () => settings.get().invert, keys: () => settings.get().keys });
     sound = createSound(() => settings.get());
     hud = createHud(el, { controls, settings, reduced: calm });
     hud.v = new Vector3();
@@ -94,7 +102,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     await addLife(g, at);
     if (gone) return;
     addPlayer(g);
-    addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addHelp(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g); addFirst(g);
+    addGrow(g); addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addFight(g); addPranks(g); addQuests(g); addWear(g); addReal(g); addWonders(g); addWits(g); addHelp(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g); addFirst(g);
     await addTogether(g, { pair, page: globalThis.location ? new URL('garden.html', `${globalThis.location.origin}${globalThis.location.pathname}`).href : '' }); // garden.html: vite.config.js says why
     if (gone) return core.dispose();
     // whose device this is: what the garden of the two of them says, always; else what was answered here once

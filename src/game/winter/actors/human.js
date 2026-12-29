@@ -9,6 +9,8 @@ import { LOOKS } from './looks.js';
 import { merge, unpack } from '../engine/meshpack.js';
 import { clothMaterial, eyeMaterial, faceMaterial, glassMaterial, hairMaterial } from '../engine/materials.js';
 import { POSES, walkFeet } from './poses.js';
+import { gaitOf } from './motion.js';
+import { createPlant } from './plant.js';
 
 const PART = { cap: 0, coat: 0, knit: 1, trousers: 2, boots: 3, handL: 4, handR: 4 };
 export const FEELINGS = ['blink', 'smile', 'sad', 'open', 'browUp', 'frown', 'squint'];
@@ -166,7 +168,7 @@ export function createHuman(id, model, { tier = 'balanced', shadows = true, bare
     return q2.copy(q0);
   }
   const hipsQ = new Quaternion(), thighDir = new Vector3(), shinDir = new Vector3(), hipP = new Vector3(), ankP = new Vector3(), kneeP = new Vector3(), fwd = new Vector3(), qT = new Quaternion(), qS = new Quaternion(), rT = new Vector3(), rS = new Vector3();
-  function legIK(side, foot, pit, splay) {
+  function legIK(side, foot, pit, splay, twist = 0) {
     const S = side ? 'R' : 'L';
     const iT = B[`thigh${S}`], iS = B[`shin${S}`], iF = B[`foot${S}`];
     hipP.copy(rest[iT]).sub(rest[0]).applyQuaternion(hipsQ).add(bones[0].position);
@@ -187,7 +189,7 @@ export function createHuman(id, model, { tier = 'balanced', shadows = true, bare
     fwd.copy(pole);
     qT.copy(aim(iT, rT, thighDir, hipsQ, fwd));
     qS.copy(aim(iS, rS, shinDir, qT, fwd));
-    q0.setFromEuler(e0.set(pit, splay, 0, 'YXZ'));
+    q0.setFromEuler(e0.set(pit, splay + twist, 0, 'YXZ'));
     bones[iF].quaternion.copy(q1.copy(qS).invert().multiply(q0));
   }
   /** Bends an arm so the hand reaches a point (root space), elbow kept low and out. */
@@ -221,11 +223,13 @@ export function createHuman(id, model, { tier = 'balanced', shadows = true, bare
     bones[iF].quaternion.copy(q0.copy(hq).slerp(bones[iF].quaternion, w));
   }
 
-  const ctx = { t: 0, phase: 0, speed: 0, run: 0, b, wheel: 0, gesture: null, g: 0, out: null, hipsY: 0, hipsZ: 0, feet, pitch, splay: 0.1, kind: id, set(bone, x = 0, y = 0, z = 0) { const i = B[bone] * 3; ctx.out[i] = x; ctx.out[i + 1] = y; ctx.out[i + 2] = z; }, add(bone, x = 0, y = 0, z = 0) { const i = B[bone] * 3; ctx.out[i] += x; ctx.out[i + 1] += y; ctx.out[i + 2] += z; } };
+  const plant = createPlant();
+  const spinQ = new Quaternion(), X = new Vector3(1, 0, 0);
+  const ctx = { G: gaitOf(id), air: 0, vy: 0, squat: 0, push: 0, bank: 0, brisk: 0, guard: 0, spin: 0, spinY: 0.5, loose: [false, false], stance: [true, true], t: 0, phase: 0, speed: 0, run: 0, b, wheel: 0, gesture: null, g: 0, out: null, hipsY: 0, hipsZ: 0, feet, pitch, splay: 0.1, kind: id, set(bone, x = 0, y = 0, z = 0) { const i = B[bone] * 3; ctx.out[i] = x; ctx.out[i + 1] = y; ctx.out[i + 2] = z; }, add(bone, x = 0, y = 0, z = 0) { const i = B[bone] * 3; ctx.out[i] += x; ctx.out[i + 1] += y; ctx.out[i + 2] += z; } };
 
   const api = {
     id, root, bones, body: b, state: s,
-    headBone: bones[B.head],
+    headBone: bones[B.head], hand: (side) => bones[B[`hand${side}`]], bone: (name) => bones[B[name]],
     /** Changes what the body is doing; the change is blended over `time` seconds. */
     pose(name, { time = 0.4 } = {}) {
       if (!POSES[name] || s.pose === name) return;
@@ -240,10 +244,16 @@ export function createHuman(id, model, { tier = 'balanced', shadows = true, bare
     lookAt(p) { s.look = p; },
     /** Reaches with a hand toward a world point: { hand: 'R', point } or null. */
     reach(r) { s.reach = r ?? null; if (r) s.lastReach = r; },
-    gesture(name) { s.gesture = name; s.gestureT = 0; },
+    /** A one-shot of the whole body, or `null` to let go of it. One that cuts into another is eased into, not jumped to. */
+    gesture(name) { if (s.gesture && s.gestureT > 0.02 && s.blend >= 1) { from.cur.set(cur); from.hipsY = s.hipsY; from.hipsZ = s.hipsZ; for (let i = 0; i < 2; i++) (from.feet[i].copy(feet[i]), (from.pitch[i] = pitch[i])); s.blend = 0; s.blendTime = 0.09; } s.gesture = name; s.gestureT = 0; },
+    /** What the body is up against: { air 0…1, vy, squat 0…1, push (m/s², + faster), bank (rad/s · speed), brisk, guard 0…1 (gloves up) }. */
+    set forces(f) { s.forces = f; },
     set moving(v) { s.speed = v; },
     update(dt, { speed = 0, turn = 0, wheel = 0, ground = null } = {}) {
       s.t += dt;
+      const F = s.forces, ease = (k, v, r) => { ctx[k] = damp(ctx[k], v, r, dt); };
+      ease('air', F?.air ?? 0, F?.air ? 16 : 13); ease('vy', F?.vy ?? 0, 18); ctx.squat = F?.squat ?? 0; ease('push', F?.push ?? 0, 9); ease('bank', F?.bank ?? 0, 7); ease('brisk', F?.brisk ?? 0, 4); ease('guard', F?.guard ?? 0, 22);
+      ctx.spin = 0; ctx.yaw = 0; ctx.loose[0] = ctx.loose[1] = false;
       s.speed = damp(s.speed, speed, 9, dt);
       s.turn = damp(s.turn, turn, 8, dt);
       s.wheel = damp(s.wheel, wheel, 10, dt);
@@ -252,14 +262,13 @@ export function createHuman(id, model, { tier = 'balanced', shadows = true, bare
       Object.assign(ctx, { t: s.t, speed: s.speed, turn: s.turn, wheel: s.wheel, out: target, hipsY: 0, hipsZ: 0, splay: 0.1 });
       const def = POSES[s.pose];
       if (def.walks) {
-        const stepping = Math.max(s.speed, Math.min(0.55, Math.abs(s.turn) * 0.16));
-        walkFeet(ctx, s, stepping, dt);
+        walkFeet(ctx, s, s.speed, dt);
       } else for (let i = 0; i < 2; i++) (feet[i].set((i ? -1 : 1) * b.hipX * 1.05, b.ankle, -0.018), (pitch[i] = 0));
       def.apply(ctx);
       if (s.gesture) {
         s.gestureT += dt;
         const G = POSES.gestures[s.gesture];
-        const k = G ? Math.sin(Math.min(1, s.gestureT / G.time) * Math.PI) ** 0.7 : 0;
+        const k = !G ? 0 : G.own ? 1 : Math.sin(Math.min(1, s.gestureT / G.time) * Math.PI) ** 0.7;
         if (G) G.apply(ctx, k, s.gestureT);
         if (!G || s.gestureT >= G.time) s.gesture = null;
       }
@@ -299,11 +308,18 @@ export function createHuman(id, model, { tier = 'balanced', shadows = true, bare
       hipsQ.copy(bones[0].quaternion);
       q0.setFromEuler(e0.set(s.headPitch * 0.42, s.headYaw * 0.42, 0, 'YXZ')); bones[B.neck].quaternion.multiply(q0);
       q0.setFromEuler(e0.set(s.headPitch * 0.58, s.headYaw * 0.58, s.headYaw * -0.06, 'YXZ')); bones[B.head].quaternion.multiply(q0);
+      // a foot that stands stays where it stands: the body goes over it, and it follows with a step (plant.js)
+      const held = def.walks && ctx.air < 0.3 && !ctx.spin;
+      if (held) plant.update(dt, { x: root.position.x, z: root.position.z, yaw: root.rotation.y }, feet, ctx.stance, s.speed, ctx.loose); else plant.clear();
+      // right over: the body turns about its own middle, and the legs with it
+      if (ctx.spin) { spinQ.setFromAxisAngle(X, ctx.spin); v1.set(0, ctx.spinY, 0); bones[0].position.sub(v1).applyQuaternion(spinQ).add(v1); bones[0].quaternion.premultiply(spinQ); hipsQ.copy(bones[0].quaternion); }
       // a foot rests on the ground it is over
       for (let i = 0; i < 2; i++) {
         v3.copy(feet[i]);
-        if (ground && def.grounded !== false) v3.y += ground(feet[i].x, feet[i].z);
-        legIK(i, v3, pitch[i], (i ? -1 : 1) * ctx.splay);
+        if (held) v3.add(plant.out[i]);
+        if (ctx.spin) v3.sub(v1.set(0, ctx.spinY, 0)).applyQuaternion(spinQ).add(v1);
+        if (ground && def.grounded !== false && ctx.air < 0.5) v3.y += ground(v3.x, v3.z);
+        legIK(i, v3, pitch[i] + ctx.spin, (i ? -1 : 1) * ctx.splay, (held ? plant.twist[i] : 0) + ctx.yaw);
       }
       // a hand on something
       s.reachW = damp(s.reachW, s.reach ? 1 : 0, 6, dt);

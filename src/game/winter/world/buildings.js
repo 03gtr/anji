@@ -141,7 +141,7 @@ export function bench(b, f, x, z, yaw, solids) {
   for (const s of [-0.62, 0.62]) b.box(g, s, 0, 0.09, 0.42, 0, 0.42, DARK, K.metal);
   for (let i = 0; i < 4; i++) b.box(g, 0, -0.17 + i * 0.115, 1.6, 0.095, 0.42, 0.46, WOOD, K.wood);
   for (let i = 0; i < 3; i++) b.box(g, 0, -0.235, 1.6, 0.035, 0.56 + i * 0.13, 0.65 + i * 0.13, WOOD, K.wood);
-  solids?.push({ x: wx, z: wz, yaw: g.yaw, w: 1.6, d: 0.5, h: f.y + 0.5 });
+  solids?.push({ x: wx, z: wz, yaw: g.yaw, w: 1.6, d: 0.5, h: f.y + 0.5, top: f.y + 0.46 });
 }
 const ground = (b, f, cx, cz, w, d, kind, colour, y = 0.05, r = 0) => b.box(f, cx, cz, w, d, -0.6, y, colour, kind, { r });
 const cross = (b, f, x, z, y, s) => { b.box(f, x, z, 0.12 * s, 0.12 * s, y, y + 1.5 * s, WHITE, K.plaster); b.box(f, x, z, 0.85 * s, 0.12 * s, y + 0.9 * s, y + 1.03 * s, WHITE, K.plaster); };
@@ -185,7 +185,7 @@ export function site(b, s, solids, glow, signs) {
     for (const x of [-1.6, 1.6, 9.8, 16.2]) { b.box(f, x, 20, 0.55, 0.55, -1, 2.3, lime, K.stone, { topColour: WHITE }); const [lx, lz] = at(x, 20); b.ball(lx, y + 2.5, lz, 0.17, 0.2, 0.17, LAMP, K.lamp, { seg: 7, lump: 0 }); glow.push([lx, lz, 5]); solids.push({ x: lx, z: lz, r: 0.35, h: y + 2.4 }); }
     // the round bed of blue roses in the middle of the path
     const [bx, bz] = at(0, 6);
-    b.tube(bx, y - 0.4, y + 0.42, bz, 2.3, 2.2, 20, lime, K.stone, { cap: true }); solids.push({ x: bx, z: bz, r: 2.35, h: y + 0.6 });
+    b.tube(bx, y - 0.4, y + 0.42, bz, 2.3, 2.2, 20, lime, K.stone, { cap: true }); solids.push({ x: bx, z: bz, r: 2.35, h: y + 0.6, top: y + 0.42 });
     ground(b, f, 0, 6, 7.6, 7.6, K.paving, CONC, 0.045);
     for (let i = 0; i < 26; i++) { const a = i * 2.4, q = 0.35 + (i / 26) * 1.6; const x = bx + Math.cos(a) * q, z = bz + Math.sin(a) * q, h = 0.62 + 0.24 * Math.sin(i * 3); b.tube(x, y + 0.4, y + h, z, 0.014, 0.01, 3, col('#3f5c37'), K.leaf); b.ball(x, y + h + 0.05, z, 0.085, 0.075, 0.085, col('#2d57c4'), K.cloth, { seg: 6, lump: 0.3, seed: i }); }
     // beds along the walls, a pergola, benches
@@ -280,7 +280,7 @@ export function site(b, s, solids, glow, signs) {
   } else if (s.kind === 'square') {
     ground(b, f, 0, 0, 28, 26, K.paving, col('#b0a48f'));
     const [ox, oz] = at(0, -3); // an old tree with a stone seat round it
-    b.tube(ox, y - 0.2, y + 0.45, oz, 1.9, 1.9, 16, lime, K.stone, { cap: true }); solids.push({ x: ox, z: oz, r: 1.95, h: y + 0.5 });
+    b.tube(ox, y - 0.2, y + 0.45, oz, 1.9, 1.9, 16, lime, K.stone, { cap: true }); solids.push({ x: ox, z: oz, r: 1.95, h: y + 0.5, top: y + 0.45 });
     tree(b, { x: ox, z: oz, y: y + 0.4, kind: 'oak', s: 2.1, seed: 11 });
     bench(b, f, -6.5, 1.5, 0.5, solids); bench(b, f, 6.5, 1.5, -0.5, solids);
     wallRun(b, f, -13.5, -12.5, 13.5, -12.5, 1.1, lime2, K.stone, solids);
@@ -290,7 +290,7 @@ export function site(b, s, solids, glow, signs) {
     const [cx, cz] = [s.x, s.z];
     b.tube(cx, y - 7, y + 0.06, cz, 12, 11, 28, lime2, K.stone, { cap: true });
     const a0 = Math.atan2(s.road[1] - cz, s.road[0] - cx);
-    for (let i = 0; i < 26; i++) { const a = a0 + 0.62 + (i / 25) * (Math.PI * 2 - 1.24); const x = cx + Math.cos(a) * 10.6, z = cz + Math.sin(a) * 10.6; const g = frame({ x, z, yaw: Math.PI / 2 - a }, y); b.box(g, 0, 0, 2.3, 0.4, -0.5, 0.82, lime, K.stone, { topColour: WHITE }); solids.push({ x, z, yaw: g.yaw, w: 2.3, d: 0.45, h: y + 0.82 }); }
+    for (let i = 0; i < 26; i++) { const a = a0 + 0.62 + (i / 25) * (Math.PI * 2 - 1.24); const x = cx + Math.cos(a) * 10.6, z = cz + Math.sin(a) * 10.6; const g = frame({ x, z, yaw: Math.PI / 2 - a }, y); b.box(g, 0, 0, 2.3, 0.4, -0.5, 0.82, lime, K.stone, { topColour: WHITE }); solids.push({ x, z, yaw: g.yaw, w: 2.3, d: 0.45, h: y + 0.82, kind: 'rail' }); } // a rail over a drop: nobody goes over it, however well they jump
     for (const [x, z] of [[-6, -6], [6, 6]]) { const g = { ...f, yaw: 0, s: 0, c: 1 }; void g; lamp(x, z, 2.6, 6); }
   } else if (s.kind === 'cliff') {
     // Rabban Hormizd: honey-coloured terraces stepping up the rock, arcades, a dome
