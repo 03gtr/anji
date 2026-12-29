@@ -24,6 +24,9 @@ describe('a knock from outside', () => {
     expect(w.shown).toHaveLength(KINDS.length); expect(new Set(w.shown.map(([, o]) => o.body)).size).toBe(KINDS.length);
     expect(JSON.stringify(w.shown)).not.toMatch(/سر"|ryan|ريان|أنجي/);
   });
+  it('says the owner’s own sentence where he sent one with the news, and with nothing else', async () => {
+    const w = worker(); for (const d of [{ k: 'update', w: 'جملة منه' }, { k: 'letter', w: 'جملة منه' }, { k: 'update', w: 5 }]) await w.fire('push', { data: { json: () => d } }); const said = w.shown.map(([, o]) => o.body); expect(said[0]).toBe('جملة منه'); expect(said[1]).not.toContain('جملة'); expect(said[2]).not.toContain('5');
+  });
   it('an answer to an invitation and a shared activity have a sentence of their own', async () => {
     const w = worker(); for (const k of ['joined', 'activity']) await w.fire('push', { data: { json: () => ({ k }) } });
     expect(w.shown.map(([, o]) => o.body)).toEqual(['أنجي دخلت الحديقة.', 'نشاط مشترك ينتظرك.']); expect(new Set(w.shown.map(([, o]) => o.tag)).size).toBe(2);

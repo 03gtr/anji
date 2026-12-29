@@ -177,3 +177,9 @@
 .w-walkpads { gap: 10px; } @media (max-width: 400px) { .w-walkpads { gap: 8px; } .w-walkpads .w-run { width: 60px; height: 60px; } .w-walkpads .w-jump { width: 54px; height: 54px; } .w-walkpads .w-hit, .w-walkpads [data-w=dog] { width: 50px; height: 50px; } }
 @media (max-width: 359px) and (orientation: portrait) { .w-stick { width: 104px; height: 104px; left: calc(var(--safe-l) + 6px); } .w-walkpads, .w-boutpads { right: calc(var(--safe-r) + 8px); } }
 .w-ui:not(.is-open) :is(.w-fun, .w-hit, .w-jump) { visibility: hidden; } /* jumps, taps and jokes belong to the open world */
+
+/* her present (play/present.js): the news of it, and the page it plays on, over everything */
+.w-ui .w-news { position: absolute; z-index: 5; inset-block-start: calc(var(--safe-t) + 74px); left: 50%; translate: -50% 0; width: max-content; max-width: min(460px, calc(100vw - 32px)); padding: 13px 15px; border-radius: 17px; background: linear-gradient(120deg, #1b2d6e, #101a44) !important; box-shadow: inset 0 0 0 1.5px #d8b45a, 0 10px 40px rgba(0, 0, 0, .5); color: #fff6df; line-height: 1.6; text-align: center; animation: w-news .7s cubic-bezier(.2, 1.2, .4, 1); transition: opacity .4s; }
+.w-ui .w-news.is-out { opacity: 0; } @keyframes w-news { from { opacity: 0; translate: -50% -26px; } } .has-bars .w-news { visibility: hidden; } @media (orientation: portrait) { .w-hud:not([hidden]) ~ .w-news { inset-block-start: calc(var(--safe-t) + 212px); } } .is-calm .w-news { animation: none; }
+.w-ahead { position: absolute; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+.w-sheet.w-presents { padding: 0; overflow: hidden; background: #05070f; backdrop-filter: none; -webkit-backdrop-filter: none; z-index: 6; } .w-present, .w-presentf { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }

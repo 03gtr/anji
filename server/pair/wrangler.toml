@@ -14,6 +14,11 @@ VAPID_PUBLIC = "BGjIvKoZvTwt5Pcq9inWGNoib4el1aU6pqg8a5cMBo3VNy2Bj1-ceMnfE9ggliyf
 name = "ROOM"
 class_name = "Room"
 
+# what waits for her on the bench: put there by the owner, and taken away there too (docs/winter/PRESENT.md)
+[[kv_namespaces]]
+binding = "PRESENT"
+id = "f0736f1292264a32a58071312958bbd1"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]

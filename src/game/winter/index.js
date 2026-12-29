@@ -29,6 +29,7 @@ import { addPhoto } from './play/photo.js';
 import { addGrow } from './play/grow.js';
 import { addFight } from './play/fight.js';
 import { addPranks } from './play/pranks.js';
+import { addPresent } from './play/present.js';
 import { addQuests } from './play/quests.js';
 import { addWear } from './play/wear.js';
 import { addReal } from './play/real.js';
@@ -102,7 +103,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     await addLife(g, at);
     if (gone) return;
     addPlayer(g);
-    addGrow(g); addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addFight(g); addPranks(g); addQuests(g); addWear(g); addReal(g); addWonders(g); addWits(g); addHelp(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g); addFirst(g);
+    addGrow(g); addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addFight(g); addPranks(g); addPresent(g); addQuests(g); addWear(g); addReal(g); addWonders(g); addWits(g); addHelp(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g); addFirst(g);
     await addTogether(g, { pair, page: globalThis.location ? new URL('garden.html', `${globalThis.location.origin}${globalThis.location.pathname}`).href : '' }); // garden.html: vite.config.js says why
     if (gone) return core.dispose();
     // whose device this is: what the garden of the two of them says, always; else what was answered here once

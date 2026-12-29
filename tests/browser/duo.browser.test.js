@@ -52,7 +52,9 @@ describe.skipIf(!browser)('two devices' + noPair(), () => {
     await R.ev(() => { const g = window.__w.game, a = g.actors.anji; g.putAt('ryan', 'market', 0, 4, 0); return a.id; });
     const at = await R.ev(() => { const a = window.__w.game.actors.ryan; return [a.x, a.z]; });
     await eventually(() => A.ev(([x, z]) => { const a = window.__w.game.actors.ryan; return Math.hypot(a.x - x, a.z - z) < 0.6 && a.space === 'world'; }, at));
-    await R.p.keyboard.down('KeyW'); await R.p.waitForTimeout(1500); await R.p.keyboard.up('KeyW'); await R.p.waitForTimeout(900);
+    // by the game's own clock: it counts at most 0.05 s a frame, so at 6 frames a second he gets 0.5 m far in 1.5 s of ours (measured 2026-12-29)
+    await R.ev(() => { window.walked = 0; window.__w.game.each((dt) => { window.walked += dt; }); });
+    await R.p.keyboard.down('KeyW'); await R.until(() => window.walked > 1.5); await R.p.keyboard.up('KeyW'); await R.p.waitForTimeout(900);
     const now = await R.ev(() => { const a = window.__w.game.actors.ryan; return [a.x, a.z]; });
     expect(Math.hypot(now[0] - at[0], now[1] - at[1])).toBeGreaterThan(0.8);
     await eventually(() => A.ev(([x, z]) => { const a = window.__w.game.actors.ryan; return Math.hypot(a.x - x, a.z - z) < 0.5; }, now));

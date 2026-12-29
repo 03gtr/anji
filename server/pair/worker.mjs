@@ -1,10 +1,12 @@
 /**
  * The room on Cloudflare: one Worker, one Durable Object, one pair. Everything that is decided is in room.mjs.
  * Secrets (wrangler secret put …): OWNER_CODE, VAPID_PRIVATE. Settings (wrangler.toml): ORIGINS, VAPID_PUBLIC, VAPID_SUBJECT.
+ * PRESENT, a KV store, holds what waits for her (present.mjs, scripts/pair/present-put.mjs).
  * Nothing is logged here: no address, no message, no place.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { buildPushPayload } from '@block65/webcrypto-web-push';
+import { answer, LIST } from './present.mjs';
 import { createRoom, LIMITS, samePair } from './room.mjs';
 
 let keys = null; // asked once for as long as this copy of the Worker lives: its settings do not change under it
@@ -21,7 +23,8 @@ export default {
     }
     // from the owner's own computer (scripts/pair/announce.mjs), never from a page
     if (pathname === '/announce' && request.method === 'POST' && !request.headers.get('Origin') && Number(request.headers.get('Content-Length') ?? 1e9) < 400) return room().fetch(request);
-    return new Response('not here', { status: 404 });
+    const a = await answer({ path: pathname, method: request.method, origin: request.headers.get('Origin'), allowed: allowed(request, env), range: request.headers.get('Range'), get: async (k, type) => env.PRESENT?.get(k, type) ?? null });
+    return a ? new Response(a.body, { status: a.status, headers: a.headers }) : new Response('not here', { status: 404 });
   },
 };
 
@@ -38,6 +41,7 @@ export class Room extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', '"pong"')); // answered without waking the room
     this.room = createRoom({
       owner: env.OWNER_CODE ?? '',
+      present: async () => env.PRESENT?.get(LIST, 'json') ?? null,
       store: { get: (k) => kv.get(k), put: (k, v) => kv.put(k, v), del: async (ks) => { for (let i = 0; i < ks.length; i += 128) await kv.delete(ks.slice(i, i + 128)); }, list: (prefix) => kv.list({ prefix }) },
       conns: () => ctx.getWebSockets().map(wrap),
       wake: (at) => { ctx.waitUntil(kv.setAlarm(at)); },

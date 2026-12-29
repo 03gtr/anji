@@ -372,6 +372,11 @@ describe('knocking', () => {
   it('quiet hours go past midnight and follow her clock', () => { const at = (h) => Date.UTC(2026, 11, 22, h); const p = { quiet: [22, 7], tz: 180 }; expect(quietNow(p, at(20))).toBe(true); expect(quietNow(p, at(3))).toBe(true); expect(quietNow(p, at(5))).toBe(false); expect(quietNow({ quiet: null, tz: 0 }, at(2))).toBe(false); });
   it('an address that is not a browser’s push service is refused', async () => { const p = await pair(); for (const e of ['http://fcm.googleapis.com/x', 'https://evil.example/x', 'https://fcm.googleapis.com.evil.example/x', 'https://127.0.0.1/x', 'https://fcm.googleapis.com:8443/x']) { await p.a.say({ t: 'push-on', sub: { ...sub, endpoint: e } }); expect(p.a.last('no').why).toBe('push'); } });
   it('an address that has died is forgotten', async () => { const p = await away(); pushAnswer = 'gone'; await p.r.say({ t: 'letter', id: 'letter-01', ct: 'QUJD' }); expect(store.m.get('state').devices.anji.push).toBeUndefined(); });
+  it('that something waits for her goes to her alone, in his words, and only with his code; where nothing waits, nobody is told', async () => {
+    const p = await away(); await p.r.say({ t: 'push-on', sub: { ...sub, endpoint: 'https://fcm.googleapis.com/his' }, prefs: PREFS }); await p.r.leave(); expect(await room.announce(OWNER, 'present')).toEqual({ ok: false, why: 'none' });
+    room = createRoom({ store, conns: () => list.filter((c) => !c.gone), now: () => T, owner: OWNER, push: async (s, m) => { pushed.push([s.endpoint, m]); return 'ok'; }, present: async () => ({ words: { news: 'خبر' } }) });
+    expect(await room.announce('nope', 'present')).toEqual({ ok: false, why: 'code' }); expect(pushed).toEqual([]); expect(await room.announce(OWNER, 'present')).toEqual({ ok: true, ryan: '-', anji: 'ok' }); expect(pushed).toEqual([[sub.endpoint, { k: 'update', w: 'خبر' }]]);
+  });
   it('news of the game needs the owner’s code', async () => { await away(); expect(await room.announce('nope', 'update')).toEqual({ ok: false, why: 'code' }); expect(await room.announce(OWNER, 'letter')).toEqual({ ok: false, why: 'kind' }); expect((await room.announce(OWNER, 'update')).anji).toBe('ok'); });
 });
 

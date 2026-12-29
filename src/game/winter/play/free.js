@@ -61,7 +61,7 @@ export function addFree(g) {
     run(g.black(async () => { if (now.space !== 'world') { const s = SITES[id === 'anji' ? 'anjiHome' : 'ryanHome']; if (g.indoors) (g.setSpace(null), g.house.close()); g.put(id, s.gate[0], s.gate[1], s.yaw); } else if (g.indoors) (g.setSpace(null), g.house.close()); g.settle(now.x, now.z); g.setWho(id); g.dogFollow(id === 'anji' ? 'husky' : 'snooki'); g.withDog(id); cam.recentre(now.yaw); g.apartNow(); g.needsNow(); g.phone.badge(); }));
   };
 
-  function removeAll() { offs.forEach((f) => f()); offs = []; props.forEach((p) => p.remove()); props = []; hunt.remove(); g.quests.remove(); }
+  function removeAll() { offs.forEach((f) => f()); offs = []; props.forEach((p) => p.remove()); props = []; hunt.remove(); g.quests.remove(); g.present?.clear(); }
   g.refresh = () => { if (g.freeOn) { removeAll(); install(); } };
   g.leaveFree = () => { if (!g.freeOn) return; g.freeOn = false; hud.el.classList.remove('is-open'); g.fight?.trainer.clear(); g.needsNow(); g.phone?.close(); g.moving = null; g.photo?.(false); g.fetchStop = true; removeAll(); hud.setGoal(null); hud.meter(null); };
   /** Hands the world to the player. from: 'menu' puts everyone where they were; otherwise they stay about where a scene left them. */
@@ -159,7 +159,7 @@ export function addFree(g) {
     if (w.done.includes('dawn')) { const p = way('lookout', 'garden'); for (const [i, [d, n]] of CAIRNS.entries()) { const [x, z] = roadside(p, d); props.push(g.prop('cairn', { x, z, n })); T({ id: `cairn${i}`, at: [x, z], r: 1.6, label: 'كومة حجار', act: () => run(g.say(g.who === 'anji' ? [{ s: 'anji', m: 'think', t: w.done.includes('newyear') ? ['حجارتين. هنا وگف أول مرة.', 'ثلاثة. رجع باچر، ووصل أبعد.', 'خمسة. وصل.'][i] : ['حجارة فوگ حجارة. الثلج ما يسوي هيچي وحده.', 'هنا هم؟ أحد يحسب شي.', 'هاي أكبر وحدة.'][i] }] : [{ s: 'ryan', m: 'soft', t: ['لهنا چانت أول مرة.', 'هنا بديت أصدگ.', 'ومن هنا يبين الضو.'][i] }])) }); } }
     // baubles
     for (const [i, [site, x, z]] of ORNAMENTS.entries()) { const id = `orn${i}`; if (w.items.includes(id)) continue; const [px, pz] = at(site, x, z), p = g.prop('ornament', { x: px, z: pz, c: BAUBLE[i % 5] }); props.push(p); T({ id, at: [px, pz], r: 1.8, label: 'زينة ضايعة!', act: () => { w.items.push(id); g.drop(id); p.remove(); sound.play('pick'); const n = w.items.filter((k) => k.startsWith('orn')).length; hud.toast(`زينة العيد: ${num(n)} من ${num(ORNAMENTS.length)}`, 'good'); g.save(); } }); }
-    hunt.install(T); g.quests.install();
+    hunt.install(T); g.quests.install(); g.present?.install(T);
     g.installLiving(T, run);
     installHome();
     showGoal();

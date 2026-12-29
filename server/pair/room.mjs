@@ -2,12 +2,14 @@
  * The one room two devices meet in. Everything a client says is checked here; nothing about the host (Cloudflare, Node)
  * is known here, so the same code is tested and deployed.
  *
- * createRoom({ store, conns, now, push, owner }) → { open, message, close, alarm, announce }
+ * createRoom({ store, conns, now, push, owner, present }) → { open, message, close, alarm, announce }
  *   store  { get(key), put(key, value), del(keys[]), list(prefix) } — asynchronous or not
  *   conns  () → every open connection. A connection: { send(object), close(code, why), meta, keep() }; `meta` is a plain
  *          object that survives the room being put to sleep once keep() was called. Optional seen(): when the host last
  *          heard anything on it, for a line that died without a word.
- *   push   (subscription, { k }) → 'ok' | 'gone' | 'error': a kind, never words
+ *   push   (subscription, { k }) → 'ok' | 'gone' | 'error': a kind, never words. One exception, `w`: the owner's own sentence
+ *          to her about what waits for her
+ *   present () → what waits for her, or null (docs/winter/PRESENT.md)
  *   settled() resolves when everything that was started (saving, knocking) is done
  *   owner  the owner's code, from the host's secret store
  */
@@ -86,7 +88,7 @@ const cleanFx = (e) => {
   return null;
 };
 
-export function createRoom({ store, conns, now = Date.now, push = async () => 'error', owner = '', wake = () => {} }) {
+export function createRoom({ store, conns, now = Date.now, push = async () => 'error', owner = '', wake = () => {}, present = async () => null }) {
   let S = null, saving = Promise.resolve(), due = 0;
   const blank = () => ({ v: 1, devices: {}, link: null, doc: freshDoc(), acts: { ryan: [], anji: [] }, notes: { ryan: {}, anji: {} }, where: {}, seq: 0, left: {}, pushed: {}, status: {}, bars: {}, pass: { ryan: {}, anji: {} }, saves: { ryan: {}, anji: {} }, up: { ryan: {}, anji: {} }, gen: 0, sigs: { ryan: {}, anji: {} }, panel: null });
   const load = async () => { if (!S) { S = { ...blank(), ...(await store.get('state')) }; for (const k of ['invite', 'claim', 'declined', 'wish', 'hush', 'rang']) delete S[k]; /* of the way in there was before the one link */ } return S; };
@@ -119,7 +121,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
   const later = () => { const t = [...Object.values(S.left).map((l) => l.at + LIMITS.grace), ...Object.values(S.where), S.sweep, S.ended ? S.ended + LIMITS.keep : 0].filter((x) => x > 0); for (const c of conns()) if (!c.meta.over) { if (!c.meta.who) t.push((c.meta.since ?? 0) + LIMITS.patience); else if (Number.isFinite(heard(c))) t.push(Math.max(heard(c) + LIMITS.silent, now() + 1)); } if (!t.length) return; const w = Math.max(now() + 250, Math.min(...t) + 20); if (due > now() && due <= w) return; /* what is due already is never put off by somebody at the door */ due = w; wake(w); };
 
   /** Knocks on a device that is not looking. Never twice for the same kind within a minute, never in quiet hours. */
-  function knock(who, k) {
+  function knock(who, k, more = {}) {
     const d = S.devices[who];
     const kind = UNDER[k] ?? k;
     if (!d?.push || !KINDS.includes(kind)) return 'off';
@@ -132,7 +134,7 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
     S.pushed[key] = now();
     task(save());
     const sub = d.push; // the push service may be slow: nobody waits for it
-    return task(push(sub, { k }).then((r) => { if (r === 'gone') return turn(async () => { if (S.devices[who]?.push?.endpoint === sub.endpoint) { delete S.devices[who].push; tell(who, { t: 'push-gone' }); await save(); } return r; }); return r; }));
+    return task(push(sub, { k, ...more }).then((r) => { if (r === 'gone') return turn(async () => { if (S.devices[who]?.push?.endpoint === sub.endpoint) { delete S.devices[who].push; tell(who, { t: 'push-gone' }); await save(); } return r; }); return r; }));
   }
 
   /**
@@ -543,6 +545,8 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       const ip = `own ${net(from)}`;
       if (strikes(ip) >= LIMITS.tries) return { ok: false, why: 'wait' };
       if (owner.length < LIMITS.code || !same(await sha(word(code)), await sha(owner))) { strike(ip); return { ok: false, why: 'code' }; }
+      // what waits for her is said to her alone, in his words; it goes by her switch for updates, and a phone with an older game says only that there is one
+      if (k === 'present') { let l = null; try { l = await present(); } catch { /* as if there were none */ } return l ? { ok: true, wait: ['-', knock('anji', 'update', typeof l.words?.news === 'string' ? { w: l.words.news.slice(0, 200) } : {})] } : { ok: false, why: 'none' }; }
       if (!['mission', 'story', 'season', 'update', 'system'].includes(k)) return { ok: false, why: 'kind' };
       return { ok: true, wait: [knock('ryan', k), knock('anji', k)] };
     },

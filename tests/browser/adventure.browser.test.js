@@ -10,7 +10,7 @@ import { PHONES, centre, crowding, fingers } from './lib-fingers.js';
 const X = await openPair(5291), OUT = '.w-hud', NEAR = 'button, .w-stick, .w-goal';
 let D, T, hand;
 const free = async (d) => { await d.ev(async () => { const g = window.__w.game; g.w.done = ['dawn']; g.menu.close(); await g.free({ from: 'menu' }); g.time2(12, 'clear'); }); await d.until(() => window.__w.game.freeOn && !window.__w.game.busy && !document.querySelector('.w-fade.is-on')); };
-const open = async (d) => { const s = (await import('../../src/game/winter/world/map.js')).nearestStreet(-99, 3000); await d.ev(({ x, z, yaw }) => { const g = window.__w.game; g.settle(x, z); g.put(g.who, x, z, yaw); g.cam.state.yaw = yaw; }, { x: s.x, z: s.z, yaw: Math.atan2(s.ux, s.uz) }); };
+const open = async (d) => { const s = (await import('../../src/game/winter/world/map.js')).nearestStreet(-99, 3000); await d.ev(({ x, z, yaw }) => { const g = window.__w.game; g.settle(x, z); g.put(g.who, x, z, yaw); g.cam.state.yaw = yaw; }, { x: s.x, z: s.z, yaw: Math.atan2(s.ux, s.uz) }); await d.until(() => { const g = window.__w.game, c = g.stage.camera.position; return Math.hypot(c.x - g.me.x, c.z - g.me.z) < 6; }); }; // the camera glides the kilometres of this jump, which the game itself only makes behind a dark screen
 /** Closed and opened again: the page's own store is all that comes along. */
 const again = async (d) => { await d.p.reload(); await d.p.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 90000 }); };
 const state = (d) => d.ev(() => window.__w.game.me.m.state);

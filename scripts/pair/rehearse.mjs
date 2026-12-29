@@ -23,8 +23,8 @@ export const NAME = 'secret-garden-rehearsal';
 export function rehearsalConfig(toml, { worker, site, key = '', origin = '' }) {
   const put = (t, line, v) => { const r = new RegExp(`^${line} = "[^"\\r\\n]*"`, 'm'); if (!r.test(t)) throw new Stop(`server/pair/wrangler.toml has no  ${line} = "…"  line.`); return t.replace(r, () => `${line} = ${JSON.stringify(v)}`); };
   const t = put(put(put(withPublicKey(toml, key), 'name', NAME), 'main', worker), 'ORIGINS', origin);
-  // files are given out as they are: a page that answers with a redirect could not be kept for playing without a network
-  return `${t}\n[assets]\ndirectory = ${JSON.stringify(site)}\nhtml_handling = "none"\n`;
+  // what waits for her (PRESENT) is not for a rehearsal. Files are given out as they are: a page that answers with a redirect could not be kept for playing without a network
+  return `${t.replace(/\r?\n\[\[kv_namespaces\]\][^[]*/, '\n')}\n[assets]\ndirectory = ${JSON.stringify(site)}\nhtml_handling = "none"\n`;
 }
 /** The game under /anji/, as the published one is. */
 export function siteOf(dir, dist = null) {

@@ -65,6 +65,8 @@ async function title({ w = 900, h = 520, touch = false, self = 'ryan' } = {}) {
   const asked = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => asked.push(r.url()));
+  // on her device the game asks the pairing server one thing (docs/winter/PRESENT.md); a test never reaches the real one
+  await ctx.route((u) => u.origin !== new URL(base).origin, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'null' }));
   await page.goto(base);
   await page.waitForSelector('[data-act="winter"]');
   return { page, errors, asked };
@@ -195,7 +197,7 @@ describe.skipIf(!browser)(`the winter in a browser${skipped(why)}`, () => {
     expect(w.needs.sleep).toBeGreaterThan(0.9); expect(w.dreams).toHaveLength(7); expect(w.done).toEqual([]);
     expect(w.phone.log.some((m) => m.me && m.t === picked)).toBe(true);
     expect(await page.evaluate(() => [window.asks, window.shown ?? null])).toEqual([1, null]);
-    expect(asked.filter((u) => !u.startsWith(base) && !/^(data|blob):/.test(u))).toEqual([]);
+    const out = asked.filter((u) => !u.startsWith(base) && !/^(data|blob):/.test(u)); expect([...new Set(out.map((u) => new URL(u).pathname + new URL(u).search))]).toEqual(['/present/list']); expect(out.length).toBeLessThanOrEqual(2); // once each time she came in, and nothing about her is in it
     expect(errors).toEqual([]);
   }, 180000);
 

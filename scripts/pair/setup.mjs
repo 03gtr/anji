@@ -115,7 +115,7 @@ export async function setup({ root, args = [], run = wranglerIn(root), get = hea
 /** The owner's own wrangler. Its log files are off: what goes to it may be a secret. */
 export function wranglerIn(root) {
   const bin = join(root, 'server/pair/node_modules/wrangler/bin/wrangler.js');
-  return (args, input = '') => { const r = spawnSync(process.execPath, [bin, ...args], { cwd: join(root, 'server/pair'), encoding: 'utf8', input, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_WRITE_LOGS: 'false', WRANGLER_LOG_SANITIZE: 'true' } }); return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}` }; };
+  return (args, input = '') => { const r = spawnSync(process.execPath, [bin, ...args], { cwd: join(root, 'server/pair'), encoding: 'utf8', input, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_WRITE_LOGS: 'false', WRANGLER_LOG_SANITIZE: 'true' } }); return { ok: r.status === 0, text: r.stdout ?? '', out: `${r.stdout ?? ''}${r.stderr ?? ''}` }; };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
