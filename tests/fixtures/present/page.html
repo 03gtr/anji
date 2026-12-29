@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>a page that plays by itself</title></head><body style="margin:0;background:#123">
+<div id="ui"><button id="skip">skip</button></div>
+<script>
+// stands in for the owner's page, and keeps to what that one promises: it plays by itself, has a clock, and says when it is done
+const t0 = performance.now(); let said = false;
+window.__anji = { get time() { return (performance.now() - t0) / 1000; } };
+document.getElementById('skip').onclick = () => parent.postMessage({ type: 'anji:done' }, '*');
+(function f() { document.body.style.background = `hsl(${(window.__anji.time * 90) % 360} 60% 30%)`; if (window.__anji.time > 1.6 && !said) { said = true; parent.postMessage({ type: 'anji:done' }, '*'); } requestAnimationFrame(f); })();
+</script></body></html>

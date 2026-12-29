@@ -10,6 +10,8 @@ import { floorAt } from '../play/core.js';
 import { CARS as SPECS } from '../vehicles/drive.js';
 import { num } from '../ui/hud.js';
 import { benchSpot, sitOn, standUp, BENCH } from '../story/kit.js';
+import { BOUTS, SPEAKS } from './bouts.js';
+import { POSES } from '../actors/poses.js';
 import { CARS, GAMES, GIFTS, MISSIONS, PLANS, PROTOCOL, hourAt, mayDo, openSteps, other, secrets, skyAt } from './rules.js';
 import { newId } from './keys.js';
 
@@ -47,6 +49,9 @@ export function createTrail(limit = 40) {
   };
 }
 
+/** Movements of the whole body that are shown on the other device as they are made here: their name travels with the body. */
+const OWN = new Set(Object.entries(POSES.gestures).filter(([, x]) => x.own).map(([k]) => k));
+
 export function addDuo(g, L) {
   const { hud, sound, controls, sky, cam } = g, offs = [];
   const D = (g.duo = { on: false, link: L, shelf: null, watch: null, told: {} });
@@ -81,7 +86,7 @@ export function addDuo(g, L) {
     shelved = pick(); if (g.running) { g.stopStory(); await new Promise((ok) => setTimeout(ok, 0)); if (g.dead) return false; } // out of the middle of a chapter: it stops whole, and waits on the shelf
     D.shelf = shelfRun; D.on = true; asked = false; trail.clear(); wasThere = false;
     g.w.who = role(); g.w.apart = true;
-    L.world(`p${PROTOCOL}`);
+    L.world(`p${PROTOCOL}.${SPEAKS}`);
     D.arriving = true; try { await g.free({ from: 'menu' }); } finally { D.arriving = false; }
     if (g.dead || !D.on) return false;
     toast(L.theirs().world ? `${name(mate())} ${he('هنا وياچ', 'هنا وياك')}.` : `إنت بحديقة أنجي. ${name(mate())} ${he('يوصله', 'يوصلها')} خبر، ${he('ويدخل', 'وتدخل')} من ${he('يريد', 'تريد')}.`, 'good', 4200);
@@ -173,7 +178,10 @@ export function addDuo(g, L) {
     a.space = g.space.name;
     const yaw = jump ? b.r : turnTo(p.r, b.r, k), x = jump ? b.x : mix(p.x, b.x, k) + Math.sin(yaw) * v * over, z = jump ? b.z : mix(p.z, b.z, k) + Math.cos(yaw) * v * over;
     a.turn = mix(a.turn, wrap(yaw - a.yaw) / Math.max(dt, 1e-3), 0.25); a.yaw = yaw; a.x = x; a.z = z; a.v = a.real = v;
-    a.y = b.p === 'stand' ? mix(a.y, g.space.floor(x, z), Math.min(1, dt * 16)) : mix(p.y, b.y, k); if (Math.abs(a.y - b.y) > 3) a.y = b.y;
+    // off the ground, over a wall, or right over: the body's own height is the one that was sent
+    const air = ['jump', 'fall', 'vault'].includes(b.m); if (a.does !== b.m) { if (OWN.has(b.m)) a.h.gesture(b.m); if (a.does && ['jump', 'fall'].includes(a.does) && !air) a.sank = 0.6; a.does = b.m; }
+    a.sank = Math.max(0, (a.sank ?? 0) - dt / 0.28); a.h.forces = air || a.sank ? { air: air && b.m !== 'vault' ? 1 : 0, vy: b.m === 'jump' ? 2 : -2, squat: a.sank } : b.m === 'guard' ? { guard: 1 } : null;
+    a.y = air ? mix(p.y, b.y, k) : b.p === 'stand' ? mix(a.y, g.space.floor(x, z), Math.min(1, dt * 16)) : mix(p.y, b.y, k); if (Math.abs(a.y - b.y) > 3) a.y = b.y;
     if (a.h.state.pose !== b.p) a.h.pose(b.p, { time: 0.4 });
     a.root.position.set(a.x, a.y, a.z); a.root.rotation.set(0, a.yaw, 0); a.root.visible = true;
     look(a, dt);
@@ -242,7 +250,7 @@ export function addDuo(g, L) {
     const b = { x: me.car ? d.x : me.x, z: me.car ? d.z : me.z, y: me.car ? d.y : me.y, r: wrap(me.car ? d.yaw : me.yaw), v: me.real ?? me.v ?? 0, s: away ? 'away' : g.space.name, p: ['sit', 'crouch', 'drive', 'ride'].includes(me.h.state.pose) ? me.h.state.pose : 'stand', t: Math.round(L.now()) };
     if (c && me.seat === 'driver' && CARS.includes(c.id)) b.c = [c.id, d.x, d.z, d.y, wrap(d.yaw), d.v, d.steer, d.rpm, (c.lamps ? 1 : 0) | (c.signal === 1 ? 2 : 0) | (c.signal === -1 ? 4 : 0) | (d.brake > 0.1 ? 8 : 0) | (d.on ? 16 : 0)];
     if (!c && own && !own.car && own.space === g.space.name) b.d = [own.x, own.z, wrap(own.yaw), own.h.state.stance ?? 'stand'];
-    if (hud.sheets.childElementCount) b.m = 'phone';
+    if (hud.sheets.childElementCount) b.m = 'phone'; else if (!c && ['jump', 'fall', 'vault', 'tumble'].includes(me.m?.state)) b.m = me.m.state; else if (!c && OWN.has(me.h.state.gesture)) b.m = me.h.state.gesture; else if (!c && me.guard) b.m = 'guard';
     const { t: _, ...rest } = b, key = JSON.stringify(rest, (k, v) => (typeof v === 'number' ? Math.round(v * 50) : v));
     still = key === lastSent ? still + 1 : 0; lastSent = key;
     if (still > 2 && still % 10) return; // standing: once a second is enough
@@ -365,7 +373,7 @@ export function addDuo(g, L) {
     const them = name(mate()), P = (k) => PLANS[k]?.title ?? '';
     const T = {
       plan: () => !me_(e.by) && [`${them} ${he('يعزمچ', 'تعزمك')}: ${P(L.doc.plan?.k)}`, 'good', 'message'], declined: () => !me_(e.by) && [`${them}: مو هسه. غير مرة.`, ''], withdrawn: () => !me_(e.by) && [`${them} ${he('سحب', 'سحبت')} الدعوة.`, ''],
-      accepted: () => [e.plan === 'story' ? (D.on && D.there() ? 'صارت. الفصل يبدي هسه.' : `صارت. الفصل يبدي أول ما تكونون اثنينكم بحديقة أنجي.`) : me_(e.by) ? 'صارت. العلامة بالخريطة.' : `${them} ${he('وافق', 'وافقت')}: ${P(e.plan)}`, 'good', 'done'], together: () => [`اثنينكم هنا: ${P(e.plan)}.`, 'good', 'done'], dropped: () => !me_(e.by) && [`${them} ${he('غيّر', 'غيّرت')} الخطة. عادي.`, ''],
+      accepted: () => [e.plan === 'story' && Object.hasOwn(BOUTS, L.doc.scene?.id ?? '') ? `${BOUTS[L.doc.scene.id].title}: ${D.on && D.there() ? 'التقوا يم العلامة.' : 'تبدي أول ما تكونون اثنينكم بحديقة أنجي.'}` : e.plan === 'story' ? (D.on && D.there() ? 'صارت. الفصل يبدي هسه.' : `صارت. الفصل يبدي أول ما تكونون اثنينكم بحديقة أنجي.`) : me_(e.by) ? 'صارت. العلامة بالخريطة.' : `${them} ${he('وافق', 'وافقت')}: ${P(e.plan)}`, 'good', 'done'], together: () => [`اثنينكم هنا: ${P(e.plan)}.`, 'good', 'done'], dropped: () => !me_(e.by) && [`${them} ${he('غيّر', 'غيّرت')} الخطة. عادي.`, ''],
       mission: () => [`مهمة لاثنين: ${MISSIONS[e.id].title}`, 'good', 'clue'], step: () => [me_(e.by) ? (D.found().at(-1) ? `${D.found().at(-1)}. گولها ل${them}.` : 'انحلت.') : `${them} ${he('خلّص', 'خلّصت')} خطوة.`, 'good', 'clue'], hold: () => !me_(e.by) && [`${them} ${he('ينتظرچ', 'تنتظرك')}. هسه!`, 'good', 'tick'],
       finished: () => [`خلصت سوة: ${MISSIONS[e.id].title}`, 'good', 'done'], quit: () => [me_(e.by) ? 'انتركت المهمة. تنفتح من جديد متى ما تحبون.' : `${them} ${he('ترك', 'تركت')} المهمة.`, ''],
       ask: () => !me_(e.by) && [`${them}: ${GAMES[e.game].title}؟`, 'good', 'message'], 'not-now': () => !me_(e.by) && [`${them}: مو هسه.`, ''], game: () => [e.game === 'hide' ? (me_(e.by) ? 'غمّض وعد لحد عشرين.' : 'عندك عشرين ثانية. اختل!') : GAMES[e.game].title, 'good', 'done'],

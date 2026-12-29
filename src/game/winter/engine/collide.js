@@ -4,7 +4,7 @@
 export function pushOut(p, radius, y, solids, skip = null) {
   let hit = null;
   for (const s of solids) {
-    if (s === skip || (s.h !== undefined && s.h < y + 0.28)) continue;
+    if (s === skip || (s.h !== undefined && s.h < y + 0.28 && s.kind !== 'rail')) continue;
     const dx = p.x - s.x, dz = p.z - s.z;
     if (s.r !== undefined) {
       const R = s.r + radius, d2 = dx * dx + dz * dz;

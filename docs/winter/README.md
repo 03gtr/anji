@@ -28,6 +28,8 @@ A 3D story inside Secret Garden, and what the first button of the title screen o
 - **Anji's car** has no fixed colour: the player chooses it.
 - **The family photograph** is not shipped. The player can add it from their device; it stays in that browser.
 - **Two heroes, one story** ([TWO-HEROES.md](TWO-HEROES.md)). Every chapter has a side that is his and a side that is hers, each with its own goals, hands, camera, puzzles and words. A device is one person's (`play/self.js`), named by the garden of the two or by an answer given once, never guessed; without a name no chapter opens.
+- **Living Adventure** ([audit](EVOLUTION_1_AUDIT.md), [design](EVOLUTION_2_DESIGN.md), [order and ideas](EVOLUTION_3_PRIORITIES.md), [calls, messages, TikTok](EVOLUTION_4_CONTACT_AND_TIKTOK.md)). Movement with weight, friendly bouts, jokes, one engine for tasks, levels, four more phone apps, and a village that notices. The way they walk and run is new everywhere; everything else is only in the open world, and the chapters' stories, goals and fences are as they were.
+- **A present from the owner** ([PRESENT.md](PRESENT.md)). For Anji, on the garden's bench. His files and his words are never in the repository or on the site: they come from the pairing server.
 - **Reasons before questions** (`ui/first.js`). The first time, one page says what notifications and location are for. Each is asked for by a press of its own, a refusal is kept and explained, and both can be changed in the settings. «وصل» is said only when the service worker reports that a notification was shown.
 - **Arabic only**, like the rest of the game, which has no translation layer.
 
@@ -37,6 +39,7 @@ A 3D story inside Secret Garden, and what the first button of the title screen o
 |---|---|
 | `snooki-game:w1` | Progress, version 1 |
 | `snooki-game:w1:backup` | The last good copy, used when the main one cannot be read |
+| `secret-garden:present` | How often the present was opened and seen to the end; no part of the save |
 | `snooki-game:w1:broken` | An unreadable file, kept for inspection |
 | `snooki-game:winter-settings` | Quality, sound, camera, steering, text size |
 | `snooki-game:winter-device` | What is true of this device only: who plays on it, whether the first page was seen, whether notifications and location were wanted. Never in a copy that goes to another device, and never a position |

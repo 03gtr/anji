@@ -1,4 +1,7 @@
 /** Every page over the world: the opening menu, pause, settings, the journal and the big map. */
+import { ACTIONS, keyTaken } from '../engine/input.js';
+import { UNLOCKS } from '../play/grow.js';
+import { mePage, questPage } from './quests.js';
 import { FINDS } from '../play/events.js';
 import { h, esc, ICONS } from '../../ui/dom.js';
 import { openSheet } from './papers.js';
@@ -18,7 +21,10 @@ import { GIFTS, ORNAMENTS, SEASON } from '../play/free.js';
 import { FLEET, INFO, VEHICLES } from '../vehicles/fleet.js';
 import { CARS } from '../vehicles/drive.js';
 
-const TABS = [['story', 'الحچاية'], ['clues', 'أدلة'], ['season', 'العيد'], ['do', 'نشاطات'], ['photos', 'صور'], ['places', 'أماكن'], ['notes', 'ملاحظات']];
+const DOES = { jump: 'قفز', hit: 'ضربة مزاح', heavy: 'ضربة ثقيلة', dodge: 'مراوغة', block: 'صد', grab: 'مسكة', special: 'الخاصة', prank: 'مقالب وحركات' };
+/** A key as it is written on the keyboard. */
+const keyName = (c) => ({ Space: 'مسافة', ControlLeft: 'Ctrl', AltLeft: 'Alt', Backquote: '`' })[c] ?? c.replace(/^(Key|Digit)/, '');
+const TABS = [['quests', 'مهمات'], ['me', 'إنت'], ['story', 'الحچاية'], ['clues', 'أدلة'], ['season', 'العيد'], ['do', 'نشاطات'], ['photos', 'صور'], ['places', 'أماكن'], ['notes', 'ملاحظات']];
 
 export function addMenu(g) {
   const { hud, controls, settings, sound } = g;
@@ -97,7 +103,7 @@ export function addMenu(g) {
         <button type="button" class="w-b is-main" data-p="go" data-first>كمّل</button>
         ${dream ? '<button type="button" class="w-b" data-p="wake">اصحي من الحلم</button>' : free && g.duo?.on ? `<button type="button" class="w-b" data-p="duo">حديقة أنجي</button><button type="button" class="w-b" data-p="alone">ارجع لعالمي وحدي</button><button type="button" class="w-b" data-p="photo">كاميرا</button>` : free ? `${g.duo ? '<button type="button" class="w-b" data-p="duo">حديقة أنجي: إلكم اثنينكم</button>' : ''}<button type="button" class="w-b" data-p="with">${g.together ? `كل واحد لدربه` : 'امشوا سوة'}</button>${g.who === 'anji' ? `<button type="button" class="w-b" data-p="phone">التلفون</button>${g.together ? '' : '<button type="button" class="w-b" data-p="ring">دگ على ريان</button>'}` : `<button type="button" class="w-b" data-p="ring">دگ على أنجي</button>`}${g.car ? '' : `<button type="button" class="w-b" data-p="rest">${g.who === 'anji' ? 'ارجعي للبيت وارتاحي' : 'ارجع للبيت وارتاح'}</button>`}<button type="button" class="w-b" data-p="photo">كاميرا</button><button type="button" class="w-b" data-p="garage">الكراج</button><button type="button" class="w-b" data-p="paint">لون السيارات</button><button type="button" class="w-b" data-p="sky">الوقت والجو</button><button type="button" class="w-b" data-p="home">ارجع لبيت الحديقة</button>${g.story.next() && !g.story.next().manual ? '<button type="button" class="w-b" data-p="story">كمّل الحچاية</button>' : ''}` : `${g.duo?.link.bound() && !dream ? `<button type="button" class="w-b" data-p="duo">رسايل ${g.names(g.duo.link.role === 'anji' ? 'ryan' : 'anji')}</button>` : ''}${g.duo?.leads?.() ? '' : `<button type="button" class="w-b" data-p="again">${act2 ? 'وگّف النشاط' : 'عيد المشهد من البداية'}</button>`}${act2 ? '' : '<button type="button" class="w-b" data-p="free">اطلع من المشهد وتجوّل</button>'}`}
         <button type="button" class="w-b" data-p="journal">الدفتر</button><button type="button" class="w-b" data-p="map">الخريطة</button><button type="button" class="w-b" data-p="real">خريطة القوش الحقيقية (GPS)</button><button type="button" class="w-b" data-p="settings">الإعدادات</button><button type="button" class="w-b" data-p="save">احفظ</button><button type="button" class="w-b" data-p="menu">القائمة الرئيسية</button></nav>
-        <div class="w-keys">${hud.el.classList.contains('is-touch') ? (g.who === 'anji' ? 'العصا للمشي والستيرن. اضغطي «ركض» مطوّل تركضين، وارفعي إصبعچ توگفين. اسحبي الشاشة تباوعين. قرّبي وبعّدي بإصبعين.' : 'العصا للمشي والستيرن. اضغط «ركض» مطوّل تركض، وارفع إصبعك توگف. اسحب الشاشة تباوع. قرّب وبعّد بإصبعين.') : 'WASD حركة · Shift ركض · E تفاعل · الماوس تباوع · V كاميرا · H أضوية · Space هاندبريك · Q نداء الكلاب · B تلفون · M خريطة · J دفتر · P صورة · T مساعدة · R رجّع الكاميرا'}${g.duo && !hud.el.classList.contains('is-touch') ? ' · N إحنا · G ثلج' : ''}</div></div>`, { title: 'وقفة' }); said(s.el);
+        <div class="w-keys">${hud.el.classList.contains('is-touch') ? (g.who === 'anji' ? 'العصا للمشي والستيرن. اضغطي «ركض» مطوّل تركضين، وارفعي إصبعچ توگفين. اسحبي الشاشة تباوعين. قرّبي وبعّدي بإصبعين.' : 'العصا للمشي والستيرن. اضغط «ركض» مطوّل تركض، وارفع إصبعك توگف. اسحب الشاشة تباوع. قرّب وبعّد بإصبعين.') : `WASD حركة · Shift ركض (ضغطتين: أسرع) · E تفاعل · الماوس تباوع · ${Object.entries(DOES).map(([a, t]) => `${keyName(settings.get().keys[a] ?? ACTIONS[a])} ${t}`).join(' · ')} · V كاميرا · بالسيارة: H أضوية، Space هاندبريك · Q نداء الكلاب · B تلفون · M خريطة · J دفتر · P صورة · T مساعدة · R رجّع الكاميرا`}${g.duo && !hud.el.classList.contains('is-touch') ? ' · N إحنا · G ثلج' : ''}</div></div>`, { title: 'وقفة' }); said(s.el);
       s.el.addEventListener('click', async (e) => {
         const p = e.target.closest('[data-p]')?.dataset.p;
         if (!p) return;
@@ -119,14 +125,27 @@ export function addMenu(g) {
     },
     settings() {
       const v = settings.get(), R = (k, t, a, b, st = 0.05) => `<label><span>${t}</span><input type="range" min="${a}" max="${b}" step="${st}" value="${v[k]}" data-k="${k}"></label>`, C = (k, t) => `<label><span>${t}</span><input type="checkbox" ${v[k] ? 'checked' : ''} data-k="${k}"></label>`, S = (k, t, o) => `<label><span>${t}</span><select data-k="${k}">${o.map(([x, n]) => `<option value="${x}" ${v[k] === x ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+      const keyMap = () => { const own = settings.get().keys; return `<div class="w-keymap"><h3 class="w-h">أزرار الكيبورد</h3>${Object.entries(DOES).map(([a, t]) => `<label><span>${t}</span><button type="button" class="w-b" data-key="${a}">${esc(keyName(own[a] ?? ACTIONS[a]))}</button></label>`).join('')}<button type="button" class="w-b" data-keys0 ${Object.keys(own).length ? '' : 'disabled'}>${g.her(['رجّعها', 'رجّعيها'])} مثل ما چانت</button></div>`; };
       const s = openSheet(g, `<div class="w-page"><div class="w-head"><h2>الإعدادات</h2><button type="button" class="w-b is-main" data-x>تمام</button></div><div class="w-set">
         <h3 class="w-h">الصوت</h3>${C('sound', 'الصوت')}${R('master', 'المستوى العام', 0, 1)}${R('music', 'الموسيقى', 0, 1)}${R('fx', 'المؤثرات والماطور', 0, 1)}${R('ambient', 'أصوات القرية', 0, 1)}
         <h3 class="w-h">الصورة</h3>${S('quality', 'الجودة (تتغير من المرة الجاية)', [['auto', 'تلقائي'], ['low', 'خفيفة'], ['balanced', 'متوازنة'], ['high', 'عالية']])}${S('motion', 'حركة الكاميرا', [['system', 'مثل الجهاز'], ['full', 'كاملة'], ['reduce', 'أقل حركة']])}
-        <h3 class="w-h">التحكم</h3>${R('look', 'حساسية الكاميرا', 0.4, 2.2)}${R('steer', 'حساسية الستيرن', 0.5, 1.6)}${C('invert', 'اقلب فوگ وتحت')}${S('assist', 'الصعوبة', [['easy', 'هادئة: بلا وقت'], ['normal', 'عادية'], ['hard', 'صعبة']])}${C('needs', 'الجوع والنعاس')}
+        <h3 class="w-h">التحكم</h3>${R('look', 'حساسية الكاميرا', 0.4, 2.2)}${R('camera', 'سرعة لحاق الكاميرا', 0.5, 2)}${R('steer', 'حساسية الستيرن', 0.5, 1.6)}${C('vibration', 'رجّة التلفون')}${C('invert', 'اقلب فوگ وتحت')}${S('assist', 'الصعوبة', [['easy', 'هادئة: بلا وقت'], ['normal', 'عادية'], ['hard', 'صعبة']])}${C('needs', 'الجوع والنعاس')}
         <h3 class="w-h">القراءة</h3>${R('text', 'حجم الخط', 0.85, 1.5)}${C('subtitles', 'كلام الطريق مكتوب')}${C('map', 'الخريطة الصغيرة')}
+        ${hud.el.classList.contains('is-touch') ? '' : keyMap()}
       </div><div class="w-perms"></div></div>`, { title: 'الإعدادات', onClose: () => off() }), off = g.first.settings(s.el.querySelector('.w-perms'));
       s.el.addEventListener('input', (e) => { const t = e.target, k = t.dataset.k; if (k) settings.set({ [k]: t.type === 'checkbox' ? t.checked : t.type === 'range' ? Number(t.value) : t.value }); });
-      s.el.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) s.close(); });
+      s.el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-x]')) return s.close();
+        if (e.target.closest('[data-keys0]')) { settings.set({ keys: {} }); return fresh(); }
+        const b = e.target.closest('[data-key]'); if (!b) return; s.el.querySelectorAll('[data-key]').forEach((x) => x.classList.remove('is-on')); b.classList.add('is-on'); b.textContent = g.her(['اضغط الزر…', 'اضغطي الزر…']); waiting = b.dataset.key; b.focus(); // Safari does not give a pressed button the keyboard
+      });
+      let waiting = ''; const fresh = () => { waiting = ''; const box = s.el.querySelector('.w-keymap'); if (box) box.outerHTML = keyMap(); };
+      // the next key is the new one; Escape leaves it as it was
+      s.el.addEventListener('keydown', (e) => {
+        if (!waiting) return; e.preventDefault(); e.stopPropagation(); const a = waiting; if (e.code === 'Escape') { fresh(); return s.el.querySelector(`[data-key="${a}"]`)?.focus(); }
+        const own = { ...settings.get().keys }, no = keyTaken(a, e.code, own); if (no) { hud.toast(no === 'other' ? 'هالزر ماخذته حركة ثانية.' : 'هالزر محجوز للعبة.', 'hint', 2200); return; }
+        own[a] = e.code; settings.set({ keys: own }); fresh(); s.el.querySelector(`[data-key="${a}"]`)?.focus();
+      }, true);
     },
     paint() {
       const w = g.w, body = () => `<div class="w-page"><div class="w-head"><h2>لون السيارات</h2><button type="button" class="w-b is-main" data-x>تمام</button></div>${[g.out, 'hers'].map((c) => `<h3 class="w-h">${esc(CARS[c].name)}</h3><div class="w-row">${INFO[c].paint.map(([hex, n]) => `<button type="button" class="w-b ${w.colour[c] === hex ? 'is-on' : ''}" data-c="${c}" data-h="${hex}"><i class="w-dot" style="background:${hex}"></i>${n}</button>`).join('')}</div>`).join('')}</div>`;
@@ -138,10 +157,11 @@ export function addMenu(g) {
       const s = openSheet(g, `<div class="w-page"><div class="w-head"><h2>الوقت والجو</h2><button type="button" class="w-b is-main" data-x>تمام</button></div><h3 class="w-h">الساعة</h3><div class="w-row">${[[6.2, 'شروگ'], [10, 'صبح'], [14, 'ظهر'], [17.2, 'غروب'], [21, 'ليل']].map(([t, n]) => `<button type="button" class="w-b" data-t="${t}">${n}</button>`).join('')}</div><h3 class="w-h">الجو</h3><div class="w-row">${[['clear', 'صافي'], ['cloudy', 'غيم'], ['rain', 'مطر'], ['snow', 'ثلج خفيف'], ['heavy', 'عاصفة'], ['after', 'بعد الثلج']].map(([k, n]) => `<button type="button" class="w-b ${st.name === k ? 'is-on' : ''}" data-w="${k}">${n}</button>`).join('')}</div><div class="w-set"><label><span>خلّي الوقت واگف</span><input type="checkbox" ${g.clockHeld ? 'checked' : ''} data-hold></label></div></div>`, { title: 'الوقت والجو' });
       s.el.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) return s.close(); const t = e.target.closest('[data-t]'), w = e.target.closest('[data-w]'); if (t) { const at = Number(t.dataset.t); if (at < g.sky.state.hour) g.w.day++; g.sky.setHour(at); } if (w) { g.sky.setWeather(w.dataset.w, { now: true }); s.el.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('is-on', b === w)); } if (e.target.matches('[data-hold]')) g.clockHeld = e.target.checked; });
     },
-    journal(tab = 'story') {
+    journal(tab = g.freeOn ? 'quests' : 'story') {
       const w = g.w, playing = Boolean(g.running), open = (id) => w.done.includes(id);
       const it = (t, p, o = {}) => `<${o.v ? 'button type="button"' : 'div'} class="w-it ${o.off ? 'is-off' : ''}" ${o.v ? `data-j="${o.v}"` : ''}><h3>${esc(t)}</h3><p>${esc(p)}</p>${o.n ? `<small>${esc(o.n)}</small>` : ''}</${o.v ? 'button' : 'div'}>`;
       const PAGES = {
+        quests: () => questPage(g), me: () => mePage(g),
         story: () => `<div class="w-grid">${g.story.chapters.map((c) => { const l = g.story.SCENES.filter((s) => s.chapter === c.id), n = l.filter((s) => open(s.id)).length; return it(n ? c.title : '…', n ? c.note : 'بعدها ما صارت.', { off: !n, n: n ? `${num(n)} من ${num(l.length)}` : '' }); }).join('')}</div>${w.done.length && !playing ? `<h3 class="w-h">عيش المشهد مرة ثانية</h3><div class="w-row">${g.story.SCENES.filter((s) => open(s.id)).map((s) => `<button type="button" class="w-b" data-j="replay:${s.id}">${esc(s.title)}</button>`).join('')}</div>` : ''}<h3 class="w-h">ذكريات</h3>${memories()}`,
         clues: () => (w.clues.length ? `<div class="w-grid">${w.clues.filter((c) => CLUES[c]).map((c, i) => it(`دليل ${num(i + 1)}`, CLUES[c])).join('')}</div>` : '<p class="w-empty">الأدلة تنكتب هنا لمن تلگيها.</p>'),
         season: () => `<div class="w-grid">${SEASON.map((s) => it(s.title, s.ok(w) ? 'خلصت' : 'بعدها', { off: !s.ok(w) })).join('')}</div><h3 class="w-h">ضيف ليلة العيد</h3><div class="w-grid">${HUNT.map((x, i) => (i <= (w.hunt.step || 0) ? it(`لغز ${num(i + 1)}`, i < (w.hunt.step || 0) ? 'انحل' : x.goal, { n: i < (w.hunt.step || 0) ? '' : 'اضغط لتلميح', v: i < (w.hunt.step || 0) ? '' : 'hunt' }) : '')).join('')}</div><h3 class="w-h">زينة ضايعة</h3><p>${num(w.items.filter((k) => k.startsWith('orn')).length)} من ${num(ORNAMENTS.length)}. متفرقة يم الأماكن المعروفة بالقرى الثلاث.</p>${Object.keys(w.gifts).length ? `<h3 class="w-h">الهدايا</h3><div class="w-grid">${Object.keys(GIFTS).filter((k) => w.gifts[k]).map((k) => it(g.names(k), GIFTS[k][String(w.gifts[k]).split('|')[0]] ?? '')).join('')}</div>` : ''}`,
@@ -163,7 +183,10 @@ export function addMenu(g) {
         if (k === 'unnote') { w.notes.splice(Number(v), 1); g.saveNow(); return show('notes'); }
         if (k === 'shot') { if (await ask('تحذف هالصورة؟', 'احذفها')) (g.dropShot(Number(v)), show('photos')); return; }
         if (k === 'hunt') { const x = g.hunt.step, n = (w.hunt.hint || 0) % x.hints.length; w.hunt.hint = n + 1; hud.toast(x.hints[n], 'hint', 6500); return; }
+        if (k === 'wear') { const u = UNLOCKS.find((x) => x.id === v); if (u) { g.grow.wear(u.slot, g.grow.own.wear[u.slot] === v ? null : v); sound.play('click'); show('me'); s.el.querySelector(`[data-j="wear:${v}"]`)?.focus(); } return; }
+        if (k === 'unquest') { g.quests.leave(v); sound.play('click'); return show('quests'); }
         closeAll();
+        if (k === 'real') return void g.quests.real(v); if (k === 'quest') return void g.quests.take(v); if (k === 'emote') return void g.pranks.emote(v);
         if (k === 'replay' || k === 'memory') { M.close(); return k === 'replay' ? g.story.replay(v) : g.story.memory(v); }
         if (k === 'trip') g.safe(g.playTrip(v)); if (k === 'trial') g.safe(g.playTrial(v));
         if (k === 'way') { g.way = { name: SITES[v].name, at: SITES[v].gate }; g.freeGoal(); }

@@ -39,7 +39,7 @@ const bot = (speed) => {
       return;
     }
     const talk = q('.w-talk');
-    if (!talk.hidden) { const o = talk.querySelector('.w-opt'); if (talk.classList.contains('is-choice') && o) { say(`choice: ${o.textContent}`); return o.click(); } if (!talk.querySelector('.w-line').hidden) { const words = talk.querySelector('p').textContent; const k = words.slice(0, 14), told = !talk.querySelector('b').hidden; if (words.length > 3 && told) { shown[k] ||= seen(); held = k === lastK ? held + 1 : 0; lastK = k; if (!shown[k] && held < 7) return; } say(`${talk.querySelector('b').textContent}: ${talk.querySelector('p').textContent.slice(0, 24)}`); return talk.querySelector('.w-line').click(); } }
+    if (!talk.hidden) { const o = talk.querySelector('.w-opt'); if (talk.classList.contains('is-choice') && o) { say(`choice: ${o.textContent}`); return o.click(); } if (!talk.querySelector('.w-line').hidden) { const words = talk.querySelector('p').textContent; const k = words.slice(0, 14), told = !talk.querySelector('b').hidden; if (words.length > 3 && told) { shown[k] ||= seen() || (g.cam.staged && ((window.__staged ||= new Set()).add(k), true)); held = k === lastK ? held + 1 : 0; lastK = k; if (!shown[k] && held < 7) return; } say(`${talk.querySelector('b').textContent}: ${talk.querySelector('p').textContent.slice(0, 24)}`); return talk.querySelector('.w-line').click(); } }
     const card = q('.w-card'); if (!card.hidden && card.classList.contains('is-on')) return card.click();
     const rings = q('.w-call.is-in button[data-a]:not([data-a=""])'); if (rings) { say('answers'); return rings.click(); }
     if (g.busy) return;
@@ -55,7 +55,7 @@ const bot = (speed) => {
     if (roped) { const z = g.cars.zefiro; if (!g.car) return g.put(g.who, z.d.x + 2, z.d.z, 0); z.d.v = -4; return; }
     let at = goal?.at; if (typeof at === 'function') at = at(); if (typeof at === 'string') at = g.SITES[at].gate;
     if (!at) { // lanterns, boxes, papers: go to the nearest thing the scene put out
-      const t = [...g.things.values()].filter((x) => !/^car/.test(x.id) && x.space === g.space.name).map((x) => [x, typeof x.at === 'function' ? x.at() : x.at]).filter((x) => x[1]);
+      const t = [...g.things.values()].filter((x) => !/^(car|duo)/.test(x.id) && x.space === g.space.name).map((x) => [x, typeof x.at === 'function' ? x.at() : x.at]).filter((x) => x[1]);
       const pick = (window.__pick && window.__pick(t)) || t[Math.floor(Math.random() * t.length)];
       if (pick) return g.put(g.who, pick[1][0], pick[1][1], 0);
       if (window.__hide) { const h = g.pos('husky'); return g.put(g.who, h[0] + 4, h[1] + 3, 0); }
@@ -74,7 +74,7 @@ const bot = (speed) => {
     if (g.running === 'here') { const o = g.who === 'anji' ? 'ryan' : 'anji', a = g.actors[o]; if (a.follow) g.put(o, x + 0.9, z, 0), (a.follow = { of: g.who, side: -0.75, back: 0, gap: 0.7 }); }
   }, 170);
 };
-const results = {};
+const results = {}, notes = []; // notes: lines over a picture composed without people; look at those by eye
 const one = async (id) => {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   const errs = [], t0 = Date.now();
@@ -98,6 +98,7 @@ const one = async (id) => {
     const lost = await page.evaluate(() => { const l = Object.entries(window.__shown); return l.filter(([k, ok]) => !ok && !l.some(([o, v]) => v && (o.startsWith(k) || k.startsWith(o)))).map(([k]) => k); });
     const wrong = await page.evaluate(() => window.__wrong); if (wrong) errs.push(wrong);
     if (process.env.WORDS) appendFileSync(process.env.WORDS, `${JSON.stringify({ id, said: log.filter((l) => !/^(goal|choice|paper): /.test(l)) })}\n`);
+    const staged = await page.evaluate(() => [...(window.__staged ?? [])].filter((k) => k.length > 13)); if (staged.length) notes.push(`${id}: ${staged.join(' / ')}`);
     if (lost.length) errs.push(`nobody in the picture for ${lost.length} line(s): ${lost.slice(0, 6).join(' / ')}`);
     results[id] = { end: end ?? 'TIMEOUT', s: Math.round((Date.now() - t0) / 1000), errs, log };
   } catch (e) { results[id] = { end: `script ${e.message.split('\n')[0]}`, errs, log: [] }; }
@@ -107,6 +108,7 @@ const queue = [...list];
 await Promise.all(Array.from({ length: JOBS }, async () => { while (queue.length) await one(queue.shift()); }));
 let bad = 0;
 for (const id of list) { const r = results[id]; const ok = r.end === 'finished' && !r.errs.length; if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${id} ${r.end} ${r.s ?? ''}s, ${r.log.length} steps${r.errs.length ? `\n     ${[...new Set(r.errs)].slice(0, 3).join('\n     ')}` : ''}${ok ? '' : `\n     last: ${r.log.slice(-5).join('\n           ')}`}`); }
+if (process.env.NOTES) console.log(`over a composed picture, nobody in it:\n  ${notes.join('\n  ')}`);
 console.log(bad ? `${bad} scene(s) did not finish cleanly` : 'all scenes finished');
 await browser.close();
 process.exit(bad ? 1 : 0);

@@ -148,7 +148,7 @@ describe('the rehearsal for two phones', () => {
   it('is a Worker of its own that listens to its own page only; the real room and both files are left alone', async () => {
     const was = files(), C = stage(), r = await play(C); expect(r.page).toBe(`https://${RHOST}/anji/`); expect(C.calls).toEqual(['whoami', 'deploy --config', 'secret bulk --config', 'deploy --config']);
     expect(C.configs[0]).toMatch(/^ORIGINS = ""$/m); expect(C.configs[1]).toMatch(new RegExp(`^ORIGINS = "https://${RHOST}"$`, 'm')); // to nobody, until the page is there
-    for (const t of C.configs) { expect(t).toMatch(/^name = "secret-garden-rehearsal"$/m); expect(t).not.toContain('secret-garden-pair"'); expect(t).not.toContain('github.io"\nVAPID_PUBLIC'); }
+    for (const t of C.configs) { expect(t).toMatch(/^name = "secret-garden-rehearsal"$/m); expect(t).not.toContain('secret-garden-pair"'); expect(t).not.toContain('kv_namespaces'); expect(t).toMatch(/^\[assets\]$/m); expect(t).not.toContain('github.io"\nVAPID_PUBLIC'); }
     expect(C.built).toEqual({ server: `wss://${RHOST}/room`, push: r.key }); expect(C.sites[1]).toBe('the game'); expect(files()).toEqual(was); expect(existsSync(C.dir)).toBe(false);
   });
   it('shows its code once, and no secret stands anywhere else', async () => {

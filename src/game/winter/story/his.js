@@ -87,15 +87,15 @@ export async function prints(g) {
     await g.until(() => g.dist('ryan', top.slice(0, 2)) < 5);
     g.goal(null);
     // far below, somebody with a light, walking slowly
-    const road = way('garden', 'church'), spark = g.prop('lantern', { x: along(road, 190)[0], z: along(road, 190)[1], on: true, s: 2.2 });
+    const road = way('garden', 'church'), spark = g.build((b) => b.ball(0, 0, 0, 0.75, 0.75, 0.75, col('#ffc27a'), K.bulb, { seg: 7, lump: 0, r: 0.2 }), { x: along(road, 50)[0], z: along(road, 50)[1], y: g.space.floor(...along(road, 50)) + 1.3 }); // as large as it must be to be seen from there
     try {
-      let d = 190; const off = g.each((dt) => { d += dt * 1.4; const [x, z] = along(road, d); spark.move(x, z); });
+      let d = 50; const off = g.each((dt) => { d += dt * 1.4; const [x, z] = along(road, d); spark.move(x, z, g.space.floor(x, z) + 1.3); });
       try {
         await g.direct(async () => {
-          const [tx, tz] = along(road, 215), me = g.me, dx = tx - me.x, dz = tz - me.z, l = Math.hypot(dx, dz) || 1, y = me.y;
+          const [tx, tz] = along(road, 58), me = g.me, dx = tx - me.x, dz = tz - me.z, l = Math.hypot(dx, dz) || 1, y = me.y;
           await g.face('ryan', tx, tz, 0.5);
-          g.shot({ abs: true, from: [me.x - (dx / l) * 2.6 + (dz / l) * 1.2, y + 2, me.z - (dz / l) * 2.6 - (dx / l) * 1.2], look: [tx, g.space.floor(tx, tz) + 0.6, tz], time: 10, fov: 34 }, { ease: 1.3 });
-          await g.sleep(2.6);
+          g.shot({ abs: true, from: [me.x - (dx / l) * 2.6 + (dz / l) * 1.2, y + 2, me.z - (dz / l) * 2.6 - (dx / l) * 1.2], to: [me.x - (dx / l) * 2.6 + (dz / l) * 1.2, y + 22, me.z - (dz / l) * 2.6 - (dx / l) * 1.2], look: [tx, g.space.floor(tx, tz) + 0.6, tz], time: 5, fov: 34 }, { ease: 1.3 }); // up over the roofs: from the street itself the houses hide her light
+          await g.sleep(4.6);
           await g.say([T('هذا لايتها. تمشي على كيفها، تتبع شي.', 'soft', { c: null, wait: 0.6 }), T('هي تعرف وين تروح. دايماً چانت تعرف.', 'calm', { c: null, wait: 0.8 })], { keep: true });
         });
       } finally { off(); }

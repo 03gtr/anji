@@ -4,6 +4,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { offlinePlugin } from './build/offline-plugin.js';
 import { modelPlugin } from './build/model-pack.js';
+import { presentFrom, presentPlugin } from './build/present-plugin.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -32,11 +33,17 @@ const CSP = [
   "form-action 'none'",
 ].join('; ');
 
+// The page over the game that shows what waits for her (src/game/present) is not the game's: it fetches from the room's server
+// and plays a film from memory. The page inside it (stage.js) becomes the owner's own, whose script stands in it: that may run
+// there, and reach nothing. Each is allowed there and only there.
+const PRESENT_CSP = CSP.replace(/connect-src [^;]+/, `connect-src ${PAIR.server ? new URL(PAIR.server).origin.replace(/^ws/, 'http') : "'none'"}`).replace("default-src 'self'", `default-src 'self'; media-src 'self' blob:${PAIR.server ? ` ${new URL(PAIR.server).origin.replace(/^ws/, 'http')}` : ''}`);
+const STAGE_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+
 const cspPlugin = {
   name: 'secret-garden-csp',
   apply: 'build',
-  transformIndexHtml: () => [
-    { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
+  transformIndexHtml: (_html, { filename }) => [
+    { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: /[\\/]present\.html$/.test(filename) ? PRESENT_CSP : /[\\/]present-stage\.html$/.test(filename) ? STAGE_CSP : CSP }, injectTo: 'head-prepend' },
   ],
 };
 
@@ -66,13 +73,13 @@ const fontsPlugin = {
 const privateSources = (command, mode) =>
   resolve(ROOT, 'src/game/art', (command === 'serve' && mode !== 'test') || mode === 'private' ? 'private-sources.js' : 'private-none.js');
 
-export default defineConfig(({ command, mode }) => ({
+export default defineConfig(({ command, mode }) => { const present = presentFrom(ROOT, command, mode); return {
   // Relative base: the built site works from any sub-path, e.g.
   // https://<user>.github.io/anji/ or a renamed repository, without rebuilding.
   base: './',
-  define: { __PAIR__: JSON.stringify(PAIR) },
+  define: { __PAIR__: JSON.stringify(PAIR), __PRESENT__: JSON.stringify(present?.list ?? null) },
   resolve: { alias: { '@private-sources': privateSources(command, mode) } },
-  plugins: [modelPlugin(), fontsPlugin, cspPlugin, gardenPlugin, offlinePlugin()],
+  plugins: [modelPlugin(), fontsPlugin, cspPlugin, gardenPlugin, presentPlugin(present), offlinePlugin()],
   build: {
     outDir: 'dist',
     assetsInlineLimit: 4096,
@@ -82,6 +89,8 @@ export default defineConfig(({ command, mode }) => ({
         // The game is the main page; the original 24-hour gift stays available.
         main: resolve(ROOT, 'index.html'),
         gift: resolve(ROOT, 'gift.html'),
+        present: resolve(ROOT, 'present.html'),
+        stage: resolve(ROOT, 'present-stage.html'),
       },
     },
   },
@@ -92,4 +101,4 @@ export default defineConfig(({ command, mode }) => ({
     // 5 s default when every file runs in parallel on a slow machine
     testTimeout: 20000,
   },
-}));
+}; });

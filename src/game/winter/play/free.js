@@ -61,9 +61,9 @@ export function addFree(g) {
     run(g.black(async () => { if (now.space !== 'world') { const s = SITES[id === 'anji' ? 'anjiHome' : 'ryanHome']; if (g.indoors) (g.setSpace(null), g.house.close()); g.put(id, s.gate[0], s.gate[1], s.yaw); } else if (g.indoors) (g.setSpace(null), g.house.close()); g.settle(now.x, now.z); g.setWho(id); g.dogFollow(id === 'anji' ? 'husky' : 'snooki'); g.withDog(id); cam.recentre(now.yaw); g.apartNow(); g.needsNow(); g.phone.badge(); }));
   };
 
-  function removeAll() { offs.forEach((f) => f()); offs = []; props.forEach((p) => p.remove()); props = []; hunt.remove(); }
+  function removeAll() { offs.forEach((f) => f()); offs = []; props.forEach((p) => p.remove()); props = []; hunt.remove(); g.quests.remove(); g.present?.clear(); }
   g.refresh = () => { if (g.freeOn) { removeAll(); install(); } };
-  g.leaveFree = () => { if (!g.freeOn) return; g.freeOn = false; g.needsNow(); g.phone?.close(); g.moving = null; g.photo?.(false); g.fetchStop = true; removeAll(); hud.setGoal(null); hud.meter(null); };
+  g.leaveFree = () => { if (!g.freeOn) return; g.freeOn = false; hud.el.classList.remove('is-open'); g.fight?.trainer.clear(); g.needsNow(); g.phone?.close(); g.moving = null; g.photo?.(false); g.fetchStop = true; removeAll(); hud.setGoal(null); hud.meter(null); };
   /** Hands the world to the player. from: 'menu' puts everyone where they were; otherwise they stay about where a scene left them. */
   g.free = async ({ from = 'menu' } = {}) => {
     if (from === 'activity' && g.self && g.who !== g.self) from = 'menu'; // the device changed hands during it: the village opens for whoever it is now
@@ -95,7 +95,7 @@ export function addFree(g) {
     // the car it was done in stays by; otherwise the chosen one is out again
     if (from === 'activity') await g.takeOut(g.dist(g.who, [g.cars.zefiro.d.x, g.cars.zefiro.d.z]) < 60 && g.last === 'zefiro' ? 'zefiro' : g.w.ride);
     if (from === 'activity') heel();
-    g.freeOn = true; g.fetchStop = false;
+    g.freeOn = true; g.fetchStop = false; hud.el.classList.add('is-open');
     hud.visible(true); hud.fade(false, 500); hud.bars(false);
     if (g.me.car === null) controls0();
     await g.load('hanna', { from: 'jojo', bare: true, dye: '#7f9bb0' });
@@ -142,6 +142,7 @@ export function addFree(g) {
     props.push(g.build((b, f) => { b.box(f, 0, 0, 0.44, 0.34, 0, 0.26, [0.32, 0.2, 0.1], 4); for (const [x, c] of [[-0.1, [0.6, 0.08, 0.14]], [0.08, [0.07, 0.2, 0.75]]]) b.ball(f.x + x, f.y + 0.27, f.z, 0.07, 0.07, 0.07, c, 32, { seg: 7, lump: 0 }); }, { x: at('garden', 3.6, 11.4)[0], z: at('garden', 3.6, 11.4)[1], yaw: G.yaw }));
     // seats, and what is said on them
     for (const [id, [site, bx, bz, by, name]] of Object.entries(SEATS)) { const s = SITES[site], c = Math.cos(by), n = Math.sin(by), p = local(s, bx + n * 0.75, bz + c * 0.75); T({ id: `seat-${id}`, at: p, r: 1.35, label: 'اگعد', act: () => run(sit(id, site, bx, bz, by, name)) }); }
+    if (!g.fight.trainer.at) g.fight.trainer.set();
     // the market
     T({ id: 'hanna-f', at: () => g.pos('hanna'), r: 2.5, label: 'احچي ويا العم حنّا', act: () => run(hanna()) });
     T({ id: 'jojo-f', at: () => g.pos('jojo'), r: 2.5, when: () => g.sky.night < 0.75, label: 'سلّم على العم جوجو', act: () => run(neighbour(g)) });
@@ -158,7 +159,7 @@ export function addFree(g) {
     if (w.done.includes('dawn')) { const p = way('lookout', 'garden'); for (const [i, [d, n]] of CAIRNS.entries()) { const [x, z] = roadside(p, d); props.push(g.prop('cairn', { x, z, n })); T({ id: `cairn${i}`, at: [x, z], r: 1.6, label: 'كومة حجار', act: () => run(g.say(g.who === 'anji' ? [{ s: 'anji', m: 'think', t: w.done.includes('newyear') ? ['حجارتين. هنا وگف أول مرة.', 'ثلاثة. رجع باچر، ووصل أبعد.', 'خمسة. وصل.'][i] : ['حجارة فوگ حجارة. الثلج ما يسوي هيچي وحده.', 'هنا هم؟ أحد يحسب شي.', 'هاي أكبر وحدة.'][i] }] : [{ s: 'ryan', m: 'soft', t: ['لهنا چانت أول مرة.', 'هنا بديت أصدگ.', 'ومن هنا يبين الضو.'][i] }])) }); } }
     // baubles
     for (const [i, [site, x, z]] of ORNAMENTS.entries()) { const id = `orn${i}`; if (w.items.includes(id)) continue; const [px, pz] = at(site, x, z), p = g.prop('ornament', { x: px, z: pz, c: BAUBLE[i % 5] }); props.push(p); T({ id, at: [px, pz], r: 1.8, label: 'زينة ضايعة!', act: () => { w.items.push(id); g.drop(id); p.remove(); sound.play('pick'); const n = w.items.filter((k) => k.startsWith('orn')).length; hud.toast(`زينة العيد: ${num(n)} من ${num(ORNAMENTS.length)}`, 'good'); g.save(); } }); }
-    hunt.install(T);
+    hunt.install(T); g.quests.install(); g.present?.install(T);
     g.installLiving(T, run);
     installHome();
     showGoal();
@@ -167,6 +168,7 @@ export function addFree(g) {
     const w = g.w, ours = g.duo?.on && g.duo.goal();
     if (ours) return hud.setGoal(ours);
     if (g.way) return hud.setGoal({ text: g.way.name, at: g.way.at, hint: 'علامة حطيتها بالخريطة. اوصل يمها وتنشال.' });
+    const q = g.quests.goal(); if (q) return hud.setGoal(q);
     if (g.story.next()?.chapter === 'c6') return hud.setGoal({ text: g.story.next().id === 'boxes' ? 'أحد يدگ باب الحديقة' : `كمّلوا: ${g.story.next().title}`, at: 'garden', hint: 'من باب الحديقة. ماكو استعجال: ينتظركم.' });
     if (w.done.includes('here') && !w.done.includes('newyear')) { const n = ready(w), miss = SEASON.find((s) => !s.ok(w)); hud.setGoal(n >= 3 ? { text: 'المطل ينتظر آخر ليلة بالسنة', at: 'garden', hint: 'من باب الحديقة: «اطلعوا للمطل». وتگدرون تكمّلون التحضير براحتكم.' } : { text: `تحضيرات العيد: ${num(n)} من ٣`, at: null, hint: [`بعد: ${miss?.title}.`, 'الزينة والطبخ والهدايا جوّه البيت. الصور بزر P أو من القائمة.'] }); } else hud.setGoal(null);
   }

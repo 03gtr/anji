@@ -54,7 +54,7 @@ export async function addLife(g, at = () => {}) {
   };
   g.keepsake = false; // becomes true when a playthrough is really under way (not in the opening menu)
   g.each((dt) => { dirty += dt; if (dirty > 20 && !g.busy) (dirty = 0), g.save(); });
-  const hide = () => { if (document.hidden) { g.save(); sound.suspend(true); } else sound.suspend(false); };
+  const hide = () => { if (document.hidden) { g.save(); sound.suspend(true); } else if (!g.present?.on) sound.suspend(false); }; // not under her film: it has its own sound (play/present.js)
   document.addEventListener('visibilitychange', hide);
   globalThis.addEventListener('pagehide', hide);
 

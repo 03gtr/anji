@@ -5,18 +5,23 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { answer } from './present.mjs';
 import { createRoom } from './room.mjs';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const frame = (op, data) => { const n = data.length, h = n < 126 ? Buffer.from([0x80 | op, n]) : n < 65536 ? Buffer.from([0x80 | op, 126, n >> 8, n & 255]) : (() => { const b = Buffer.alloc(10); b[0] = 0x80 | op; b[1] = 127; b.writeBigUInt64BE(BigInt(n), 2); return b; })(); return Buffer.concat([h, data]); };
 
-export async function startHost({ port = 0, owner = 'local-owner-code-for-tests', now, push = async () => 'ok' } = {}) {
-  const kv = new Map(), all = new Set(), pushed = [];
-  let timer = null, slow = 0, shut = false;
+export async function startHost({ port = 0, owner = 'local-owner-code-for-tests', now, push = async () => 'ok', present = null } = {}) {
+  const kv = new Map(), all = new Set(), pushed = [], asked = [];
+  let timer = null, slow = 0, shut = false, given = present; // { get(key, type) }: what waits for her
   const store = { get: (k) => structuredClone(kv.get(k)), put: (k, v) => void kv.set(k, structuredClone(v)), del: (ks) => ks.forEach((k) => kv.delete(k)), list: (p) => new Map([...kv].filter(([k]) => k.startsWith(p)).sort(([a], [b]) => (a < b ? -1 : 1))) };
-  const make = () => createRoom({ store, owner, now, conns: () => all, push: async (s, m) => { pushed.push(m); return push(s, m); }, wake: (at) => { clearTimeout(timer); timer = setTimeout(() => room.alarm(), Math.min(2 ** 31 - 1, Math.max(0, at - (now ?? Date.now)()))); timer.unref?.(); } });
+  const make = () => createRoom({ store, owner, now, present: async () => given?.get('list', 'json') ?? null, conns: () => all, push: async (s, m) => { pushed.push(m); return push(s, m); }, wake: (at) => { clearTimeout(timer); timer = setTimeout(() => room.alarm(), Math.min(2 ** 31 - 1, Math.max(0, at - (now ?? Date.now)()))); timer.unref?.(); } });
   let room = make();
-  const server = createServer((q, r) => { r.writeHead(q.url === '/health' ? 200 : 404, { 'content-type': 'application/json' }); r.end(q.url === '/health' ? '{"ok":true,"ready":true,"push":false}' : '{}'); });
+  const server = createServer(async (q, r) => {
+    const a = await answer({ path: q.url.split('?')[0], method: q.method, origin: q.headers.origin, allowed: /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(q.headers.origin ?? ''), range: q.headers.range, get: async (k, type) => given?.get(k, type) ?? null });
+    if (a) { asked.push([q.method, q.url, a.status]); r.writeHead(a.status, a.headers); return r.end(a.body ?? undefined); }
+    r.writeHead(q.url === '/health' ? 200 : 404, { 'content-type': 'application/json' }); r.end(q.url === '/health' ? '{"ok":true,"ready":true,"push":false}' : '{}');
+  });
   server.on('upgrade', (q, s) => {
     if (shut) return void s.destroy();
     if (q.url !== '/room') return s.destroy();
@@ -46,7 +51,7 @@ export async function startHost({ port = 0, owner = 'local-owner-code-for-tests'
   });
   await new Promise((ok) => server.listen(port, '127.0.0.1', ok));
   return {
-    port: server.address().port, url: `ws://127.0.0.1:${server.address().port}/room`, kv, pushed, conns: () => [...all], /** No new line gets in, as when a device has no network. */ refuse: (on) => { shut = on; }, get room() { return room; },
+    port: server.address().port, url: `ws://127.0.0.1:${server.address().port}/room`, kv, pushed, asked, give(p) { given = p; }, conns: () => [...all], /** No new line gets in, as when a device has no network. */ refuse: (on) => { shut = on; }, get room() { return room; },
     /** What a host does by itself when it is moved: memory is lost, storage and nothing else stays. */
     forget() { for (const c of [...all]) c.cut(); room = make(); }, delay(ms) { slow = ms; },
     stop: () => new Promise((ok) => { clearTimeout(timer); for (const c of [...all]) c.cut(); server.close(ok); }),

@@ -17,6 +17,7 @@ import { createCamera } from '../engine/camera.js';
 import { openModel } from '../engine/model-open.js';
 import { pushOut } from '../engine/collide.js';
 import { createHuman } from '../actors/human.js';
+import { advance, createMotion, gaitOf, late, leapLate, overWhat, support, vault, VAULT } from '../actors/motion.js';
 import { createDog } from '../actors/dog.js';
 import { createCarModel } from '../vehicles/car-model.js';
 import { CARS, createDrive, gripOf } from '../vehicles/drive.js';
@@ -57,7 +58,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   /** Extra solid things a scene puts down (a fallen tree, a crate). */
   const extra = (g.extra = new Set());
   function* solids(x, z) { yield* g.space.solids(x, z); if (!g.indoors) { for (const e of extra) yield e; for (const c of Object.values(cars)) if (c.root.visible && !c.show) yield c.solid; } }
-  const cam = (g.cam = createCamera(camera, { ceiling: () => g.space.ceiling ?? null, height: (x, z) => g.space.height(x, z), solids: (x, z) => [...solids(x, z)].filter((s) => s.kind !== 'car'), reduced }));
+  const cam = (g.cam = createCamera(camera, { follow: () => settings.get().camera ?? 1, ceiling: () => g.space.ceiling ?? null, height: (x, z) => g.space.height(x, z), solids: (x, z) => [...solids(x, z)].filter((s) => s.kind !== 'car'), reduced }));
 
   // ── people and dogs ──
   const actors = (g.actors = {});
@@ -68,7 +69,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   g.load = (id, o) => actors[id] ? Promise.resolve(actors[id]) : once(id, () => person(id, o));
   const person = async (id, { from = id, ...opts } = {}) => {
     const h = createHuman(from, await openModel((await LOADERS[from]()).default), { tier, shadows: spec.shadows, ...opts });
-    const a = { id, kind: 'human', h, root: h.root, x: 0, z: 0, y: 0, yaw: 0, v: 0, vy: 0, turn: 0, car: null, seat: null, goal: null, follow: null, still: false, step: 0, r: 0.3, space: 'world' };
+    const a = { id, kind: 'human', h, root: h.root, x: 0, z: 0, y: 0, yaw: 0, v: 0, vy: 0, turn: 0, car: null, seat: null, goal: null, follow: null, still: false, step: 0, r: 0.3, space: 'world', m: createMotion() };
     scene.add(h.root);
     return (actors[id] = a);
   };
@@ -123,12 +124,12 @@ export async function createCore({ stage, controls, sound, progress, settings, h
 
   // ── who the player is ──
   /** Words to the player, as she or he is spoken to. */
-  g.her = (t) => (t && g.who === 'anji' ? toHer(t) : t);
+  g.her = (t) => (Array.isArray(t) ? t[g.who === 'anji' ? 1 : 0] : t && g.who === 'anji' ? toHer(t) : t); // [to him, to her], or one that the table can turn
   g.who = 'ryan';
   Object.defineProperty(g, 'me', { get: () => actors[g.who] });
   Object.defineProperty(g, 'car', { get: () => (g.me?.car && g.me.seat === 'driver' ? g.me.car : null) });
   g.setWho = (id) => { g.who = id; g.w.who = id; const a = actors[id]; a.goal = null; a.follow = null; cam.recentre(a.yaw); };
-  g.put = (id, x, z, yaw = 0) => { const a = actors[id]; if (a.car) leaveNow(a); Object.assign(a, { x, z, yaw, v: 0, goal: null, aim: null, still: false, space: g.space.name }); a.root.visible = true; a.y = g.space.floor(x, z); if (a.kind === 'human') a.h.pose('stand', { time: 0.01 }); else (a.h.stance('stand'), (a.trick = null)); place(a); };
+  g.put = (id, x, z, yaw = 0) => { const a = actors[id]; if (a.car) leaveNow(a); Object.assign(a, { x, z, yaw, v: 0, goal: null, aim: null, still: false, space: g.space.name }); a.root.visible = true; a.y = g.space.floor(x, z); if (a.kind === 'human') (a.h.pose('stand', { time: 0.01 }), calmBody(a)); else (a.h.stance('stand'), (a.trick = null)); place(a); };
   g.putAt = (id, site, lx, lz, face = 0) => { const s = SITES[site], [x, z] = local(s, lx, lz); g.put(id, x, z, s.yaw + face); };
   g.show = (id, on) => { const a = actors[id] ?? cars[id]; if (a) a.root.visible = on; };
   g.pos = (id) => { const a = actors[id]; if (!a) return [0, 0]; return a.car ? [a.car.d.x, a.car.d.z] : [a.x, a.z]; };
@@ -143,7 +144,51 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   }
   // ── walking ──
   const p0 = { x: 0, z: 0 };
+  /** On its feet, with nothing left of a jump or a roll. */
+  function calmBody(a) { if (!a.m) return; const wind = a.m.wind; a.m = createMotion(); a.m.wind = wind; a.near = null; a.h.forces = null; }
+  g.calmBody = calmBody;
+  let jump = false; // asked for since the last frame
+  g.hands = () => g.raw ?? idleInput; g.mayMove = null; // a game or a blow may hold the legs for a moment: () => 0…1
+  controls.on('jump', () => { if (!g.busy && !g.paused && g.me && !g.me.car) { if (['sit', 'crouch'].includes(g.me.h.state.pose)) g.rise?.(); else jump = true; } });
+  /** The player's own body, by the rules of actors/motion.js. */
+  function move(a, wantX, wantZ, hands, dt) {
+    const m = a.m, G = gaitOf(a.id), hold = g.mayMove?.(a) ?? 1, want = Math.min(1, Math.hypot(wantX, wantZ)) * hold, off = want > 0.01 ? wrap(Math.atan2(wantX, wantZ) - a.yaw) : 0;
+    const near = (a.near = [...solids(a.x, a.z)]), floor = g.space.floor, under = support(floor(a.x, a.z), near, a.x, a.z, a.y), was = a.v, state = m.state;
+    const edge = (x, z) => !g.space.edge || g.space.edge(x, z), room = (x, z) => { const q = { x, z }; return edge(x, z) && !pushOut(q, a.r * 0.9, floor(x, z), solids(x, z)); };
+    const tame = Boolean(g.tame) || !g.freeOn, asked = jump && !tame; jump = false; // a chapter's fences are fences
+    if (asked && !m.air && !m.vault && m.state !== 'tumble' && g.pace >= 1 && want > 0.25) {
+      const o = overWhat(a, near, floor, room);
+      if (o) { vault(m, { x0: a.x, z0: a.z, x1: o.x, z1: o.z, y0: a.y, y1: o.y, top: o.top, v: Math.max(1.6, Math.min(3.4, a.v)) }); a.h.gesture('vault'); sound.play('step', { on: surfaceOf(a.x, a.z), run: true }); g.onMove?.('vault', a); }
+    }
+    const r = advance(m, { want, run: hands.run, sprint: hands.sprint, jump: asked && !m.vault, off, v: a.v, y: a.y, under, slow: g.pace, tame: tame || g.pace < 1 }, G, dt);
+    if (late(m)) leapLate(m, G);
+    const ox = a.x, oz = a.z;
+    if (m.vault || (state === 'vault' && m.state === 'land')) {
+      const q = m.vault, k = q ? Math.min(1, m.t / VAULT.time) : 1; if (q) { a.x = q.x0 + (q.x1 - q.x0) * k; a.z = q.z0 + (q.z1 - q.z0) * k; }
+      a.v = r.speed; a.turn = 0;
+    } else {
+      if (want > 0.01 && hold > 0) { const rate = clamp(off * G.turn, -G.turn, G.turn) * (m.air ? 0.35 : 1); a.turn = damp(a.turn, rate, 16, dt); a.yaw = wrap(a.yaw + (Math.abs(a.turn * dt) > Math.abs(off) ? off : a.turn * dt)); } else a.turn = damp(a.turn, 0, 12, dt);
+      a.v += clamp(r.speed - a.v, -r.brake * dt, r.push * dt); if (a.v < 0.02) a.v = 0;
+      p0.x = a.x + Math.sin(a.yaw) * a.v * dt; p0.z = a.z + Math.cos(a.yaw) * a.v * dt;
+      if (a.push) { p0.x += a.push.x * dt; p0.z += a.push.z * dt; const k = Math.exp(-6 * dt); a.push.x *= k; a.push.z *= k; if (Math.hypot(a.push.x, a.push.z) < 0.05) a.push = null; } // shoved by somebody
+      pushOut(p0, a.r, a.y, near);
+      const f = floor(p0.x, p0.z);
+      if (f - a.y > 0.75 || !edge(p0.x, p0.z)) { p0.x = ox; p0.z = oz; }
+      a.x = p0.x; a.z = p0.z;
+    }
+    a.y = r.y;
+    a.real = damp(a.real ?? 0, Math.min(Math.max(a.v, 0), Math.hypot(a.x - ox, a.z - oz) / Math.max(dt, 1e-4)), 18, dt);
+    for (const e of r.on) {
+      if (e.k === 'land') { sound.play('step', { on: surfaceOf(a.x, a.z), run: e.v > 3 }); if (e.v > 5) cam.shake(0.25); g.onMove?.('land', a, e.v); }
+      if (e.k === 'tumble') { a.h.gesture('tumble'); a.h.feel({ smile: 0.7, open: 0.3 }); sound.play('hit', { v: 2 }); cam.shake(0.8); g.onMove?.('tumble', a, e.v); }
+      if (e.k === 'up') a.h.feel({}); if (e.k === 'spent') g.onMove?.('spent', a);
+    }
+    if (m.state === 'jump' && state !== 'jump') { sound.play('step', { on: surfaceOf(a.x, a.z), run: true }); g.onMove?.('jump', a); }
+    a.h.forces = { air: m.air ? 1 : 0, vy: m.vy, squat: m.squat, push: (a.v - was) / Math.max(dt, 1e-3), bank: a.turn * a.v * (m.air ? 0 : 1), brisk: m.state === 'brisk' ? 1 : m.state === 'sprint' ? 0.6 : 0, guard: a.guard ?? 0 };
+    a.root.position.set(a.x, a.y, a.z); a.root.rotation.y = a.yaw;
+  }
   function stride(a, wantX, wantZ, speed, dt) {
+    if (a.m && (a.near || a.m.air || a.m.vault || a.h.state.forces)) calmBody(a); // led by a scene or by somebody's side: plain walking
     const want = Math.hypot(wantX, wantZ);
     const target = want > 0.01 ? speed * Math.min(1, want) : 0;
     if (want > 0.01) {
@@ -176,8 +221,8 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   }
   const surfaceOf = (x, z) => { if (g.indoors) return 'wood'; if (world.uSnow.value > 0.45) return 'snow'; return roadEdge(x, z) < 1.5 || Object.values(SITES).some((s) => Math.hypot(s.x - x, s.z - z) < s.r * 0.8) ? 'stone' : 'dirt'; };
   const groundUnder = (a) => {
-    if (g.indoors) return null;
-    const c = Math.cos(a.yaw), s = Math.sin(a.yaw), f = (lx, lz) => g.space.floor(a.x + lx * c + lz * s, a.z - lx * s + lz * c) - a.y;
+    if (g.indoors || a.m?.air) return null;
+    const c = Math.cos(a.yaw), s = Math.sin(a.yaw), f = (lx, lz) => { const x = a.x + lx * c + lz * s, z = a.z - lx * s + lz * c, h = g.space.floor(x, z); return (a.near ? support(h, a.near, x, z, a.y) : h) - a.y; };
     return (lx, lz) => clamp(f(lx, lz), -0.24, 0.24);
   };
 
@@ -190,7 +235,8 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   };
   g.walkTo = (id, site, lx, lz, o) => { const [x, z] = local(SITES[site], lx, lz); return g.walk(id, x, z, o); };
   g.face = (id, x, z, time = 0.5) => { const a = actors[id]; const yaw = Math.atan2(x - a.x, z - a.z); a.aim = { yaw, t: time }; return g.sleep(time); };
-  g.facing = (a, b) => { const p = g.pos(b); return g.face(a, p[0], p[1]); };
+  /** Two people turn to each other. When one is the player on foot, she or he stands for it: a second of running would leave the talk behind. Nor does the other walk on while talking. */
+  g.facing = async (a, b) => { if (actors[a]) actors[a].goal = null; const p = g.pos(b), free = (a === g.who || b === g.who) && g.me && !g.me.car ? g.hold() : null; try { return await g.face(a, p[0], p[1]); } finally { free?.(); } };
   function pursue(a, dt) {
     const q = a.goal, dx = q.x - a.x, dz = q.z - a.z, d = Math.hypot(dx, dz);
     q.t += dt;
@@ -358,11 +404,11 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   /** The body over the feet, and one footstep for each foot that lands. */
   const tread = (g.tread = (a, dt) => {
     a.h.update(dt, { speed: a.real ?? a.v, turn: a.turn, ground: groundUnder(a) });
-    if (a.kind === 'human' && (a.real ?? 0) > 0.4) { const n = Math.floor(a.h.state.phase * 2); if (n !== a.step) { a.step = n; if (a === g.me || g.dist(a.id, g.who) < 9) sound.play('step', { on: surfaceOf(a.x, a.z), run: a.v > 2.6 }); } }
+    if (a.kind === 'human' && (a.real ?? 0) > 0.4 && !a.m?.air && !a.m?.vault) { const n = Math.floor(a.h.state.phase * 2); if (n !== a.step) { a.step = n; if (a === g.me || g.dist(a.id, g.who) < 9) sound.play('step', { on: surfaceOf(a.x, a.z), run: a.v > 2.6 }); } }
   });
   // ── the frame ──
   const focus = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, eye: new Vector3(), lean: 0, pitch: 0, roll: 0, reverse: false };
-  const idleInput = { x: 0, y: 0, run: false, gas: 0, brake: 0, steer: 0, hand: false, lookX: 0, lookY: 0, zoom: 0 };
+  const idleInput = { x: 0, y: 0, run: false, sprint: false, block: false, gas: 0, brake: 0, steer: 0, hand: false, lookX: 0, lookY: 0, zoom: 0 };
   const v0 = new Vector3();
   // a car wedged between walls: she keeps trying and gets nowhere, so after a while it stands on the street again
   const wedge = { x: 0, z: 0, t: 0 };
@@ -386,7 +432,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   g.update = (dt) => {
     g.time += dt;
     world.uTime.value += dt;
-    const raw = controls.read(), hands = g.busy || g.paused ? { ...idleInput, lookX: g.busy ? 0 : raw.lookX, lookY: g.busy ? 0 : raw.lookY, zoom: raw.zoom } : raw;
+    const raw = (g.raw = controls.read()), hands = g.busy || g.paused ? { ...idleInput, lookX: g.busy ? 0 : raw.lookX, lookY: g.busy ? 0 : raw.lookY, zoom: raw.zoom } : raw;
     const me = g.me;
     for (const f of [...tickers]) f(dt);
     // people
@@ -410,11 +456,10 @@ export async function createCore({ stage, controls, sound, progress, settings, h
       if (a.goal) pursue(a, dt);
       else if (a === me && !g.busy && !g.paused) {
         const c = Math.cos(cam.state.yaw), s = Math.sin(cam.state.yaw);
-        const run = hands.run && g.pace >= 1, sp = (run ? (a.id === 'anji' ? 4.0 : 4.3) : a.id === 'anji' ? 1.5 : 1.6) * g.pace;
         const wx = -hands.x * c + hands.y * s, wz = hands.x * s + hands.y * c;
         if (wx || wz) a.aim = null;
-        stride(a, wx, wz, sp, dt);
-      } else if (by && !g.paused) keepBy(a, dt, by);
+        move(a, wx, wz, hands, dt);
+      } else if (by && !g.paused && !(g.talking?.has(a.id) && !actors[by.of]?.goal && g.dist(a.id, by.of) < 4.5)) keepBy(a, dt, by); // who is in a talk stands for it, unless the one she or he goes with walks on
       else stride(a, 0, 0, 0, dt);
       tread(a, dt);
     }
@@ -453,7 +498,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
         me.root.updateWorldMatrix(true, true);
         const inside = cam.state.mode === 'cockpit' && !cam.directed && cam.state.blend > 0.55, k = me.car.m.cabin(inside);
         if (k) { k.update(d, world.uNight.value); k.root.getWorldPosition(focus.eye); } else me.h.headBone.getWorldPosition(focus.eye).add(v0.set(Math.sin(d.yaw) * 0.25, 0.05, Math.cos(d.yaw) * 0.25));
-      } else Object.assign(focus, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, speed: me.v, eyeY: me.h.body?.eye ? me.h.body.eye - 0.2 : 1.5, reverse: false });
+      } else Object.assign(focus, { x: me.x, y: me.m?.air ? me.y - Math.max(0, me.y - (me.near ? support(g.space.floor(me.x, me.z), me.near, me.x, me.z, me.y) : me.y)) * 0.6 : me.y, z: me.z, yaw: me.yaw, speed: me.v, eyeY: me.h.body?.eye ? me.h.body.eye - 0.2 : 1.5, reverse: false });
     }
     cam.update(dt, { ...hands, lookX: raw.lookX * (g.paused ? 0 : 1), lookY: raw.lookY * (g.paused ? 0 : 1) }, focus);
     sky.update(g.paused ? 0 : dt, { x: focus.x + Math.sin(cam.state.yaw) * 9, y: focus.y, z: focus.z + Math.cos(cam.state.yaw) * 9 }, camera, stage.heightPx);
