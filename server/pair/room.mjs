@@ -9,7 +9,7 @@
  *          heard anything on it, for a line that died without a word.
  *   push   (subscription, { k }) → 'ok' | 'gone' | 'error': a kind, never words. One exception, `w`: the owner's own sentence
  *          to her about what waits for her
- *   present () → what waits for her, or null (docs/winter/PRESENT.md)
+ *   present () → what waits for the two of them, or null (docs/winter/PRESENT.md)
  *   settled() resolves when everything that was started (saving, knocking) is done
  *   owner  the owner's code, from the host's secret store
  */
@@ -545,8 +545,11 @@ export function createRoom({ store, conns, now = Date.now, push = async () => 'e
       const ip = `own ${net(from)}`;
       if (strikes(ip) >= LIMITS.tries) return { ok: false, why: 'wait' };
       if (owner.length < LIMITS.code || !same(await sha(word(code)), await sha(owner))) { strike(ip); return { ok: false, why: 'code' }; }
-      // what waits for her is said to her alone, in his words; it goes by her switch for updates, and a phone with an older game says only that there is one
-      if (k === 'present') { let l = null; try { l = await present(); } catch { /* as if there were none */ } return l ? { ok: true, wait: ['-', knock('anji', 'update', typeof l.words?.news === 'string' ? { w: l.words.news.slice(0, 200) } : {})] } : { ok: false, why: 'none' }; }
+      // what waits for both of them is said to each, in the owner's words: a good morning only where that device's own clock says morning. It goes by the switch for updates, and each device has its own answer
+      if (k === 'present') { let l = null; try { l = await present(); } catch { /* as if there were none */ } if (!l) return { ok: false, why: 'none' };
+        const to = (w) => { const d = S.devices[w]; if (!d) return 'unpaired'; if (!d.push) return 'nosub'; const h = d.prefs ? new Date(now() + d.prefs.tz * MIN).getUTCHours() : 0, t = (h >= 4 && h < 12 && l.words?.dawn) || l.words?.news; return knock(w, 'update', typeof t === 'string' ? { w: t.slice(0, 200) } : {}); };
+        return { ok: true, wait: [to('ryan'), to('anji')] };
+      }
       if (!['mission', 'story', 'season', 'update', 'system'].includes(k)) return { ok: false, why: 'kind' };
       return { ok: true, wait: [knock('ryan', k), knock('anji', k)] };
     },

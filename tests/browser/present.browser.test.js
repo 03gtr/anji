@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Her present, from the news of it to the film on her phone, on two devices: hers and his. What is in the box here is a page
+ * The present, from the news of it to the film on a phone, on two devices: hers and his, each on its own. What is in the box here is a page
  * and a film made for the test (tests/fixtures/present); the owner's own are played by scripts/winter/present-check.mjs.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -13,10 +13,12 @@ import { noPair, openPair } from './lib-pair.js';
 /** Playwright's WebKit is a private window: it forgets a store as soon as no page holds it, and plays no film out of memory. A real profile keeps it (measured, also over a restart). */
 const WK = process.env.PAIR_BROWSER === 'webkit';
 const X = await openPair(5311), PACK = `test-results/present-${process.pid}`;
-let A, R, list;
-const inside = () => A.p.frames().find((f) => /present\.html$/.test(f.url()));
+let A, R, D, list; // D: the device that is looked at now
+const inside = () => D.p.frames().find((f) => /present\.html(\?for=ryan)?$/.test(f.url()));
+/** What the news says, by the clock of the device it is on. */
+const news = (d) => d.ev(() => new Date().getHours()).then((h) => (h >= 4 && h < 12 ? list.words.dawn : list.words.news).replaceAll('\n', ''));
 const at = () => inside()?.evaluate(() => document.getElementById('present')?.dataset.at).catch(() => null);
-const until = async (want, ms = 20000) => { const seen = new Set(), end = Date.now() + ms; while (Date.now() < end) { const s = await at(); seen.add(s); if (s === want) return seen; await A.p.waitForTimeout(40); } throw new Error(`never ${want}, only ${[...seen]}; ${await inside()?.evaluate(() => { const v = document.querySelector('video'); return `${document.querySelector('.p-say').textContent} film ${v.currentTime}/${v.duration} ${v.error?.message ?? ''}`; })}`); };
+const until = async (want, ms = 20000) => { const seen = new Set(), end = Date.now() + ms; while (Date.now() < end) { const s = await at(); seen.add(s); if (s === want) return seen; await D.p.waitForTimeout(40); } throw new Error(`never ${want}, only ${[...seen]}; ${await inside()?.evaluate(() => { const v = document.querySelector('video'); return `${document.querySelector('.p-say').textContent} film ${v.currentTime}/${v.duration} ${v.error?.message ?? ''}`; })}`); };
 const free = (d) => d.ev(async () => { const g = window.__w.game; g.menu.close(); await g.free({ from: 'menu' }); g.time2(12, 'clear'); });
 const bench = async (d) => d.ev(() => { const g = window.__w.game, [x, z] = g.spot('garden', -5.4 + 0.77, 9.5); g.settle(x, z); g.put(g.who, x + 0.2, z + 0.2, 0); });
 const prompt = (d) => d.ev(() => (document.querySelector('.w-prompt').hidden ? '' : document.querySelector('.w-prompt span').textContent));
@@ -35,19 +37,32 @@ describe.skipIf(!X)('her present on the bench' + noPair(), () => {
   beforeAll(async () => {
     execFileSync(process.execPath, ['scripts/winter/present-pack.mjs', 'tests/fixtures/present/page.html', 'tests/fixtures/present/tone.mp4', 'tests/fixtures/present/words.json', PACK]); process.env.PRESENT_PACK = PACK; const store = packStore(PACK); ({ list } = store);
     await X.start(); X.host.give(store); [A, R] = await Promise.all([X.device('anji', { w: 390, h: 844, hasTouch: true, isMobile: true, keep: true, q: '&self=anji', acceptDownloads: true }), X.device('ryan', { w: 900, h: 560, keep: true, q: '&self=ryan' })]);
+    D = A;
   }, 180000);
   afterAll(async () => { delete process.env.PRESENT_PACK; await X?.stop(); }, 60000);
 
-  it('she is told, in the owner’s words, as she comes in; he is not, and has nothing on his bench', async () => {
-    await A.p.waitForSelector('.w-news'); expect(await A.p.textContent('.w-news')).toBe(list.words.news);
-    await free(R); await bench(R); await R.p.waitForTimeout(3500); expect(await R.p.$('.w-news')).toBe(null); expect(await prompt(R)).toBe('اگعد'); expect(await R.ev(() => [window.__w.game.present.told, sessionStorage.getItem('secret-garden:present')])).toEqual([0, null]);
+  it('both are told, in the owner’s words, as they come in; both have a line for it in the menu and the box on the bench', async () => {
+    for (const d of [A, R]) { await d.p.waitForSelector('.w-menu [data-m="gift"].is-new'); await d.until(() => window.__w.game.present.told === 1); }
+    const box = await A.p.waitForSelector('.w-news'); expect(await box.textContent()).toBe(await news(A)); expect(await A.p.evaluate(() => { const r = document.querySelector('.w-news').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })).toBe(true);
+    for (const [w, h] of [[844, 390], [390, 844]]) { await A.p.setViewportSize({ width: w, height: h }); await A.ev(() => window.__w.game.present.tell()); await A.p.waitForTimeout(900); expect(await A.p.evaluate(() => { const a = document.querySelector('.w-news').getBoundingClientRect(); return [a.left >= 0 && a.right <= innerWidth && a.top >= 0 && a.bottom <= innerHeight, [...document.querySelectorAll('.w-mi')].some((e) => { const b = e.getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; })]; }), `${w}x${h}`).toEqual([true, false]); } // whole, and over no line of the menu
+    await free(R); await bench(R); await R.until(() => document.querySelector('.w-prompt span').textContent === 'افتح الهدية' && !document.querySelector('.w-prompt').hidden); expect(await R.ev(() => window.__w.game.present.told)).toBe(1); // not a second time in the village
   }, 60000);
 
   it('a touch on the news puts a mark on the garden that is there, with its way', async () => {
-    await free(A); await A.ev(() => { const g = window.__w.game, [x, z] = g.SITES.church.gate; g.settle(x, z); g.put('anji', x, z, 0); }); await A.p.waitForSelector('.w-news:not(.is-out)'); await A.p.click('.w-news'); const goal = await A.ev(() => { const g = window.__w.game, a = g.way?.at; return [document.querySelector('.w-goal b').textContent, a?.[0] === g.SITES.garden.gate[0]]; }); expect(goal).toEqual([list.words.mark, true]);
+    await free(A); await A.ev(() => { const g = window.__w.game, [x, z] = g.SITES.church.gate; g.settle(x, z); g.put('anji', x, z, 0); g.present.tell(); }); await A.p.click('.w-news:not(.is-out)'); const goal = await A.ev(() => { const g = window.__w.game, a = g.way?.at; return [document.querySelector('.w-goal b').textContent, a?.[0] === g.SITES.garden.gate[0]]; }); expect(goal).toEqual([list.words.mark, true]);
   }, 60000);
 
   let back = 0;
+  it('he opens the same one by himself, from the menu, with everything in it: seen again, and kept; what she has of it is as it was', async () => {
+    D = R; try {
+      const hers = await A.ev(() => sessionStorage.getItem('secret-garden:present')); await R.ev(() => window.__w.game.menu.open()); await R.p.click('.w-menu [data-m="gift"]'); await until('ready'); expect(await inside().evaluate(() => document.querySelector('.p-say').textContent)).toBe('المس الهدية وافتحها');
+      const s = await through(() => inside().click('.p-gift', { force: true })); expect([s.scene, s.press, s.ended, s.muted, s.film[0] < 0.3]).toEqual(['done', 0, true, false, true]); expect(await inside().locator('.p-end .p-b:visible').allTextContents()).toEqual(['تحميل الفيديو على تلفونك', 'إعادة مشاهدة الهدية']);
+      const [d] = await Promise.all([R.p.waitForEvent('download'), inside().click('[data-p="save"]')]); expect(createHash('sha256').update(readFileSync(await d.path())).digest('hex')).toBe(list.film.sha); expect((await through(() => inside().click('[data-p="replay"]'))).ended).toBe(true);
+      await inside().click('[data-p="leave"]'); await R.until(() => !document.querySelector('.w-presentf') && window.__w.game.inMenu && !window.__w.game.covered && document.querySelector('.w-menu [data-m="gift"]')); expect(JSON.parse(await R.ev(() => sessionStorage.getItem('secret-garden:present:ryan')))).toMatchObject({ opened: 2, seen: 2, heard: 1 }); expect(await R.ev(() => sessionStorage.getItem('secret-garden:present'))).toBe(null);
+      expect(await A.ev(() => sessionStorage.getItem('secret-garden:present'))).toBe(hers); expect(await A.ev(() => window.__w.game.present.there)).toBe(true);
+      await free(R); await R.ev(() => window.__w.game.menu.pause()); await R.p.click('[data-p="gift"]'); await until('ready'); await inside().click('[data-p="leave"]'); await R.until(() => { const g = window.__w.game; return !document.querySelector('.w-presentf') && g.freeOn && !g.paused && !g.covered && !g.busy; }); // and from the village, wherever he is
+    } finally { D = A; }
+  }, 120000);
   it('the box opens at her touch: the page, then the film whole and aloud from its beginning, nothing to press; then two choices', async () => {
     await go(); await until('ready'); expect(await A.ev(() => [window.__w.game.sound.on, window.__w.game.covered])).toEqual([false, true]); // the game is silent and is not drawn
     back = await A.ev(() => history.length); const s = await through(() => inside().click('.p-gift', { force: true })); expect(s.scene).toBe('done'); expect(s.press).toBe(0); expect(s.ended).toBe(true); expect(s.muted).toBe(false);

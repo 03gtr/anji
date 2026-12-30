@@ -16,8 +16,8 @@ creator, Ryan, disappeared, and why the garden seems to know her.
   in the player's browser; backups are files she exports herself. The game makes
   no network calls, with two exceptions, both to one small server of its own: two
   paired devices can share the 3D winter through a private room
-  (`docs/winter/TOGETHER.md`), and Anji's device asks there whether something waits
-  for her on the garden's bench, saying nothing about her (`docs/winter/PRESENT.md`).
+  (`docs/winter/TOGETHER.md`), and a device of one of the two asks there whether something
+  waits on the garden's bench, saying nothing about who asks (`docs/winter/PRESENT.md`).
   The address is in `pair.config.json`; with that file empty neither is offered.
 - Vanilla JavaScript modules + Vite. No game engine, no runtime dependencies
   except a bundled font.

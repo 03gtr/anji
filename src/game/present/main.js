@@ -1,5 +1,5 @@
 /**
- * Her present, once she has opened the box on the bench (winter/play/present.js puts this page over the game): the box
+ * The present, once she or he has opened the box on the bench (winter/play/present.js puts this page over the game): the box
  * opens, the owner's page plays to its end, his words stand beside the picture it ends with, then the owner's film plays with
  * its own sound, and only when the film has ended is she asked anything. A page of its own, so that nothing here touches the
  * game and its strict policy stays as it is. Files and words come from the pairing server (server/pair/present.mjs); opened by
@@ -24,6 +24,10 @@ const tell = (what, more) => { if (parent !== window) parent.postMessage({ prese
 const SERVER = typeof __PAIR__ === 'undefined' ? '' : __PAIR__.server, OWN = typeof __PRESENT__ !== 'undefined' && __PRESENT__;
 const AT = OWN || !SERVER ? new URL('../present/', BASE).href : SERVER.replace(/^ws/, 'http').replace(/room$/, 'present/'), loader = createLoader({ base: BASE, at: AT });
 async function meet() { LIST = await loader.list(); if (!LIST) throw Object.assign(new Error('nothing waits'), { why: 'gone' }); }
+/** It is the same present for both of them, and only what is said about the buttons turns to him. */
+const HIM = new URLSearchParams(location.search).get('for') === 'ryan';
+const HIS = [['جرّبي', 'جرّب'], ['تفتحين', 'تفتح'], ['تلگينه', 'تلگاه'], ['اخترتي', 'اخترت'], ['تگدرين تحاولين', 'تگدر تحاول'], ['افتحيها', 'افتحها'], ['افتحي', 'افتح'], ['المسي', 'المس'], ['احفظيه', 'احفظه'], ['لگيتيه', 'لگيته'], ['تلفونج', 'تلفونك']];
+const to_ = (t) => (HIM ? HIS.reduce((s, [her, his]) => s.replaceAll(her, his), t) : t);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const NUM = new Intl.NumberFormat('ar-IQ', { useGrouping: false });
 const SAID = {
@@ -31,8 +35,10 @@ const SAID = {
   began: `بدا التحميل. تلگينه بالتنزيلات باسم ${FILE}.`, shared: 'انفتحت المشاركة. إذا اخترتي «حفظ الفيديو» تلگينه بالصور.', left: 'ما انحفظ شي. تگدرين تحاولين مرة ثانية.',
 };
 
+for (const k of Object.keys(SAID)) SAID[k] = to_(SAID[k]);
+
 const root = document.getElementById('present');
-root.innerHTML = `
+root.innerHTML = to_(`
   <iframe class="p-scene" title="هدية أنجي"></iframe>
   <video class="p-film" playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback controlslist="nodownload noplaybackrate nofullscreen noremoteplayback" aria-label="فيديو الهدية"></video>
   <pre class="p-code" dir="ltr" aria-hidden="true"></pre>
@@ -52,7 +58,7 @@ root.innerHTML = `
   <button type="button" class="p-wait" data-p="go" hidden>المسي الشاشة ويكمّل</button>
   <section class="p-end" hidden><p class="p-said" role="status" aria-live="polite"></p><button type="button" class="p-b p-more" data-p="other" hidden>ما لگيتيه؟ احفظيه بطريقة ثانية</button>
     <button type="button" class="p-b is-main" data-p="save">تحميل الفيديو على تلفونج</button><button type="button" class="p-b" data-p="replay">إعادة مشاهدة الهدية</button></section>
-  <button type="button" class="p-x" data-p="leave" aria-label="رجوع للحديقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>`;
+  <button type="button" class="p-x" data-p="leave" aria-label="رجوع للحديقة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>`);
 const $ = (q) => root.querySelector(q);
 const frame = $('.p-scene'), film = $('.p-film'), gift = $('.p-gift'), say = $('.p-say'), small = $('.p-small'), bar = $('.p-bar i'), end = $('.p-end'), said = $('.p-said'), wait = $('.p-wait'), words = $('.p-words');
 let state = 'load', file = null, url = '', turn = 0, awake = null, trying = false, broken = false, mended = 0, no = 0, saving = false;
@@ -71,7 +77,7 @@ function takes(src) {
     film.addEventListener('loadedmetadata', yes); film.addEventListener('error', no); film.src = src; film.load();
   });
 }
-function dumb() { turn++; to('load'); gift.disabled = true; say.textContent = 'الفيديو ما اشتغل على هالمتصفح. جرّبي تفتحين اللعبة بـChrome أو Safari.'; small.textContent = ''; $('[data-p="again"]').hidden = false; tell('trouble'); }
+function dumb() { turn++; to('load'); gift.disabled = true; say.textContent = to_('الفيديو ما اشتغل على هالمتصفح. جرّبي تفتحين اللعبة بـChrome أو Safari.'); small.textContent = ''; $('[data-p="again"]').hidden = false; tell('trouble'); }
 /** The same film out of the store it is kept in, by way of the offline worker; null where there is none to ask. */
 const fromStore = () => (navigator.serviceWorker?.controller || import.meta.env.DEV ? `${BASE}${nameOf('film', LIST.film)}&size=${LIST.film.size}&piece=${LIST.film.piece}` : null);
 /** And as the server plays it, for a browser that will do neither: that one needs the line. */
@@ -85,7 +91,7 @@ async function load() {
     const b = await loader.bring('film', LIST.film, { on: (k) => { bar.style.width = `${k * 100}%`; small.textContent = `${NUM.format(Math.floor(k * 100))}٪`; } });
     file = new File([b], FILE, { type: 'video/mp4' }); url = URL.createObjectURL(file);
     mended = 0; if (!(await first([url, fromStore(), fromServer()]))) return dumb();
-    to('ready'); gift.disabled = false; say.textContent = 'المسي الهدية وافتحيها'; small.textContent = 'علّي صوت التلفون'; gift.focus({ preventScroll: true });
+    to('ready'); gift.disabled = false; say.textContent = to_('المسي الهدية وافتحيها'); small.textContent = 'علّي صوت التلفون'; gift.focus({ preventScroll: true });
   } catch (e) { say.textContent = SAID[e.why] ?? SAID.line; small.textContent = ''; $('[data-p="again"]').hidden = false; tell('trouble'); }
 }
 
@@ -179,4 +185,4 @@ root.addEventListener('click', async (e) => {
   if (p === 'other') { const r = shares(file) ? await byShare(file) : 'refused'; saving = false; if (r === 'refused') open(fromStore() ?? url, '_blank'); else said.textContent = SAID[r]; }
 });
 addEventListener('keydown', (e) => { document.documentElement.classList.add('has-keys'); if (e.key === 'Escape' && !$('.p-x').hidden) tell('leave'); });
-if (parent === window) root.remove(); else if (new URLSearchParams(location.search).has('list')) { root.remove(); loader.list().then((l) => tell('list', { about: l && { id: l.film.sha.slice(0, 12), news: l.words.news, mark: l.words.mark } })).catch(() => tell('list', { about: undefined })); } else if (new URLSearchParams(location.search).has('fetch')) { root.remove(); const quit = new AbortController(), signal = quit.signal; addEventListener('present-stop', () => quit.abort()); meet().then(async () => { await loader.bring('scene', LIST.scene, { signal }); await loader.bring('film', LIST.film, { signal }); tell('here'); }).catch(() => {}); } else load();
+if (parent === window) root.remove(); else if (new URLSearchParams(location.search).has('list')) { root.remove(); loader.list().then((l) => tell('list', { about: l && { id: l.film.sha.slice(0, 12), news: l.words.news, mark: l.words.mark, dawn: l.words.dawn } })).catch(() => tell('list', { about: undefined })); } else if (new URLSearchParams(location.search).has('fetch')) { root.remove(); const quit = new AbortController(), signal = quit.signal; addEventListener('present-stop', () => quit.abort()); meet().then(async () => { await loader.bring('scene', LIST.scene, { signal }); await loader.bring('film', LIST.film, { signal }); tell('here'); }).catch(() => {}); } else load();

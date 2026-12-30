@@ -85,6 +85,7 @@ export function addMenu(g) {
       const was = menuEl; menuEl = null; was?.remove();
       const w = g.w, n = due(), has = g.progress.started && (w.done.length > 0 || w.scene || w.free), bad = g.progress.problem;
       menuEl = h(`<div class="w-menu" data-keys><h1>الشتاء اللي ما نسيناه</h1><p>حكاية من الحديقة السرّية</p>${iam()}<nav>
+        ${g.present?.there ? `<button type="button" class="w-mi is-gift${g.present.state.heard ? '' : ' is-new'}" data-m="gift">الهدية<small>إلكم اثنينكم، أي وقت</small></button>` : ''}
         ${has ? `<button type="button" class="w-mi" data-m="continue">كمّل<small>${esc(n ? `${half() ? 'من نص الفصل: ' : ''}${g.self ? n.title : 'فصلك الجاي'}` : 'القرية بالعيد')}</small></button>` : ''}
         <button type="button" class="w-mi" data-m="new">بداية جديدة</button><button type="button" class="w-mi" data-m="explore">تجوّل بالقرية</button>
         ${g.duo ? '<button type="button" class="w-mi" data-m="duo">حديقة أنجي<small>إلكم اثنينكم</small></button>' : ''}<button type="button" class="w-mi" data-m="journal">دفتر الحچاية</button><button type="button" class="w-mi" data-m="memories">ذكريات</button><button type="button" class="w-mi" data-m="settings">إعدادات</button><button type="button" class="w-mi" data-m="exit">رجوع لأول شاشة</button></nav>
@@ -93,7 +94,7 @@ export function addMenu(g) {
       said(menuEl); hud.el.append(menuEl);
       menuEl.addEventListener('click', (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (m) (sound.play('click'), act(m)); });
       menuEl.addEventListener('keydown', (e) => { const l = [...menuEl.querySelectorAll('.w-mi')], i = l.indexOf(document.activeElement); if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); l[(i + (e.code === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus(); } });
-      if (!hud.sheets.childElementCount && !hud.el.querySelector('.w-device')) menuEl.querySelector('.w-mi').focus({ preventScroll: true });
+      if (!hud.sheets.childElementCount && !hud.el.querySelector('.w-device')) menuEl.querySelector('.w-mi:not(.is-gift)').focus({ preventScroll: true });
     },
     close() { if (!menuEl) return; menuEl.remove(); menuEl = null; orbit?.(); orbit = null; free?.(); free = null; g.inMenu = false; hud.visible(true); },
     pause() {
@@ -102,7 +103,7 @@ export function addMenu(g) {
       const s = openSheet(g, `<div class="w-page w-pause"><div class="w-head"><h2>${name ? esc(name) : dream ? 'حلم' : 'وقفة'}</h2>${iam()}</div>${dream ? '' : now()}<nav class="w-pnav">
         <button type="button" class="w-b is-main" data-p="go" data-first>كمّل</button>
         ${dream ? '<button type="button" class="w-b" data-p="wake">اصحي من الحلم</button>' : free && g.duo?.on ? `<button type="button" class="w-b" data-p="duo">حديقة أنجي</button><button type="button" class="w-b" data-p="alone">ارجع لعالمي وحدي</button><button type="button" class="w-b" data-p="photo">كاميرا</button>` : free ? `${g.duo ? '<button type="button" class="w-b" data-p="duo">حديقة أنجي: إلكم اثنينكم</button>' : ''}<button type="button" class="w-b" data-p="with">${g.together ? `كل واحد لدربه` : 'امشوا سوة'}</button>${g.who === 'anji' ? `<button type="button" class="w-b" data-p="phone">التلفون</button>${g.together ? '' : '<button type="button" class="w-b" data-p="ring">دگ على ريان</button>'}` : `<button type="button" class="w-b" data-p="ring">دگ على أنجي</button>`}${g.car ? '' : `<button type="button" class="w-b" data-p="rest">${g.who === 'anji' ? 'ارجعي للبيت وارتاحي' : 'ارجع للبيت وارتاح'}</button>`}<button type="button" class="w-b" data-p="photo">كاميرا</button><button type="button" class="w-b" data-p="garage">الكراج</button><button type="button" class="w-b" data-p="paint">لون السيارات</button><button type="button" class="w-b" data-p="sky">الوقت والجو</button><button type="button" class="w-b" data-p="home">ارجع لبيت الحديقة</button>${g.story.next() && !g.story.next().manual ? '<button type="button" class="w-b" data-p="story">كمّل الحچاية</button>' : ''}` : `${g.duo?.link.bound() && !dream ? `<button type="button" class="w-b" data-p="duo">رسايل ${g.names(g.duo.link.role === 'anji' ? 'ryan' : 'anji')}</button>` : ''}${g.duo?.leads?.() ? '' : `<button type="button" class="w-b" data-p="again">${act2 ? 'وگّف النشاط' : 'عيد المشهد من البداية'}</button>`}${act2 ? '' : '<button type="button" class="w-b" data-p="free">اطلع من المشهد وتجوّل</button>'}`}
-        <button type="button" class="w-b" data-p="journal">الدفتر</button><button type="button" class="w-b" data-p="map">الخريطة</button><button type="button" class="w-b" data-p="real">خريطة القوش الحقيقية (GPS)</button><button type="button" class="w-b" data-p="settings">الإعدادات</button><button type="button" class="w-b" data-p="save">احفظ</button><button type="button" class="w-b" data-p="menu">القائمة الرئيسية</button></nav>
+        ${free && g.present?.there ? '<button type="button" class="w-b is-gift" data-p="gift">الهدية</button>' : ''}<button type="button" class="w-b" data-p="journal">الدفتر</button><button type="button" class="w-b" data-p="map">الخريطة</button><button type="button" class="w-b" data-p="real">خريطة القوش الحقيقية (GPS)</button><button type="button" class="w-b" data-p="settings">الإعدادات</button><button type="button" class="w-b" data-p="save">احفظ</button><button type="button" class="w-b" data-p="menu">القائمة الرئيسية</button></nav>
         <div class="w-keys">${hud.el.classList.contains('is-touch') ? (g.who === 'anji' ? 'العصا للمشي والستيرن. اضغطي «ركض» مطوّل تركضين، وارفعي إصبعچ توگفين. اسحبي الشاشة تباوعين. قرّبي وبعّدي بإصبعين.' : 'العصا للمشي والستيرن. اضغط «ركض» مطوّل تركض، وارفع إصبعك توگف. اسحب الشاشة تباوع. قرّب وبعّد بإصبعين.') : `WASD حركة · Shift ركض (ضغطتين: أسرع) · E تفاعل · الماوس تباوع · ${Object.entries(DOES).map(([a, t]) => `${keyName(settings.get().keys[a] ?? ACTIONS[a])} ${t}`).join(' · ')} · V كاميرا · بالسيارة: H أضوية، Space هاندبريك · Q نداء الكلاب · B تلفون · M خريطة · J دفتر · P صورة · T مساعدة · R رجّع الكاميرا`}${g.duo && !hud.el.classList.contains('is-touch') ? ' · N إحنا · G ثلج' : ''}</div></div>`, { title: 'وقفة' }); said(s.el);
       s.el.addEventListener('click', async (e) => {
         const p = e.target.closest('[data-p]')?.dataset.p;
@@ -112,6 +113,7 @@ export function addMenu(g) {
         if (p === 'save') return void g.save({ loud: true });
         if (p === 'paint') return M.paint(); if (p === 'sky') return M.sky();
         s.close();
+        if (p === 'gift') return g.present.look();
         if (p === 'duo') g.duo.open(); if (p === 'alone') g.duo.leave(); if (p === 'real') g.realMap();
         if (p === 'garage') { if (g.garage.open) g.garage.exit(); else if (!g.indoors && g.dist(g.who, 'garden') < 45) g.garage.enter(); else if (!g.indoors) { g.way = { name: 'الكراج يم بيت الحديقة', at: g.spot('garden', 13, 8) }; g.freeGoal(); hud.toast('الكراج يم بيت الحديقة. صارت علامة.', '', 2600); } else hud.toast('اطلعوا من البيت أول.', 'hint', 2000); }
         if (p === 'wake') g.dreams.wake(); if (p === 'phone') g.phone.open(); if (p === 'ring') g.phone.call(); if (p === 'rest') g.rest('home');
@@ -224,7 +226,7 @@ export function addMenu(g) {
   });
   const closeAll = () => { for (let i = 0; i < 6 && hud.sheets.lastElementChild; i++) hud.sheets.lastElementChild.querySelector('[data-x], [data-p="go"]')?.click(); };
   async function act(m) {
-    if (m === 'exit') return g.exit(); if (m === 'duo') return g.duo.open();
+    if (m === 'exit') return g.exit(); if (m === 'duo') return g.duo.open(); if (m === 'gift') return g.present.look();
     if (m === 'journal' || m === 'memories') { await g.first.ask(); return g.self && !g.dead ? M.journal('story') : undefined; } /* the book is one person's: theirs, not whoever's */ if (m === 'settings') return M.settings();
     // every way into the village and the story: who plays here, and what this device may do, once and before it
     if (g.first.needed()) { await g.first.show(); if (g.dead || !menuEl || !g.self) return; }
