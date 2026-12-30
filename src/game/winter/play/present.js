@@ -1,11 +1,11 @@
 /**
- * What waits for her on the bench by the garden's path. The game knows only a box: that it stands there, that she was told of
- * it, and that she opened it. What is in it, and every word about it, comes from the pairing server (server/pair/present.mjs),
+ * What waits on the bench by the garden's path, for both of them: each on their own device, whenever they like, whether the
+ * other is there or not. The game knows only a box: that it stands there, that somebody was told of it, and opened it. What is in it, and every word about it, comes from the pairing server (server/pair/present.mjs),
  * by way of the page that shows it (src/game/present/main.js): neither is in this repository or on the public site. No link and
- * no pairing is needed for it, only that this device is Anji's. Where the server says that nothing waits, there is no box.
+ * no pairing is needed for it, only that this device is one of theirs. Where the server says that nothing waits, there is no box.
  *
  * It is in the open village, never inside a chapter. It is not part of the story or of her progress: what is remembered lies
- * under a key of its own and in no save, and the box stays for good.
+ * under a key of its own for each person and in no save, and the box stays for good.
  */
 import { h, esc } from '../../ui/dom.js';
 import { openSheet } from '../ui/papers.js';
@@ -13,15 +13,19 @@ import { BENCH } from '../story/kit.js';
 import { K, col } from '../world/batch.js';
 
 export const P_KEY = 'secret-garden:present';
+/** What one of them has seen says nothing about the other, also where both played on one device. Hers is the key it always was. */
+export const keyOf = (who) => (who === 'ryan' ? `${P_KEY}:ryan` : P_KEY);
+/** Morning by this device's own clock: nobody is wished a good morning at night. */
+export const isDawn = (d = new Date()) => d.getHours() >= 4 && d.getHours() < 12;
 const PAGE = () => new URL(`${import.meta.env.BASE_URL}present.html`, location.href).href;
 const [SITE, BX, BZ, BY] = BENCH.path, SEAT = 0.46;
 
-/** { opened: how often, seen: how often to its end, heard: she touched the news, about: what is told of it }. Anything else in there is somebody's mistake and counts as nothing. */
+/** { opened: how often, seen: how often to its end, heard: the news was touched, about: what is told of it }. Anything else in there is somebody's mistake and counts as nothing. */
 export function cleanPresent(raw) {
   const n = (v) => (Number.isInteger(v) && v > 0 ? Math.min(v, 1e6) : 0), o = raw && typeof raw === 'object' ? raw : {}, about = cleanAbout(o.about);
   return { opened: n(o.opened), seen: n(o.seen), heard: n(o.heard), ...(about ? { about } : {}) };
 }
-export const cleanAbout = (a) => (a && /^[0-9a-f]{12}$/.test(a.id ?? '') && typeof a.news === 'string' && a.news ? { id: a.id, news: a.news.slice(0, 200), mark: typeof a.mark === 'string' ? a.mark.slice(0, 60) : '' } : null);
+export const cleanAbout = (a) => (a && /^[0-9a-f]{12}$/.test(a.id ?? '') && typeof a.news === 'string' && a.news ? { id: a.id, news: a.news.slice(0, 200), mark: typeof a.mark === 'string' ? a.mark.slice(0, 60) : '', ...(typeof a.dawn === 'string' && a.dawn ? { dawn: a.dawn.slice(0, 200) } : {}) } : null);
 
 const NIGHT = col('#1b2d6e'), LID = col('#2a429a'), GOLD = col('#e0b64f'), ROSE = [col('#2d57c4'), col('#5c84e8'), col('#8fb0ff')], WARM = col('#ffe2a0');
 /** The box: midnight blue, gold ribbon, a blue rose on it, and small lights in the snow round it. lit 0…1 */
@@ -38,16 +42,20 @@ const box = (b, f) => {
 const spark = (b, f) => b.ball(f.x, f.y, f.z, 0.013, 0.02, 0.013, WARM, K.bulb, { seg: 5, lump: 0, r: 0.4 });
 
 export function addPresent(g) {
-  const { hud, sound } = g, hers = () => Boolean(st.about) && g.self === 'anji' && g.who === 'anji';
+  const { hud, sound } = g, known = () => g.self === 'anji' || g.self === 'ryan', there = () => Boolean(st.about) && known();
   const store = () => g.storage ?? globalThis.localStorage; // the published game hands none over; a browser may refuse even the asking
-  const read = () => { try { return cleanPresent(JSON.parse(store().getItem(P_KEY) || 'null')); } catch { return cleanPresent(null); } };
-  let st = read(), props = [], ahead = null, sheet = null, note = null, told = 0, standing = false, brought = '';
-  const put = (o) => { st = { ...st, ...o }; if (!st.about) delete st.about; try { store().setItem(P_KEY, JSON.stringify(st)); } catch { /* it is there all the same */ } };
-  const count = (k) => put({ [k]: Math.max(st[k], read()[k]) + 1 });
+  const read = () => { try { return cleanPresent(JSON.parse(store().getItem(keyOf(whose)) || 'null')); } catch { return cleanPresent(null); } };
+  let whose = g.self, st = read(), props = [], ahead = null, sheet = null, note = null, told = 0, shown = false, standing = false, brought = '';
+  const put = (o) => { st = { ...st, ...o }; if (!st.about) delete st.about; try { store().setItem(keyOf(whose), JSON.stringify(st)); } catch { /* it is there all the same */ } };
+  const count = (k) => put({ [k]: Math.max(st[k], read()[k]) + 1, heard: Math.max(st.heard, 1) }); // who has opened it needs no telling
   const [px, pz] = g.spot(SITE, BX + 0.02, BZ), yaw = g.SITES[SITE].yaw + BY, front = (d) => [px + Math.sin(yaw) * d, pz + Math.cos(yaw) * d];
 
   // ── is there something? The page that may ask the server is asked, unseen, once each time she comes in; and again a few times where there was no line ──
   let asking = null, tried = 0, askT = 0.5;
+  /** The device was given to the other one: what counts now is what that one has seen. */
+  function turn() {
+    whose = g.self; st = read(); tried = 0; askT = 0.5; shown = false; waitT = 1.4; asking?.remove(); asking = null; note?.remove(); if (!there()) clear(); g.menu?.draw?.();
+  }
   function ask() {
     if (asking) return; asking = page('w-ahead', '?list'); asking.tabIndex = -1; asking.setAttribute('aria-hidden', 'true'); tried++; askT = 45;
     g.el.append(asking);
@@ -57,34 +65,37 @@ export function addPresent(g) {
     if (!asking || !e.source || e.source !== asking.contentWindow || e.origin !== location.origin || e.data?.present !== 'list') return;
     asking.remove(); asking = null; if (e.data.about === undefined) return; // no line: what this device was told last time stays true
     const about = cleanAbout(e.data.about); tried = Infinity;
-    if (JSON.stringify(about) !== JSON.stringify(st.about ?? null)) { if (!about) clear(); put({ about, ...(about?.id !== st.about?.id ? { opened: 0, seen: 0, heard: 0 } : {}) }); } // another one is news again
+    const was = st.about ?? null; if (JSON.stringify(about) === JSON.stringify(was)) return;
+    if (!about) clear();
+    put({ about, ...(about?.id !== was?.id ? { opened: 0, seen: 0, heard: 0 } : { heard: 0 }) }); // another one is news again, and so are other words about this one
+    if (!about !== !was) g.menu?.draw?.(); // the menu has a line for it
   }
-  g.each((dt) => { if (tried < 6 && !asking && g.self === 'anji' && !sheet && (askT -= dt) <= 0) ask(); else if (asking && (askT -= dt) <= 0) { asking.remove(); asking = null; askT = 1; } });
+  g.each((dt) => { if (g.self !== whose && !sheet) turn(); if (tried < 6 && !asking && known() && !sheet && (askT -= dt) <= 0) ask(); else if (asking && (askT -= dt) <= 0) { asking.remove(); asking = null; askT = 1; } });
   /** Everything the page over the game needs from the browser, and nothing else. */
   const page = (cls, q = '') => { const f = h(`<iframe class="${cls}" title="هدية أنجي" allow="autoplay; web-share; screen-wake-lock"></iframe>`); f.src = PAGE() + q; return f; };
 
-  // ── it is told once when she comes in, and once more in the village, until she has opened it ──
-  function tellHer() {
-    note?.remove(); told++;
-    note = h(`<button type="button" class="w-news" aria-live="polite">${esc(st.about.news)}</button>`);
+  // ── it is told once each time somebody comes in, until they touched it or opened the box ──
+  function tell() {
+    note?.remove(); told++; shown = true;
+    const dawn = Boolean(st.about.dawn) && isDawn(), [first, ...rest] = (dawn ? st.about.dawn : st.about.news).split('\n');
+    note = h(`<button type="button" class="w-news${dawn ? ' is-dawn' : ''}" aria-live="polite"><b>${esc(first)}</b>${rest.map((t) => `<span>${esc(t)}</span>`).join('')}</button>`);
     hud.el.append(note); sound.play('pick');
     const mine = note, away = () => { mine.classList.add('is-out'); setTimeout(() => mine.remove(), 450); };
-    const t = setTimeout(away, 14000);
-    mine.addEventListener('click', () => { clearTimeout(t); away(); if (!g.freeOn || !hers()) return; put({ heard: 1 }); if (!(g.duo?.on && g.duo.goal()) && g.dist(g.who, g.SITES[SITE].gate) > 16) { g.way = { name: st.about.mark || 'مقعد الحديقة', at: g.SITES[SITE].gate }; g.freeGoal(); } }); // the mark she can also set on the map by hand
+    const t = setTimeout(away, 20000);
+    mine.addEventListener('click', () => { clearTimeout(t); away(); if (!there() || sheet) return; put({ heard: 1 }); if (g.inMenu) return look(); if (!g.freeOn) return hud.toast?.('الهدية بالقائمة الرئيسية، وعلى مقعد الحديقة.', '', 3600); if (!(g.duo?.on && g.duo.goal()) && g.dist(g.who, g.SITES[SITE].gate) > 16) { g.way = { name: st.about.mark || 'مقعد الحديقة', at: g.SITES[SITE].gate }; g.freeGoal(); } }); // the mark she can also set on the map by hand
   }
-  let entered = false, inside = false, waitT = 1.4;
+  let waitT = 1.4;
   g.each((dt) => {
-    if (st.opened || st.heard || !hers() || sheet || hud.sheets.childElementCount || hud.el.querySelector('.w-device') || g.dreams?.on || g.asleep || g.cinema) return;
-    const free = g.freeOn && !g.busy;
-    if (!(free ? !inside : !entered && (g.inMenu || (g.running && !g.busy)))) return;
+    if (shown || st.heard || !there() || sheet || hud.sheets.childElementCount || hud.el.querySelector('.w-device') || g.dreams?.on || g.asleep || g.cinema) return;
+    if (!g.inMenu && (g.busy || !(g.freeOn || g.running))) return;
     if ((waitT -= dt) > 0) return;
-    waitT = 1.4; entered = true; if (free) inside = true; tellHer();
+    waitT = 1.4; tell();
   });
 
   // ── the bench ──
   function install(T) {
     standing = true;
-    T({ id: 'present', at: front(0.75), r: 1.7, lean: 0.25, when: hers, label: () => (st.opened ? 'افتحي الهدية مرة ثانية' : 'افتحي الهدية'), act: () => g.safe(open()) });
+    T({ id: 'present', at: front(0.75), r: 1.7, lean: 0.25, when: there, label: () => (st.opened ? ['افتح الهدية مرة ثانية', 'افتحي الهدية مرة ثانية'] : ['افتح الهدية', 'افتحي الهدية']), act: () => g.safe(open()) });
   }
   /** The box itself: as soon as it is known that there is one, which may be after she came into the village. */
   function stand() {
@@ -94,10 +105,10 @@ export function addPresent(g) {
   }
   const clear = () => { props.forEach((p) => p.remove()); props = []; };
   g.each((dt) => {
-    if (standing && !props.length && !g.covered && hers()) stand();
+    if (standing && !props.length && !g.covered && there()) stand();
     if (!props.length || g.covered) return;
     if (!g.calm()) for (const o of props) if (o.k !== undefined) { o.k = (o.k + dt * 0.16) % 1; const a = o.k * 7 + o.k * 40 % 3, r = 0.1 + 0.12 * o.k; o.mesh.position.set(px + Math.cos(a) * r, props[0].mesh.position.y + 0.3 + o.k * 0.75, pz + Math.sin(a) * r); o.mesh.scale.setScalar(Math.sin(o.k * Math.PI)); }
-    // she is on her way to it: what is in it is fetched meanwhile, into the store the page reads from
+    // somebody is on the way to it: what is in it is fetched meanwhile, into the store the page reads from
     if (!ahead && !sheet && !st.opened && brought !== st.about.id && g.freeOn && g.space.name === 'world' && g.dist(g.who, [px, pz]) < 45 && !navigator.connection?.saveData) { ahead = page('w-ahead', '?fetch'); ahead.tabIndex = -1; ahead.setAttribute('aria-hidden', 'true'); g.el.append(ahead); }
   });
 
@@ -116,9 +127,11 @@ export function addPresent(g) {
       show();
     });
   }
+  /** Straight from the menu: at any time, without the way to the bench. */
+  function look() { if (sheet || !there()) return; note?.remove(); show(); }
   function show() {
     if (ahead) { const f = ahead; ahead = null; try { f.contentWindow.dispatchEvent(new f.contentWindow.Event('present-stop')); } catch { /* not there yet */ } setTimeout(() => f.remove(), 1500); } // what it has brought is kept, and the page goes on from there; it may finish the piece it is writing
-    const el = h('<div class="w-present"></div>'), f = page('w-presentf'); el.append(f);
+    const el = h('<div class="w-present"></div>'), f = page('w-presentf', g.self === 'ryan' ? '?for=ryan' : ''); el.append(f);
     const heard = (e) => {
       if (e.source !== f.contentWindow || e.origin !== location.origin) return;
       const k = e.data?.present;
@@ -133,5 +146,5 @@ export function addPresent(g) {
   globalThis.addEventListener?.('message', learn);
   const old = g.dispose;
   g.dispose = () => { globalThis.removeEventListener?.('message', learn); asking?.remove(); note?.remove(); ahead?.remove(); sheet?.close(); clear(); old(); };
-  g.present = { install, clear: () => { standing = false; clear(); }, open, count, tell: tellHer, get state() { return st; }, get told() { return told; }, /** Is it open over the game? */ get on() { return Boolean(sheet); }, at: [px, pz], front: front(0.75) };
+  g.present = { install, clear: () => { standing = false; clear(); }, open, look, count, tell, /** Is there one for whoever has this device? */ get there() { return there(); }, get state() { return st; }, get told() { return told; }, /** Is it open over the game? */ get on() { return Boolean(sheet); }, at: [px, pz], front: front(0.75) };
 }

@@ -26,6 +26,7 @@ const CSP = [
   "font-src 'self'",
   "script-src 'self'",
   "worker-src 'self'",
+  "frame-src 'self' blob:", // Safari counts a download out of the memory of a page in a frame as that frame going somewhere, and asks the page round it (docs/winter/PRESENT.md)
   "manifest-src 'self'",
   `connect-src ${PAIR.server ? new URL(PAIR.server).origin : "'none'"}`,
   "object-src 'none'",

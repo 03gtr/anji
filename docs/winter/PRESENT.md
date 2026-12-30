@@ -1,17 +1,18 @@
 # The present on the bench
 
-Something from the owner to Anji: a page of his, his words, and a film of his with its own song. She is told about it when she comes in, finds the box on the bench in the garden, opens it herself, and may keep the film or see it all again as often as she likes.
+Something from the owner to Anji, and for both of them to see: a page of his, his words, and a film of his with its own song. Each is told about it on their own device, opens it there, and may keep the film or see it all again as often as they like. Neither needs the other for it, and nothing one of them does with it changes anything for the other.
 
 **None of it is in this repository or on the public site.** The files and every word about them lie in `private/present/` on his computer (ignored by git) and in a store of the pairing server. `scripts/audit-private.mjs` fails a build that holds any of it.
 
-**It is not locked.** No link, no pairing and no password is needed, only a device that is Anji's; so the game's pages can always fetch it, and whoever finds the address and pretends to be one of them can as well. The owner decided this on 2026-12-29. What the server gives him instead is that he can take it away at any time: `node scripts/pair/present-put.mjs --take-away`. A phone that has all of it keeps it; on any other the box is gone the next time she comes in.
+**It is not locked.** No link, no pairing and no password is needed, only a device that is Anji's or Ryan's; so the game's pages can always fetch it, and whoever finds the address and pretends to be one of them can as well. The owner decided this on 2026-12-29. What the server gives him instead is that he can take it away at any time: `node scripts/pair/present-put.mjs --take-away`. A phone that has all of it keeps it; on any other the box is gone the next time somebody comes in.
 
 ## How it goes
 
 | Step | Where | What holds |
 |---|---|---|
-| is there one | `present.html?list`, unseen | asked once each time she comes in; with no line, what her phone was told last time stays true |
-| told | `src/game/winter/play/present.js` | only on a device that is Anji's, playing as Anji; not again once she touched the news in the village or opened the box |
+| is there one | `present.html?list`, unseen | asked once each time somebody comes in; with no line, what this device was told last time stays true |
+| told | `src/game/winter/play/present.js` | on her device and on his; once each time they come in, and not again once the news was touched or the box was opened. Between 4 and 12 by the device's own clock it is his good morning (`dawn` in `words.json`), at any other hour the same without the greeting (`news`). Other words are news again |
+| always there | the winter's menu, and the pause in the village | one line, for as long as there is a present |
 | found | the bench in the garden, open village | the garden's existing bench, door and prompt; a touch on the news marks the garden's gate |
 | opened | `present.html`, `src/game/present/main.js` | her touch is what allows the sound; the game is silent and is not drawn behind it |
 | the page | `present-stage.html` becomes it | the owner's file, byte for byte; the first seconds, while it is still dark, show lines of its own code over it; it says when it is done |
@@ -19,13 +20,13 @@ Something from the owner to Anji: a page of his, his words, and a film of his wi
 | the film | a `<video>` | whole, from 0, aloud, with its own sound track; nothing to press; if a call stops it, a touch goes on from there |
 | after it | two choices | only on the film's own `ended`: save it, or see all of it again |
 
-## A notification on her phone
+## A notification on their phones
 
-`node scripts/pair/announce.mjs present` asks for the owner's code and knocks on her device alone, in his words. It goes the way of every knock here (Web Push, the switch for updates, her quiet hours), so it reaches a phone that was paired by the one link and has notifications switched on, and no other. A phone that has not opened the new version yet shows the plain sentence for an update instead. Without a knock she is told inside the game.
+`node scripts/pair/announce.mjs present` asks for the owner's code and knocks once on each of the two devices, in his words; the good morning goes only to a device whose own clock says morning. It goes the way of every knock here (Web Push, the switch for updates, quiet hours), so it reaches a phone that is paired and has notifications switched on, and no other. Each device has its own answer, and the script says what it means and what is missing there. `ok` is the push service's word that it took it: whether it was shown is not known. Without a knock they are told inside the game.
 
 ## Keeping the film
 
-`src/game/present/keep.js`. Android and computers: an ordinary download of the very bytes. iPhone and iPad: the share sheet, where "Save Video" is, because a download there goes to Files. The screen says that a download *began*, never that it arrived: a page cannot know that. A second way stands beside it afterwards.
+`src/game/present/keep.js`. Android and computers: an ordinary download of the very bytes. iPhone and iPad: the share sheet, where "Save Video" is, because a download there goes to Files. Safari lets the page inside the game download out of its memory only where the game's own policy allows `blob:` in a frame; `present-dist.mjs webkit` checks it on the built site. The screen says that a download *began*, never that it arrived: a page cannot know that. A second way stands beside it afterwards.
 
 ## Slow and missing network
 
@@ -33,7 +34,7 @@ Something from the owner to Anji: a page of his, his words, and a film of his wi
 
 ## What it remembers
 
-One key, `secret-garden:present`: `{ opened, seen, heard, about }`. It is in no save, in no chapter, and is not sent to the other device.
+One key for each person, `secret-garden:present` (hers) and `secret-garden:present:ryan`: `{ opened, seen, heard, about }`. It is in no save, in no chapter, and is not sent to the other device.
 
 ## Putting it there, and trying it
 

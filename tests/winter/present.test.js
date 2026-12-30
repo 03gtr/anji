@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createLoader, cleanList, nameOf, pieces } from '../../src/game/present/load.js';
 import { FILE, isApple, keepFilm, shares } from '../../src/game/present/keep.js';
-import { P_KEY, addPresent, cleanPresent } from '../../src/game/winter/play/present.js';
+import { P_KEY, addPresent, cleanPresent, isDawn, keyOf } from '../../src/game/winter/play/present.js';
 import { presentFrom } from '../../build/present-plugin.js';
 import { answer, pieceKey } from '../../server/pair/present.mjs';
 import { piecesOf, put } from '../../scripts/pair/present-put.mjs';
@@ -83,7 +83,8 @@ describe('the film onto her phone', () => {
 });
 
 describe('the box in the garden', () => {
-  const about = { id: SHA.slice(0, 12), news: WORDS.news, mark: WORDS.mark };
+  const about = { id: SHA.slice(0, 12), news: WORDS.news, mark: WORDS.mark, dawn: WORDS.dawn }, NOON = new Date(2026, 11, 30, 14), DAWN = new Date(2026, 11, 30, 7);
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOON })); afterEach(() => vi.useRealTimers());
   it('has a store of its own, and takes nothing malformed from it', () => {
     expect(P_KEY.startsWith('snooki-game')).toBe(false); const none = { opened: 0, seen: 0, heard: 0 };
     expect(cleanPresent(null)).toEqual(none); expect(cleanPresent({ opened: 3, seen: 'x', more: 1 })).toEqual({ ...none, opened: 3 }); expect(cleanPresent({ opened: -1, seen: 1.5, about: { id: 'x', news: 'y' } })).toEqual(none); expect(cleanPresent({ about }).about).toEqual(about);
@@ -112,10 +113,22 @@ describe('the box in the garden', () => {
   it('remembers that it was opened also in the published game, which hands no storage over', () => {
     const kept = keep(); game().g.present.count('opened'); expect(JSON.parse(kept.get(P_KEY))).toMatchObject({ opened: 1, seen: 0 }); expect(game().g.present.state).toMatchObject({ opened: 1, seen: 0 });
   });
-  it('says nothing to him, asks nothing for him, and nothing is on his bench', () => {
-    for (const o of [{ self: 'ryan', who: 'ryan' }, { self: 'ryan', who: 'anji' }, { self: null, who: 'anji' }]) { // a device that nobody has named yet is not hers
-      const kept = keep(); kept.set(P_KEY, JSON.stringify({ about })); const G = game(o); G.run(60); expect([G.g.present.told, G.g.build.mock.calls.length, G.asking(), G.T.mock.calls[0][0].when()]).toEqual([0, 0, null, false]);
-    }
+  it('is his as it is hers: told, on the bench, with a way in from the menu; a device that nobody has named yet has nothing', () => {
+    for (const self of ['anji', 'ryan']) { keep(); const G = game({ self, who: self }); G.run(1); G.says({ present: 'list', about }, G.asking().contentWindow); G.run(3); expect([G.g.present.told, G.g.build.mock.calls.length > 0, G.T.mock.calls[0][0].when(), G.g.present.there]).toEqual([1, true, true, true]); expect(G.T.mock.calls[0][0].label()).toEqual(['افتح الهدية', 'افتحي الهدية']); }
+    const kept = keep(); kept.set(P_KEY, JSON.stringify({ about })); const G = game({ self: null }); G.run(60); expect([G.g.present.told, G.g.build.mock.calls.length, G.asking(), G.T.mock.calls[0][0].when(), G.g.present.there]).toEqual([0, 0, null, false, false]);
+  });
+  it('what one of them has seen or opened hides nothing from the other, also on one device', () => {
+    const kept = keep(), G = game(); G.run(1); G.says({ present: 'list', about }, G.asking().contentWindow); G.run(2); G.g.present.count('opened'); G.g.present.count('seen'); const hers = kept.get(P_KEY); expect(JSON.parse(hers)).toMatchObject({ opened: 1, seen: 1, heard: 1 });
+    G.g.self = G.g.who = 'ryan'; G.run(1); expect(G.g.present.state).toEqual({ opened: 0, seen: 0, heard: 0 }); G.says({ present: 'list', about }, G.asking().contentWindow); G.run(2); expect(G.g.present.told).toBe(2); expect(G.g.present.there).toBe(true); G.g.present.count('opened');
+    expect(keyOf('anji')).toBe(P_KEY); expect(JSON.parse(kept.get(keyOf('ryan')))).toMatchObject({ opened: 1, seen: 0 }); expect(kept.get(P_KEY)).toBe(hers); G.g.self = G.g.who = 'anji'; G.run(1); expect(G.g.present.state).toMatchObject({ opened: 1, seen: 1, heard: 1 });
+  });
+  it('is told once each time they come in, and in the morning only by the clock of the device itself', () => {
+    keep(); const G = game(); G.run(1); G.says({ present: 'list', about }, G.asking().contentWindow); G.run(120); expect(G.g.present.told).toBe(1); const n = G.g.hud.el.querySelector('.w-news'); expect([n.textContent, n.classList.contains('is-dawn')]).toEqual([WORDS.news, false]);
+    vi.setSystemTime(DAWN); const H = game(); H.run(2); const m = H.g.hud.el.querySelector('.w-news'); expect([[m.querySelector('b').textContent, m.querySelector('span').textContent].join('\n'), m.classList.contains('is-dawn')]).toEqual([WORDS.dawn, true]);
+    expect([3, 4, 11, 12, 23].map((h) => isDawn(new Date(2026, 0, 1, h)))).toEqual([false, true, true, false, false]);
+  });
+  it('other words about the same present are told also to somebody who has opened it, and the present stays theirs', () => {
+    const kept = keep(); kept.set(P_KEY, JSON.stringify({ opened: 2, seen: 1, heard: 1, about: { id: about.id, news: 'خبر قديم', mark: about.mark } })); const G = game(); G.run(5); expect(G.g.present.told).toBe(0); const K = game(); K.run(1); K.says({ present: 'list', about }, K.asking().contentWindow); K.run(2); expect(K.g.present.told).toBe(1); expect(K.g.present.state).toMatchObject({ opened: 2, seen: 1, heard: 0 });
   });
 });
 
@@ -151,7 +164,7 @@ describe('the owner’s files stay his', () => {
     expect(read('.gitignore')).toMatch(/^private\/$/m); expect(existsSync(join(ROOT, 'public/present-files'))).toBe(false);
   });
   it('the game’s own page cannot reach it; the page that shows it can, and the owner’s page inside that reaches nothing', () => {
-    const c = read('vite.config.js'); expect(c).toMatch(/present\\\.html\$\/\.test\(filename\) \? PRESENT_CSP : .*present-stage\\\.html\$\/\.test\(filename\) \? STAGE_CSP : CSP/); expect(/const STAGE_CSP = "([^"]+)"/.exec(c)[1]).toContain("connect-src 'none'");
+    const c = read('vite.config.js'); expect(c).toContain(`"frame-src 'self' blob:"`); expect(c).toMatch(/present\\\.html\$\/\.test\(filename\) \? PRESENT_CSP : .*present-stage\\\.html\$\/\.test\(filename\) \? STAGE_CSP : CSP/); expect(/const STAGE_CSP = "([^"]+)"/.exec(c)[1]).toContain("connect-src 'none'");
   });
 });
 

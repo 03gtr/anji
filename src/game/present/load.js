@@ -21,7 +21,7 @@ export function cleanList(l) {
   const file = (f) => (f && Number.isInteger(f.size) && f.size > 0 && f.size < 1e9 && Number.isInteger(f.piece) && f.piece > 0 && /^[0-9a-f]{64}$/.test(f.sha ?? '') ? { size: f.size, piece: f.piece, sha: f.sha } : null);
   const w = l?.words, s = (v, m) => (typeof v === 'string' ? v.slice(0, m) : ''), all = (v, n, m) => (Array.isArray(v) ? v.slice(0, n).map((x) => s(x, m)).filter(Boolean) : []), scene = file(l?.scene), film = file(l?.film);
   if (!scene || !film || !s(w?.news, 200)) return null;
-  return { scene, film, words: { news: s(w.news, 200), mark: s(w.mark, 60), count: Number.isInteger(w.count) && w.count > 0 && w.count < 1e7 ? w.count : 0, title: s(w.title, 80), lines: all(w.lines, 8, 300), love: s(w.love, 80), from: s(w.from, 40), code: all(w.code, 40, 90) } };
+  return { scene, film, words: { news: s(w.news, 200), mark: s(w.mark, 60), dawn: s(w.dawn, 200), count: Number.isInteger(w.count) && w.count > 0 && w.count < 1e7 ? w.count : 0, title: s(w.title, 80), lines: all(w.lines, 8, 300), love: s(w.love, 80), from: s(w.from, 40), code: all(w.code, 40, 90) } };
 }
 
 /** `base`: this site's own present-files/, which is only a name here; `at`: where the pieces come from. */
