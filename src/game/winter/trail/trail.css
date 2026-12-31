@@ -1,0 +1,41 @@
+/* The trail's puzzles on paper. Everything pressed is at least 44px, and a sheet scrolls rather than hide its end. */
+.w-trailbox { max-width: min(560px, 94vw); max-height: min(92dvh, 760px); overflow: auto; overscroll-behavior: contain; }
+.w-trailbox.is-wide { max-width: min(760px, 96vw); }
+.w-trailbox > small { display: block; opacity: .75; }
+.w-trailbox .w-b { min-width: 44px; min-height: 44px; }
+.w-trailbox .w-b.is-hit { background: #ffe9b0; color: #2b1d0c; box-shadow: 0 0 0 3px #c9a24a; transition: none; }
+.w-rings { justify-content: center; gap: 10px; flex-wrap: nowrap; }
+.w-rings > div { display: grid; justify-items: center; gap: 4px; min-width: 0; }
+.w-rings b { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; border: 3px solid #a8843f; background: #2b1d0c; color: #ffe9b0; }
+.w-rings svg, .w-marks svg, .w-slot svg, .w-known svg { width: 32px; height: 32px; display: block; }
+.w-rings small { font-size: .74em; text-align: center; }
+.w-tune .w-b { min-height: calc(120px - var(--k) * 12px); align-self: flex-end; flex: 1 1 56px; padding-inline: 4px; }
+.w-pipes { align-items: flex-start; justify-content: center; gap: 8px; flex-wrap: nowrap; }
+.w-pipes > div { display: grid; gap: 8px; }
+.w-pipes [data-h] { width: 46px; height: 96px; padding: 0; display: flex; justify-content: center; align-items: flex-start; }
+.w-pipes [data-p] { width: 12px; margin-top: 8px; border-radius: 0 0 5px 5px; background: linear-gradient(90deg, #7d6230, #d9b566 45%, #8c6c34); height: 38px; }
+.w-pipes [data-p="1"] { height: 48px; }
+.w-pipes [data-p="2"] { height: 58px; }
+.w-pipes [data-p="3"] { height: 68px; }
+.w-pipes [data-p="4"] { height: 78px; }
+.w-pipes .w-swap { width: 46px; padding: 0; transform: translateX(-27px); } /* between its pipe and the next: the row runs from the right */
+.w-word { justify-content: center; gap: 8px; min-height: 52px; }
+.w-slot { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 10px; border: 2px dashed currentColor; font-size: 1.5rem; }
+.w-marks { justify-content: center; gap: 8px; max-width: 260px; margin-inline: auto; }
+.w-marks .w-b { width: 54px; height: 54px; padding: 0; display: grid; place-items: center; }
+.w-letters { justify-content: center; }
+.w-letters .w-b { font-size: 1.35rem; width: 52px; padding: 0; }
+.w-known { display: grid; gap: 8px; margin: 8px 0; }
+.w-known span { display: flex; gap: 6px; }
+.w-known i { display: block; }
+.w-word .w-b { display: grid; justify-items: center; gap: 2px; padding: 6px; min-width: 50px; }
+.w-word .w-b svg { width: 24px; height: 24px; display: block; }
+.w-known > div { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.w-tally { display: grid; gap: 4px; margin: 8px 0; }
+.w-tally > div { display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px dashed currentColor; padding: 4px 2px; }
+.w-trailbox .w-prow, .w-trailbox .w-prow span, .w-trailbox .w-prow b { color: #f3ead6; margin: 0; } /* the row of a white paper, on a dark sheet */
+.w-turn { display: grid; place-items: center; margin: 6px auto; }
+.w-two { position: relative; width: 190px; height: 190px; }
+.w-two .w-disc { position: absolute; inset: 0; width: 190px; height: 190px; }
+.w-disc { width: min(220px, 52vw); height: auto; }
+@media (max-height: 480px) { .w-disc { width: 150px; } .w-two, .w-two .w-disc { width: 150px; height: 150px; } .w-rings b { width: 48px; height: 48px; } .w-tune .w-b { min-height: calc(84px - var(--k) * 8px); } .w-marks { max-width: none; } }
