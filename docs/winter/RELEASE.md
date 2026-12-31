@@ -44,4 +44,5 @@ In a group that must pass, a skipped test counts as a failure unless its name sa
 ## Going back
 
 - Only the shared world: empty `server` and `push` in `pair.config.json` and publish. Letters already on the two devices stay there.
+- Only «ساعة المي» ([SECOND-WINTER.md](SECOND-WINTER.md)): back to `1c75bbf`, with `git revert <sha>` of its squashed commit. The books of the two stay in the save, untouched, for a later version.
 - Everything: back to `913e210`, the version before this one, with `git revert <sha>` of the squashed commit on `main` (no `-m`: it is not a merge commit), or the Revert button of its pull request, and let Pages publish. That runs the whole test suite again; the last publication took about an hour. The old game's saves are not touched by the winter in either direction.

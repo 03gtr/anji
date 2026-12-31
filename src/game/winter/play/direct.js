@@ -52,15 +52,16 @@ export function addDirector(g, { names }) {
    * `keep` leaves the camera where it is.
    */
   g.say = (lines, { keep = false } = {}) => g.direct(async () => {
-    const cast = [...new Set(lines.map((l) => l.s).filter((s) => g.actors[s]))];
+    const cast = [...new Set(lines.map((l) => l.s).filter((s) => g.actors[s] && g.actors[s].space !== 'away'))];
     let turn = 1, lastShot = '';
     const before = g.talking; g.talking = new Set(cast);
     try { for (const l of lines) {
       if (l.if && !l.if(g)) continue;
-      const a = g.actors[l.s];
+      const voice = g.actors[l.s]?.space === 'away', a = voice ? null : g.actors[l.s]; // somebody who is elsewhere is only heard: the picture stays with whoever hears them
       const to = l.to ?? cast.find((c) => c !== l.s);
       if (l.do) await l.do(g);
       if (l.wait) await g.sleep(l.wait);
+      if (voice && !keep && lastShot !== 'voice') { g.frame(g.who, null, 'mid', { ease: 0.8 }); lastShot = 'voice'; }
       if (a && !keep) {
         const size = l.c ?? 'mid', tag = `${l.s}|${size}`;
         turn = cast.indexOf(l.s) % 2 ? -1 : 1;

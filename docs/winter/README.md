@@ -10,6 +10,7 @@ A 3D story inside Secret Garden, and what the first button of the title screen o
 | People and dogs | Ryan and Anji, either one playable, together or alone; Snooki and Anji's husky follow, sit, lie down, fetch and learn tricks |
 | Cars | Zefiro (V8), a GT-R, a mid-engined Lamborghini, a RAV4, a Hilux and a Navara in a garage to walk through, plus Anji's own car. Each has its own handling, sound, colours and driver's seat |
 | Story | Seventeen scenes: a prologue, four chapters of the Jojo mystery, the feast and New Year on the lookout, then three January scenes in which Anji finds out how the stories travelled |
+| After it | «ساعة المي»: three stories, twelve missions with a side for each of the two, a race and eight things to find ([SECOND-WINTER.md](SECOND-WINTER.md)) |
 | Every day | A calendar, hours for work, food, rest and sleep, together or apart. Needs never punish and can be switched off |
 | Phone | The whole screen: the story's letters and calls, notes, memories, places, one optional browser reminder. Nobody answers in Ryan's or Anji's name: real words travel only between the two devices, once they are paired ([TOGETHER.md](TOGETHER.md)) |
 | Ryan's help | Three steps, from a nudge to doing it together. Nothing is solved without her saying so |
@@ -63,6 +64,8 @@ These need `node scripts/winter/serve.mjs` running in another terminal:
 
 ```bash
 node scripts/winter/story-check.mjs <folder>         # plays all seventeen scenes; fails if a line has nobody in the picture
+SELF=anji node scripts/winter/trail-check.mjs <folder> # plays the twelve missions of «ساعة المي», the side of SELF
+node scripts/winter/trail-walk.mjs                  # whether everything they need can be walked to
 node scripts/winter/play-check.mjs <folder>          # plays every activity, driving the real roads
 node scripts/winter/phone-look.mjs <folder>          # photographs and measures the phone at four sizes
 node scripts/winter/perf.mjs low,balanced,high       # frame rate, draw calls, memory

@@ -516,7 +516,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
     lampT -= dt;
     if (lampT <= 0) {
       lampT = 0.35;
-      const list = g.indoors ? g.space.lamps ?? [] : cells.lampsNear(focus.x, focus.z, lampN);
+      const list = g.indoors ? g.space.lamps ?? [] : [...(g.trail?.places?.lamps(focus.x, focus.z) ?? []), ...cells.lampsNear(focus.x, focus.z, lampN)].slice(0, lampN);
       bulbs.forEach((b, i) => { b.userData.to = list[i] ?? null; });
     }
     for (const b of bulbs) {

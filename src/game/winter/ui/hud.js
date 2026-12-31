@@ -144,7 +144,7 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
       if (!me) return;
       const [x, z] = g.pos(g.who);
       if (driving && me.car) { const d = me.car.d; speed.querySelector('b').textContent = num(Math.round(Math.abs(d.v) * 3.6)); speed.querySelector('em').textContent = d.reverse ? 'R' : num(d.gear); speed.querySelector('u').style.width = `${Math.min(100, (d.rpm / d.spec.red) * 100)}%`; speed.classList.toggle('is-high', d.rpm > d.spec.red * 0.86); }
-      const at = g.indoors && g.space.name !== 'dream' ? null : resolveAt();
+      const at = g.indoors && !['dream', 'under'].includes(g.space.name) ? null : resolveAt();
       const dist = at ? Math.hypot(at[0] - x, at[1] - z) : 0;
       if (at) {
         if (performance.now() > pathT) { pathT = performance.now() + 1500; path = dist > 60 && settings.get().map ? route(x, z, at[0], at[1]) : null; path = path?.length ? path : null; }

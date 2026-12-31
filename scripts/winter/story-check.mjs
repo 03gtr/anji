@@ -78,8 +78,9 @@ const results = {}, notes = []; // notes: lines over a picture composed without 
 const one = async (id) => {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   const errs = [], t0 = Date.now();
+  await page.route((u) => !['localhost', '127.0.0.1'].includes(u.hostname) && /^http/.test(u.protocol), (r) => r.abort()); // the live room is nobody's test server
   page.on('pageerror', (e) => errs.push(`${e.message} ${(e.stack || '').split('\n').slice(1, 3).join('|')}`));
-  page.on('console', (m) => { if (['error'].includes(m.type()) && !/404/.test(m.text())) errs.push(m.text().slice(0, 500)); });
+  page.on('console', (m) => { if (['error'].includes(m.type()) && !/404|ERR_FAILED/.test(m.text())) errs.push(m.text().slice(0, 500)); });
   try {
     await page.goto(`${url}dev/winter.html?tier=${process.env.TIER || 'balanced'}${SELF ? `&self=${SELF}` : ''}`);
     await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });

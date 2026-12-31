@@ -159,7 +159,7 @@ export function addFree(g) {
     if (w.done.includes('dawn')) { const p = way('lookout', 'garden'); for (const [i, [d, n]] of CAIRNS.entries()) { const [x, z] = roadside(p, d); props.push(g.prop('cairn', { x, z, n })); T({ id: `cairn${i}`, at: [x, z], r: 1.6, label: 'كومة حجار', act: () => run(g.say(g.who === 'anji' ? [{ s: 'anji', m: 'think', t: w.done.includes('newyear') ? ['حجارتين. هنا وگف أول مرة.', 'ثلاثة. رجع باچر، ووصل أبعد.', 'خمسة. وصل.'][i] : ['حجارة فوگ حجارة. الثلج ما يسوي هيچي وحده.', 'هنا هم؟ أحد يحسب شي.', 'هاي أكبر وحدة.'][i] }] : [{ s: 'ryan', m: 'soft', t: ['لهنا چانت أول مرة.', 'هنا بديت أصدگ.', 'ومن هنا يبين الضو.'][i] }])) }); } }
     // baubles
     for (const [i, [site, x, z]] of ORNAMENTS.entries()) { const id = `orn${i}`; if (w.items.includes(id)) continue; const [px, pz] = at(site, x, z), p = g.prop('ornament', { x: px, z: pz, c: BAUBLE[i % 5] }); props.push(p); T({ id, at: [px, pz], r: 1.8, label: 'زينة ضايعة!', act: () => { w.items.push(id); g.drop(id); p.remove(); sound.play('pick'); const n = w.items.filter((k) => k.startsWith('orn')).length; hud.toast(`زينة العيد: ${num(n)} من ${num(ORNAMENTS.length)}`, 'good'); g.save(); } }); }
-    hunt.install(T); g.quests.install(); g.present?.install(T);
+    hunt.install(T); g.quests.install(); g.present?.install(T); g.trail?.install(T, (p) => { props.push(p); return p; });
     g.installLiving(T, run);
     installHome();
     showGoal();
