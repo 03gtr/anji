@@ -24,6 +24,8 @@ export function overlap(a, b, gap = 0) {
   return true;
 }
 
+/** Ground that was cleared for something to stand on: the track, the lighthouse, the inventor's yard, the festival. */
+export const CLEARED = [[662, 306, 100], [676, 204, 15], [622, 180, 14], [728, 192, 17]];
 export function makePlan() {
   const cells = new Map();
   const cell = (x, z) => { const k = cellKey(Math.floor(x / CELL), Math.floor(z / CELL)); if (!cells.has(k)) cells.set(k, { houses: [], trees: [], poles: [], sites: [], rocks: [] }); return cells.get(k); };
@@ -103,6 +105,8 @@ export function makePlan() {
       }
       if (m > 0.02) for (let k = 0; k < 9; k++) { const x = i * CELL + r() * CELL, z = j * CELL + r() * CELL; if (roadEdge(x, z) > 2 && clearOfSites(x, z, 3)) cell(x, z).rocks.push({ x, z, y: height(x, z), s: 0.7 + r() ** 3 * 5.5, seed: Math.floor(r() * 99) }); }
     }
+  // cleared by hand after everything grew, so that nothing else in the villages moved by it
+  for (const c of cells.values()) for (const k of ['trees', 'rocks']) if (c[k].length) c[k] = c[k].filter((o) => !CLEARED.some(([x, z, d]) => Math.hypot(o.x - x, o.z - z) < d));
   return { cells, near, houses: [...cells.values()].flatMap((c) => c.houses) };
 }
 void roadAt;

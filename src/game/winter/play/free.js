@@ -16,6 +16,7 @@ import { h, esc } from '../../ui/dom.js';
 import { openSheet } from '../ui/papers.js';
 import { HOME_COLOURS, SLOTS } from '../world/home.js';
 import { PAPERS } from '../world/props.js';
+import { nyeOpen } from './mail.js';
 
 /** Christmas baubles that rolled away: [site, x, z] in the site's frame. */
 export const ORNAMENTS = [['garden', -19.4, 17.8], ['garden', 19.3, -17.4], ['ryanHome', -5.4, 8.6], ['anjiHome', -5.4, 4.2], ['church', -10.6, -13], ['church', 11.4, 6.6], ['market', 15.6, 9.2], ['market', -15.4, -5.6], ['school', -12.4, 6.6], ['clinic', 8.2, 8.6], ['fuel', 9.6, -7.4], ['club', 8.4, 8], ['lookout', -8.2, -3.2], ['hormizd', -9, 17], ['work', 8.6, 8.2], ['telskofChurch', 10.8, 9.6], ['meeting', -11.6, -10.6], ['sharafiyaChurch', 6.6, 6.4]];
@@ -36,7 +37,7 @@ export function addFree(g) {
   const { hud, sound, sky, cam, settings } = g;
   let offs = [], props = [], weatherT = 200, talkT = 60;
   g.freeOn = false; g.together = true;
-  const hunt = (g.hunt = addHunt(g));
+  const hunt = (g.hunt = addHunt(g)); g.readyCount = () => ready(g.w);
   const T = (t) => { const off = g.thing(t); offs.push(off); return off; };
   const run = (p) => g.safe(Promise.resolve(p));
   const mate = () => (g.who === 'ryan' ? 'anji' : 'ryan');
@@ -154,12 +155,13 @@ export function addFree(g) {
     // viewpoints
     T({ id: 'view', at: [SITES.lookout.x, SITES.lookout.z + 8.2], r: 2.6, label: 'باوع على القرية', act: () => run(view()) });
     T({ id: 'view2', at: at('hormizd', 0, 19), r: 3, label: 'باوع من الدير', act: () => run(view('hormizd')) });
-    if (w.done.includes('here') && ready(w) >= 3) T({ id: 'nye', at: at('garden', 0, 21.2), r: 1.9, label: 'اطلعوا للمطل: آخر ليلة بالسنة', act: () => run(g.story.from('newyear')) });
+    // the last night of the year begins where it happens. What says so at the garden's gate is a message, once for each of them (play/mail.js)
+    T({ id: 'nye', at: at('lookout', 3.4, 5.4), r: 1.9, when: () => nyeOpen(g.w, ready(g.w)), label: 'ابدوا آخر ليلة بالسنة', act: () => g.mail.go({ go: 'story:newyear' }) });
     // what he left by the road, for whoever looks
     if (w.done.includes('dawn')) { const p = way('lookout', 'garden'); for (const [i, [d, n]] of CAIRNS.entries()) { const [x, z] = roadside(p, d); props.push(g.prop('cairn', { x, z, n })); T({ id: `cairn${i}`, at: [x, z], r: 1.6, label: 'كومة حجار', act: () => run(g.say(g.who === 'anji' ? [{ s: 'anji', m: 'think', t: w.done.includes('newyear') ? ['حجارتين. هنا وگف أول مرة.', 'ثلاثة. رجع باچر، ووصل أبعد.', 'خمسة. وصل.'][i] : ['حجارة فوگ حجارة. الثلج ما يسوي هيچي وحده.', 'هنا هم؟ أحد يحسب شي.', 'هاي أكبر وحدة.'][i] }] : [{ s: 'ryan', m: 'soft', t: ['لهنا چانت أول مرة.', 'هنا بديت أصدگ.', 'ومن هنا يبين الضو.'][i] }])) }); } }
     // baubles
     for (const [i, [site, x, z]] of ORNAMENTS.entries()) { const id = `orn${i}`; if (w.items.includes(id)) continue; const [px, pz] = at(site, x, z), p = g.prop('ornament', { x: px, z: pz, c: BAUBLE[i % 5] }); props.push(p); T({ id, at: [px, pz], r: 1.8, label: 'زينة ضايعة!', act: () => { w.items.push(id); g.drop(id); p.remove(); sound.play('pick'); const n = w.items.filter((k) => k.startsWith('orn')).length; hud.toast(`زينة العيد: ${num(n)} من ${num(ORNAMENTS.length)}`, 'good'); g.save(); } }); }
-    hunt.install(T); g.quests.install(); g.present?.install(T); g.trail?.install(T, (p) => { props.push(p); return p; });
+    hunt.install(T); g.quests.install(); g.present?.install(T); g.drift?.install(T); g.trail?.install(T, (p) => { props.push(p); return p; });
     g.installLiving(T, run);
     installHome();
     showGoal();
@@ -170,7 +172,7 @@ export function addFree(g) {
     if (g.way) return hud.setGoal({ text: g.way.name, at: g.way.at, hint: 'علامة حطيتها بالخريطة. اوصل يمها وتنشال.' });
     const q = g.quests.goal(); if (q) return hud.setGoal(q);
     if (g.story.next()?.chapter === 'c6') return hud.setGoal({ text: g.story.next().id === 'boxes' ? 'أحد يدگ باب الحديقة' : `كمّلوا: ${g.story.next().title}`, at: 'garden', hint: 'من باب الحديقة. ماكو استعجال: ينتظركم.' });
-    if (w.done.includes('here') && !w.done.includes('newyear')) { const n = ready(w), miss = SEASON.find((s) => !s.ok(w)); hud.setGoal(n >= 3 ? { text: 'المطل ينتظر آخر ليلة بالسنة', at: 'garden', hint: 'من باب الحديقة: «اطلعوا للمطل». وتگدرون تكمّلون التحضير براحتكم.' } : { text: `تحضيرات العيد: ${num(n)} من ٣`, at: null, hint: [`بعد: ${miss?.title}.`, 'الزينة والطبخ والهدايا جوّه البيت. الصور بزر P أو من القائمة.'] }); } else hud.setGoal(null);
+    if (w.done.includes('here') && !w.done.includes('newyear')) { const n = ready(w), miss = SEASON.find((s) => !s.ok(w)); hud.setGoal(n >= 3 ? (g.mail.has('nye')?.new === undefined && g.mail.has('nye') ? null /* told, and put away */ : { text: 'المطل ينتظر آخر ليلة بالسنة', at: 'garden', hint: 'الخبر بتلفونكم، ويم باب الحديقة. وتگدرون تكمّلون التحضير براحتكم.' }) : { text: `تحضيرات العيد: ${num(n)} من ٣`, at: null, hint: [`بعد: ${miss?.title}.`, 'الزينة والطبخ والهدايا جوّه البيت. الصور بزر P أو من القائمة.'] }); } else hud.setGoal(null);
   }
   g.freeGoal = showGoal;
   // the neighbour goes in when it is dark
@@ -297,7 +299,7 @@ export function addFree(g) {
   }
   // after getting in, the other one gets in too
   const enter0 = g.enter;
-  g.enter = async (id, car, seat = 'driver', o = {}) => { await enter0(id, car, seat, o); const m = mate(); if (g.freeOn && id === g.who && seat === 'driver' && g.together && !g.actors[m].car && g.dist(m, id) < 25) await enter0(m, car, 'front', { quick: true }); };
+  g.enter = async (id, car, seat = 'driver', o = {}) => { await enter0(id, car, seat, o); const m = mate(); if (g.freeOn && g.actors[id]?.car === g.cars[car] /* who did not get in is not waited for in it */ && id === g.who && seat === 'driver' && g.together && !g.actors[m].car && g.dist(m, id) < 25) await enter0(m, car, 'front', { quick: true }); };
   const leave0 = g.leave;
   g.leave = async (...a) => { await leave0(...a); if (g.freeOn && (!a.length || a[0] === g.who)) (join(), g.together && g.dogFollow(g.who === 'anji' ? 'snooki' : 'husky'), g.dogFollow(g.who === 'anji' ? 'husky' : 'snooki')); };
   void RECIPES;

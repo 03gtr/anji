@@ -21,7 +21,7 @@ export function addPhone(g) {
 
   const later = (s) => performance.now() + s * 1000;
   const context = () => { const w = g.w, p = g.plan(); return { hour: g.sky.state.hour, day: w.day, date: g.date(), done: (id) => w.done.includes(id), last: w.done.at(-1) ?? null, weather: g.sky.state.name, night: g.sky.night > 0.6, together: g.together, plan: p.id, reach: p.reach, needs: w.needs, told: w.seen.includes('jojo-told'), wall: w.picks.wall === true, year: w.picks.year ?? null, shift: w.picks.shift === w.day, nye: w.done.includes('here') && !w.done.includes('newyear') && ready(w) >= 3, gap: P().last ? (g.now() - P().last) / 24 : 0, away }; };
-  const badge = () => hud.badge(P().log.filter((m) => m.new).length + P().notes.filter((n) => n.new).length);
+  const badge = () => g.badge?.(); // counted with everything else that waits (play/pocket.js)
   const push = (m) => { P().log.push({ at: g.now(), ...m }); P().log = P().log.slice(-120); };
   const soon = () => { const [a, b] = EVERY[settings.get().letters]; P().next = g.now() + a + ((Math.sin(P().sent.length * 12.9) + 1) / 2) * (b - a); };
 

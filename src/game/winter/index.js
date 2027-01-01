@@ -5,6 +5,7 @@
 import './ui/winter.css';
 import './ui/device.css';
 import './trail/trail.css';
+import './coop/coop.css';
 import { Vector3 } from 'three';
 import { h } from '../ui/dom.js';
 import { whoHere } from '../core/who-here.js';
@@ -37,6 +38,10 @@ import { addReal } from './play/real.js';
 import { addWonders } from './play/wonders.js';
 import { addWits } from './play/wits.js';
 import { addTrail } from './trail/index.js';
+import { addMail } from './play/mail.js';
+import { addPocket } from './play/pocket.js';
+import { addSummon } from './play/summon.js';
+import { addDrift } from './drift/index.js';
 import { addMenu } from './ui/menu.js';
 import { addGps } from './ui/gps.js';
 import { addFirst } from './ui/first.js';
@@ -57,7 +62,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
   const progress = createProgress({ storage, owner });
   const calm = () => settings.get().motion === 'reduce' || (settings.get().motion === 'system' && reduced());
   let g = null, stage = null, controls = null, sound = null, hud = null, gone = false, unsub = null;
-  const names = (id) => ({ ryan: 'ريان', anji: 'أنجي', salam: 'سلام', jojo: 'العم جوجو', hanna: 'العم حنّا', sarkis: 'سركيس الخباز', marius: 'ماريوس', sabri: 'صبري', rabi: 'ربيع', lama: 'لمى', jalal: 'جلال', snooki: 'سنوكي', husky }[id] ?? id);
+  const names = (id) => ({ ryan: 'ريان', anji: 'أنجي', salam: 'سلام', jojo: 'العم جوجو', hanna: 'العم حنّا', sarkis: 'سركيس الخباز', marius: 'ماريوس', sabri: 'صبري', rabi: 'ربيع', lama: 'لمى', jalal: 'جلال', daw: 'أبو الضوّ', barghi: 'عمو برغي', snooki: 'سنوكي', husky }[id] ?? id);
   const applySettings = (s) => { el.style.setProperty('--w-k', s.text); sound?.levels(); hud?.calm(); };
 
   // Back (the phone's gesture or button) goes one page back in the telephone, closes what is open, then pauses; it leaves the winter only from the opening menu.
@@ -105,7 +110,7 @@ export function createWinter({ storage, owner = null, husky = 'ثلجة', carCol
     await addLife(g, at);
     if (gone) return;
     addPlayer(g);
-    addGrow(g); addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addFight(g); addPranks(g); addPresent(g); addQuests(g); addWear(g); addReal(g); addWonders(g); addWits(g); addHelp(g); addTrail(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addEvents(g); addMenu(g); addGps(g); addFirst(g);
+    addGrow(g); addPhoto(g); addStory(g); addGarage(g); addCompanion(g); addLiving(g); addFree(g); addFight(g); addPranks(g); addPresent(g); addQuests(g); addWear(g); addReal(g); addWonders(g); addWits(g); addHelp(g); addTrail(g); addDreams(g); addApps(g); addDevice(g); addPhone(g); addMail(g); addPocket(g); addSummon(g); addEvents(g); addDrift(g); addMenu(g); addGps(g); addFirst(g);
     await addTogether(g, { pair, page: globalThis.location ? new URL('garden.html', `${globalThis.location.origin}${globalThis.location.pathname}`).href : '' }); // garden.html: vite.config.js says why
     if (gone) return core.dispose();
     // whose device this is: what the garden of the two of them says, always; else what was answered here once

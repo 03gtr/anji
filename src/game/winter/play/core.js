@@ -51,13 +51,16 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   const sky = (g.sky = createSky(scene, stage.renderer, { tier, shadows: spec.shadows, far: spec.far }));
   g.horizon = createHorizon(scene, cells.material, BOUNDS);
   // ── the space the player is in: the open world, or a house's rooms ──
-  const outdoors = { name: 'world', floor: floorAt, height, solids: (x, z) => cells.solids(x, z), ceiling: null };
+  /** Ground that was laid for something and is no road of the map: { floor(x, z) → height or null, wall(p, r) → the way it pushed or null, free(car) } (drift/index.js). */
+  g.pave = null;
+  const outdoors = { name: 'world', floor: (x, z) => g.pave?.floor(x, z) ?? floorAt(x, z), height, solids: (x, z) => cells.solids(x, z), ceiling: null };
   g.space = outdoors;
   g.setSpace = (s) => { g.space = s ?? outdoors; cells.group.visible = g.space === outdoors; g.horizon.visible = g.space === outdoors; sky.indoor = g.space !== outdoors; };
   Object.defineProperty(g, 'indoors', { get: () => g.space !== outdoors });
   /** Extra solid things a scene puts down (a fallen tree, a crate). */
   const extra = (g.extra = new Set());
   function* solids(x, z) { yield* g.space.solids(x, z); if (!g.indoors) { for (const e of extra) yield e; for (const c of Object.values(cars)) if (c.root.visible && !c.show) yield c.solid; } }
+  g.solids = solids;
   const cam = (g.cam = createCamera(camera, { follow: () => settings.get().camera ?? 1, ceiling: () => g.space.ceiling ?? null, height: (x, z) => g.space.height(x, z), solids: (x, z) => [...solids(x, z)].filter((s) => s.kind !== 'car'), reduced }));
 
   // ── people and dogs ──
@@ -98,7 +101,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   };
   g.unloadCar = (id) => { const c = cars[id]; if (!c) return; for (const a of Object.values(actors)) if (a.car === c) leaveNow(a); sound.engineOff(c.from); c.m.root.removeFromParent(); c.m.dispose(); delete cars[id]; };
   g.putCar = (id, x, z, yaw) => { const c = cars[id]; c.d.place(x, z, yaw); c.d.step(0.001, {}, { height: carFloor }); poseCar(c, 0.016); };
-  const carFloor = (x, z) => { const r = roadAt(x, z); return height(x, z) + (r && r.d < r.s.r.half + 0.6 ? LIFT[r.s.r.k] : 0.03); };
+  const carFloor = (x, z) => { const laid = g.pave?.floor(x, z); if (laid !== undefined && laid !== null) return laid; const r = roadAt(x, z); return height(x, z) + (r && r.d < r.s.r.half + 0.6 ? LIFT[r.s.r.k] : 0.03); };
 
   // a few real lights, always the same number (adding one would rebuild every material)
   const lampN = { low: 1, balanced: 2, high: 4 }[tier];
@@ -171,7 +174,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
       a.v += clamp(r.speed - a.v, -r.brake * dt, r.push * dt); if (a.v < 0.02) a.v = 0;
       p0.x = a.x + Math.sin(a.yaw) * a.v * dt; p0.z = a.z + Math.cos(a.yaw) * a.v * dt;
       if (a.push) { p0.x += a.push.x * dt; p0.z += a.push.z * dt; const k = Math.exp(-6 * dt); a.push.x *= k; a.push.z *= k; if (Math.hypot(a.push.x, a.push.z) < 0.05) a.push = null; } // shoved by somebody
-      pushOut(p0, a.r, a.y, near);
+      pushOut(p0, a.r, a.y, near); if (!g.indoors && !m.air) g.pave?.wall(p0, a.r);
       const f = floor(p0.x, p0.z);
       if (f - a.y > 0.75 || !edge(p0.x, p0.z)) { p0.x = ox; p0.z = oz; }
       a.x = p0.x; a.z = p0.z;
@@ -227,9 +230,9 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   };
 
   /** Sends somebody somewhere on foot. */
-  g.walk = (id, x, z, { speed = 1.45, near: stop = 0.25, face = null, timeout = 25, honest = false } = {}) => {
+  g.walk = (id, x, z, { speed = 1.45, near: stop = 0.25, face = null, timeout = 25, honest = false, giveUp = Infinity } = {}) => {
     const a = actors[id];
-    a.goal = { x, z, speed, stop, face, t: 0, timeout, done: false, stuck: 0, honest }; // honest: when it cannot be reached he stops where he is
+    a.goal = { x, z, speed, stop, face, t: 0, timeout, done: false, stuck: 0, honest, giveUp }; // honest: when it cannot be reached he stops where he is; giveUp: after so many seconds of getting no nearer
     const goal = a.goal;
     return g.wait(() => goal.done || a.goal !== goal);
   };
@@ -240,7 +243,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   function pursue(a, dt) {
     const q = a.goal, dx = q.x - a.x, dz = q.z - a.z, d = Math.hypot(dx, dz);
     q.t += dt;
-    if (d < q.stop || q.t > q.timeout) {
+    if (d < q.stop || q.t > q.timeout || q.stuck > q.giveUp) {
       if (q.t > q.timeout && d > q.stop && !q.honest) { a.x = q.x; a.z = q.z; }
       if (q.face !== null) a.aim = { yaw: q.face, t: 0.5 };
       q.done = true; a.goal = null;
@@ -276,6 +279,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   // ── getting in and out ──
   const carPoint = (c, lx, ly, lz) => { c.root.updateWorldMatrix(true, true); return c.m.body.localToWorld(new Vector3(lx, ly, lz)); };
   const doorOf = (c, side) => { const p = carPoint(c, side * (CARS[c.from].half[0] + 0.42), 0, c.m.spec.hinge[2] - 0.98); return [p.x, p.z]; };
+  g.doorOf = (id) => doorOf(cars[id], 1);
   const SEATS = { driver: [0.37, 1], front: [-0.37, -1] };
   const chase = (c, o = {}) => cam.mode(g.cockpit ? 'cockpit' : 'chase', { yaw: g.cockpit ? 0 : c.d.yaw, far: c.show ? 5.6 : CARS[c.from].cam, ...o });
   g.chase = chase;
@@ -304,9 +308,12 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   }
   /** Out of a car at once, and the dogs that rode along (where nobody is looking). */
   g.leaveSeat = (id) => { const c = actors[id]?.car; if (!c) return; for (const r of [...c.riders]) if (actors[r]?.kind === 'dog') leaveNow(actors[r]); leaveNow(actors[id]); c.d.on = false; c.lamps = false; sound.engineOff(c.from); };
+  /** Does the player sit, on a bench or by the fire? */
+  g.sits = () => Boolean(g.me && !g.me.car && ['sit', 'crouch'].includes(g.me.h?.state.pose));
   /** Walks to the door, gets in, starts the engine. Dogs that belong to the travellers hop in the back. */
   g.enter = async (id, carId, seat = 'driver', { quick = false } = {}) => {
     const a = actors[id], c = cars[carId], me = id === g.who;
+    if (me && !quick && g.sits()) return; // who sits does not walk: they get up first
     const free = me ? g.hold() : null;
     try {
       const k = SEATS[seat][1];
@@ -370,7 +377,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
   g.seatNow = (id, c, seat) => seatNow(actors[id], c, seat);
 
   // ── cars on the road ──
-  const push = (c) => (p, r) => pushOut(p, r, c.d.y, solids(p.x, p.z), c.solid);
+  const push = (c) => (p, r) => { const n = pushOut(p, r, c.d.y, solids(p.x, p.z), c.solid), w = g.pave?.wall(p, r); return n ?? w; };
   function poseCar(c, dt) {
     const d = c.d, m = c.m;
     m.root.position.set(d.x, d.y, d.z);
@@ -417,7 +424,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
     if (Math.hypot(d.x - wedge.x, d.z - wedge.z) > 5) { wedge.x = d.x; wedge.z = d.z; wedge.t = 0; return; }
     if (pedal < 0.3 || Math.abs(d.v) > 1.5) return;
     if ((wedge.t += dt) < 9) return;
-    wedge.t = 0;
+    wedge.t = 0; if (g.pave?.free(c)) return;
     const r = nearestStreet(d.x, d.z); if (!r) return;
     const way = Math.sin(d.yaw) * r.ux + Math.cos(d.yaw) * r.uz < 0 ? -1 : 1, ux = r.ux * way, uz = r.uz * way;
     for (let k = 0; k < 12; k++) { // the first spot along the right-hand lane with nothing standing on it
@@ -476,10 +483,11 @@ export async function createCore({ stage, controls, sound, progress, settings, h
       }
       const input = c.ai ? pilot(c) : mine ? { ...hands, steer: hands.steer * settings.get().steer } : { park: 1 };
       if (!mine && !c.ai && Math.abs(d.v) < 0.05 && c.settled && Math.hypot(d.x - focus.x, d.z - focus.z) > 30) continue;
-      const off = roadEdge(d.x, d.z) > 0.4 && !Object.values(SITES).some((s) => Math.hypot(s.x - d.x, s.z - d.z) < s.r);
+      const laid = (g.pave?.floor(d.x, d.z) ?? null) !== null; // swept and salted: the same grip whatever falls, for both of them
+      const off = !laid && roadEdge(d.x, d.z) > 0.4 && !Object.values(SITES).some((s) => Math.hypot(s.x - d.x, s.z - d.z) < s.r);
       d.snowy = world.uSnow.value > 0.45;
       const before = d.v;
-      d.step(dt, g.paused ? { park: 1 } : input, { height: carFloor, grip: g.gripAt(d.x, d.z, CARS[c.from].trail), rough: off ? 1 : 0, push: push(c) });
+      d.step(dt, g.paused ? { park: 1 } : input, { height: carFloor, grip: laid ? 0.95 : g.gripAt(d.x, d.z, CARS[c.from].trail), rough: off ? 1 : 0, push: push(c), drift: laid && mine && !c.ai ? 1 : 0 });
       if (c.ai || mine) c.brakeNow = before > d.v;
       c.settled = !mine && !c.ai;
       poseCar(c, dt);
@@ -516,7 +524,7 @@ export async function createCore({ stage, controls, sound, progress, settings, h
     lampT -= dt;
     if (lampT <= 0) {
       lampT = 0.35;
-      const list = g.indoors ? g.space.lamps ?? [] : [...(g.trail?.places?.lamps(focus.x, focus.z) ?? []), ...cells.lampsNear(focus.x, focus.z, lampN)].slice(0, lampN);
+      const list = g.indoors ? g.space.lamps ?? [] : [...(g.trail?.places?.lamps(focus.x, focus.z) ?? []), ...[...(g.lit ?? [])].flatMap((f) => f(focus.x, focus.z)), ...cells.lampsNear(focus.x, focus.z, lampN)].slice(0, lampN);
       bulbs.forEach((b, i) => { b.userData.to = list[i] ?? null; });
     }
     for (const b of bulbs) {

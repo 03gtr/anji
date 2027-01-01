@@ -30,9 +30,9 @@ describe.skipIf(!X)('the adventure on one device' + noPair(), () => {
   }, 40000);
 
   it('walk, run and sprint are three different paces, and letting go stands her still without a slide', async () => {
-    await open(D); const v = () => D.ev(() => window.__w.game.me.real ?? window.__w.game.me.v);
-    await D.p.keyboard.down('KeyW'); await D.p.waitForTimeout(900); const walk = await v(); await D.p.keyboard.down('ShiftLeft'); await D.p.waitForTimeout(900); const run = await v();
-    for (let i = 0; i < 2; i++) { await D.p.keyboard.up('ShiftLeft'); await D.p.waitForTimeout(60); await D.p.keyboard.down('ShiftLeft'); await D.p.waitForTimeout(60); } await D.p.waitForTimeout(1100); const sprint = await v(); await D.p.keyboard.up('ShiftLeft'); await D.p.keyboard.up('KeyW'); await D.p.waitForTimeout(900);
+    await open(D); const v = () => D.ev(() => window.__w.game.me.real ?? window.__w.game.me.v), passes = (s) => D.ev((s) => new Promise((ok) => { const g = window.__w.game, t = g.time, off = g.each(() => { if (g.time - t >= s) { off(); ok(); } }); }), s); // by the game's own clock: a picture that takes long counts for less in it than on the wall
+    await D.p.keyboard.down('KeyW'); await passes(0.9); const walk = await v(); await D.p.keyboard.down('ShiftLeft'); await passes(0.9); const run = await v();
+    for (let i = 0; i < 2; i++) { await D.p.keyboard.up('ShiftLeft'); await D.p.waitForTimeout(60); await D.p.keyboard.down('ShiftLeft'); await D.p.waitForTimeout(60); } await passes(1.1); const sprint = await v(); await D.p.keyboard.up('ShiftLeft'); await D.p.keyboard.up('KeyW'); await passes(0.9);
     expect(run, JSON.stringify([walk, run, sprint])).toBeGreaterThan(walk * 1.5); expect(sprint).toBeGreaterThan(run * 1.15); expect(await v()).toBeLessThan(0.05);
   }, 40000);
 

@@ -61,6 +61,10 @@ export function addQuests(g) {
     async real(id) { const st = step(id); if (st?.do !== 'real') return false; const did = await g.real({ kind: st.kind, title: st.title, words: say(st.words), text: say(st.say) }); if (did && step(id) === st) next(id); return did; },
     /** Puts it aside: nothing of it is lost. */
     leave(id) { const o = own(); if (o.on === id) o.on = ''; stopRun(); g.save(); Q.refresh(); },
+    /** Against the clock at this moment: nothing else is started into it. */
+    get racing() { return Boolean(run); },
+    /** Given up: it is again as if it had not been begun. One that is done stays done. */
+    drop(id) { const o = own(), v = o.all[id]; if (!v || v.done) return false; const l = by(id)?.steps ?? [], n = l.slice(0, v.s).reduce((a, s) => a + (s.do === 'find' ? s.spots.length : 0), 0) + (l[v.s]?.do === 'find' ? v.got.length : 0); if (n) g.grow.count('finds', -Math.min(n, g.grow.own.stats.finds ?? 0)); /* they lie there again, and count when they are found */ if (o.on === id) o.on = ''; if (run?.id === id) stopRun(); delete o.all[id]; (g.saveNow ?? g.save)(); Q.refresh(); return true; },
     goal() {
       const o = own(), q = by(o.on), st = q && step(o.on); if (!st) return null; const v = o.all[o.on]; let at = null, text = say(st.text);
       if (st.who) at = () => { const a = g.actors[st.who]; return a?.space === g.space.name && !a.car ? [a.x, a.z] : null; };
@@ -115,11 +119,11 @@ export function addQuests(g) {
       if (st.do === 'stat') { const n = total(st) - v.n; if (v.shown !== undefined && n !== v.shown && o.on === id) g.freeGoal(); Object.defineProperty(v, 'shown', { value: n, writable: true, configurable: true, enumerable: false }); if (n >= st.n) next(id); continue; }
       if (st.do === 'go' && g.dist(g.who, spot(st.at)) < st.r) { next(id); continue; }
       if (st.do === 'stay' && o.on === id) wait(st, id, d);
-      if (st.do === 'run' && o.on === id && !run && !g.me.car && !g.busy && !g.duo?.bouts?.on && !g.fight.on) { const p = spot(st.gates[0]), near = g.dist(g.who, p) < 5; if (st.on === 'bread' ? !v.wait : near) start(st, id); }
+      if (st.do === 'run' && o.on === id && !run && !g.me.car && !g.busy && !g.duo?.bouts?.on && !g.duo?.coop?.on && !g.fight.on) { const p = spot(st.gates[0]), near = g.dist(g.who, p) < 5; if (st.on === 'bread' ? !v.wait : near) start(st, id); }
       if (st.dog && o.on === id && !g.busy && !g.duo?.on) sniff(st, v, id);
     }
     // a secret is met, not listed: whoever stands there at the right time has begun it
-    if (!g.busy && !g.duo?.bouts?.on) for (const q of QUESTS) { if (!q.secret || o.all[q.id]) continue; const st = q.steps[0]; if ((!st.night || g.sky.night > 0.7) && !g.me.car && !g.indoors && g.dist(g.who, spot(st.at)) < st.r) Q.take(q.id); }
+    if (!g.busy && !g.duo?.bouts?.on && !g.duo?.coop?.on) for (const q of QUESTS) { if (!q.secret || o.all[q.id]) continue; const st = q.steps[0]; if ((!st.night || g.sky.night > 0.7) && !g.me.car && !g.indoors && g.dist(g.who, spot(st.at)) < st.r) Q.take(q.id); }
   });
   function wait(st, id, d) {
     const ok = (!st.night || g.sky.night > 0.7) && !g.me.car && !g.busy && g.dist(g.who, spot(st.at)) < st.r && (g.me.v ?? 0) < 0.15 && !g.me.m?.air; const was = still; still = ok ? still + d : 0;

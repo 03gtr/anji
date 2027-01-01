@@ -103,11 +103,11 @@ export function addPhoneScreen(g) {
   api.offerCall = (t) => { offer = t; draw(); };
   const show = (to) => { api.close(); g.way = to; g.freeGoal(); hud.toast(`${to.name}: صارت علامة.`, '', 2600); };
 
-  api.open = (p = 'home') => {
+  api.open = (p = 'home', id = null) => {
     if (g.duo?.on) return g.duo.open('home'); // here the other one is real: the phone of the story waits at home
     if (s || !(g.freeOn || (g.running && !g.busy)) || g.who !== 'anji' || g.photoing || g.asleep || g.dreams.on || g.onCall || g.inMenu) return;
     if (g.car && Math.abs(g.car.d.v) > 1) return hud.toast('وگّفي السيارة أول. الطريق أهم من الرسالة.', 'hint', 2600);
-    page = p; where = false; offer = null;
+    page = p; where = false; offer = null; if (id) who = id;
     s = g.device.open({ title: 'تلفون أنجي', time: () => g.clockText(), line: () => (g.sky.state.name === 'heavy' ? 'الشبكة ضعيفة، بس تمشي' : 'القوش'), onClose: () => { s = null; clearInterval(live); } });
     // the world stands still while she reads; only what was already being written arrives
     live = setInterval(() => g.phone.pump(), 250);
@@ -143,5 +143,4 @@ export function addPhoneScreen(g) {
       if (d.alert) { if (d.alert === 'off') g.alerts.off(); else await g.alerts.allow(); draw(); }
     });
   };
-  controls.on('phone', () => { if (s) return s.close(); if (!hud.sheets.childElementCount && !g.busy && !g.paused) api.open(); });
 }

@@ -172,7 +172,7 @@ describe.skipIf(!browser)(`the winter in a browser${skipped(why)}`, () => {
     await page.click('[data-m="explore"]');
     await page.waitForSelector('.w-phb:not([hidden])', { timeout: 30000 });
     await page.waitForFunction(() => !document.querySelector('.w-fade.is-on'));
-    const phone = async (p) => { await page.click('.w-phb'); await page.click(`[data-go="${p}"]`); };
+    const phone = async (p) => { await page.click('.w-phb'); /* it opens on what waits; the page with everything is one or two steps back */ for (let i = 0; i < 3 && !(await page.$(`.w-ph [data-go="${p}"]`)); i++) await page.click('.w-ph [data-back]'); await page.click(`[data-go="${p}"]`); };
     expect(await page.evaluate(() => window.asks)).toBe(0);
     // an answer she picks, and what he was written to say; there is no field where the game would answer her own words
     await phone('chats'); await page.click('[data-chat="ryan"]');
@@ -281,7 +281,7 @@ describe.skipIf(!browser)(`the winter in a browser${skipped(why)}`, () => {
     const out = async () => { await enter(page); await page.click('[data-m="explore"]'); await page.waitForSelector('[data-w="pause"]'); await page.waitForFunction(() => !document.querySelector('.w-fade.is-on')); };
     await out(); await page.click('[data-w="pause"]'); await page.click('[data-p="menu"]'); await page.waitForSelector('.w-menu'); await page.click('[data-m="exit"]'); await page.waitForSelector('[data-act="winter"]');
     await page.evaluate(() => { const f = JSON.parse(localStorage.getItem('snooki-game:w1')); Object.assign(f.w, { apart: true, hour: 15, free: true, scene: null, who: 'anji' }); localStorage.setItem('snooki-game:w1', JSON.stringify(f)); });
-    await out(); await page.waitForSelector('.w-phb:not([hidden])', { timeout: 15000 }); await page.click('.w-phb'); await page.click('.w-ph-body [data-go="album"]'); await page.click('.w-ph-body [data-shot]');
+    await out(); await page.waitForSelector('.w-phb:not([hidden])', { timeout: 15000 }); await page.evaluate(() => { for (const m of window.__w.game.w.phone.log) delete m.new; for (const m of window.__w.game.w.phone.notes) delete m.new; }).catch(() => {}); await page.click('.w-phb'); for (let i = 0; i < 3 && !(await page.$('.w-ph-body [data-go="album"]')); i++) await page.click('.w-ph [data-back]'); await page.click('.w-ph-body [data-go="album"]'); await page.click('.w-ph-body [data-shot]');
     // the entries were laid by touches, before: Chrome skips the ones a page adds by itself
     expect(await page.evaluate(() => history.state.winter)).toBeGreaterThanOrEqual(5);
     const seen = () => page.evaluate(() => [Boolean(document.querySelector('.w-ph')), document.querySelector('.w-ph-title')?.textContent ?? null, Boolean(document.querySelector('.w-ph-body [data-shotask]'))]);

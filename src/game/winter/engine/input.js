@@ -7,7 +7,7 @@
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   ShiftLeft: 'run', ShiftRight: 'run', KeyE: 'act', Enter: 'act', KeyV: 'camera', KeyH: 'lights', KeyR: 'recentre',
-  KeyM: 'map', KeyJ: 'journal', KeyP: 'photo', KeyQ: 'dog', KeyT: 'hint', KeyB: 'phone', KeyG: 'snow', KeyN: 'duo', Escape: 'pause',
+  KeyM: 'map', KeyJ: 'journal', KeyP: 'photo', KeyQ: 'dog', KeyT: 'hint', KeyB: 'phone', KeyG: 'snow', KeyN: 'duo', KeyL: 'summon', Escape: 'pause',
 };
 const WHEEL = { Space: 'hand', KeyF: 'act', KeyC: 'camera', KeyZ: 'left-signal', KeyX: 'right-signal' };
 /** On foot. These are the ones that can be given another key: action → its key as it comes. */

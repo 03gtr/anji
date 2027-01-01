@@ -9,6 +9,9 @@ import { cleanGrow } from './grow.js';
 import { cleanQuests } from './quests.js';
 import { cleanFeed } from './feed.js';
 import { cleanTrail } from '../trail/keep.js';
+import { cleanCoop } from '../coop/keep.js';
+import { cleanDrift } from '../drift/keep.js';
+import { cleanMail } from './mail.js';
 import { cleanKeys } from '../engine/input.js';
 import { FLEET, INFO, RIMS, SEAMS, VEHICLES, colourOf } from '../vehicles/fleet.js';
 
@@ -28,7 +31,7 @@ export const noPhone = () => ({ log: [], sent: [], calls: [], notes: [], next: 0
 export const fresh = () => ({
   v: W_VERSION, scene: null, done: [], hour: 8.5, weather: 'cloudy', who: 'ryan', free: false,
   at: {}, cars: {}, colour: each(colourOf), look: {}, ride: 'zefiro',
-  clues: [], items: [], places: [], memories: [], notes: [], home: {}, gifts: {}, meals: {}, dogs: {}, trips: {}, best: {}, shots: [], hunt: {}, picks: {}, day: 0, apart: false, needs: rested(), phone: noPhone(), dreams: [], km: each(() => 0), seen: [], grow: cleanGrow(null), quests: cleanQuests(null), feed: cleanFeed(null), trail: cleanTrail(null),
+  clues: [], items: [], places: [], memories: [], notes: [], home: {}, gifts: {}, meals: {}, dogs: {}, trips: {}, best: {}, shots: [], hunt: {}, picks: {}, day: 0, apart: false, needs: rested(), phone: noPhone(), dreams: [], km: each(() => 0), seen: [], grow: cleanGrow(null), quests: cleanQuests(null), feed: cleanFeed(null), trail: cleanTrail(null), coop: cleanCoop(null), drift: cleanDrift(null), mail: cleanMail(null), left: null,
 });
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string'))].slice(0, 400) : []);
@@ -68,7 +71,7 @@ export function clean(raw) {
     clues: list(raw.clues), items: list(raw.items), places: list(raw.places), memories: list(raw.memories), shots: list(raw.shots), seen: list(raw.seen),
     notes: (Array.isArray(raw.notes) ? raw.notes : []).filter((n) => typeof n === 'string').map((n) => n.slice(0, 400)).slice(0, 60),
     home: map(raw.home, flat), gifts: map(raw.gifts, flat), meals: map(raw.meals, flat), dogs: map(raw.dogs, flat), trips: map(raw.trips, flat), hunt: map(raw.hunt, flat), picks: map(raw.picks, flat), best: map(raw.best, flat),
-    day: num(raw.day, 0, 0, 1e5), apart: raw.apart === true, needs: Object.fromEntries(Object.entries(d.needs).map(([k, v]) => [k, num(raw.needs?.[k], v, 0, 1)])), phone: cleanPhone(raw.phone), dreams: list(raw.dreams), grow: cleanGrow(raw.grow), quests: cleanQuests(raw.quests), feed: cleanFeed(raw.feed), trail: cleanTrail(raw.trail),
+    day: num(raw.day, 0, 0, 1e5), apart: raw.apart === true, needs: Object.fromEntries(Object.entries(d.needs).map(([k, v]) => [k, num(raw.needs?.[k], v, 0, 1)])), phone: cleanPhone(raw.phone), dreams: list(raw.dreams), grow: cleanGrow(raw.grow), quests: cleanQuests(raw.quests), feed: cleanFeed(raw.feed), trail: cleanTrail(raw.trail), coop: cleanCoop(raw.coop), drift: cleanDrift(raw.drift), mail: cleanMail(raw.mail), left: typeof raw.left === 'string' ? raw.left : null,
     km: each((id) => num(raw.km?.[id], 0, 0, 1e7)),
   };
 }

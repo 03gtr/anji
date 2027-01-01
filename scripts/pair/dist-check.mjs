@@ -24,7 +24,7 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true, args:
 const errors = [];
 const device = async (name, at = page) => {
   const ctx = await browser.newContext({ viewport: { width: 820, height: 480 }, permissions: ['notifications'] }), p = await ctx.newPage();
-  p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`)); p.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
+  p.on('response', (r) => { if (r.status() === 404) errors.push(`${name}: 404 ${new URL(r.url()).pathname}`); }); p.on('crash', () => errors.push(`${name}: crashed`)); p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`)); p.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   await ctx.addInitScript(() => { if (location.protocol === 'about:') return; if (!localStorage.getItem('snooki-game:winter-settings')) localStorage.setItem('snooki-game:winter-settings', JSON.stringify({ quality: 'low', sound: false })); });
   await ctx.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.copied = t; } } }); }); // not the clipboard of this computer
   await p.goto(at); return { ctx, p };
@@ -39,13 +39,13 @@ try {
   // he closes his game, and a week goes by before she opens it
   await R.p.goto('about:blank'); ahead += 8 * DAY;
   const SAVE = JSON.stringify({ v: 3, createdAt: 1, rev: 7, flags: { mine: 1 }, collected: ['a', 'b'], journal: [], seen: [], records: {}, inventory: {} }), seed = (d) => d.ctx.addInitScript((s) => { if (location.protocol !== 'about:' && !localStorage.getItem('snooki-game:save')) localStorage.setItem('snooki-game:save', s); }, SAVE), saved = async (d) => { const s = JSON.parse(await d.p.evaluate(() => localStorage.getItem('snooki-game:save'))); return s.flags.mine === 1 && s.collected.join() === 'a,b'; };
-  /** In the winter's story: its first scene, no page before it, nothing pressed. */
-  const inside = (d) => d.p.waitForFunction(() => JSON.parse(localStorage.getItem('snooki-game:w1') || 'null')?.w?.scene === 'dawn' && document.querySelector('.w-canvas') && !document.querySelector('.w-menu') && !document.querySelector('.w-device'), null, { timeout: 60000 }).then(() => true, () => false);
+  /** In the winter's story: its first scene. The only page before it is the one about the notes and the place, once on a device. */
+  const inside = async (d, asks = false) => { if (asks) ok('this device is asked once what it may do', await d.p.click('.w-first [data-x]', { timeout: 60000 }).then(() => true, () => false)); return d.p.waitForFunction(() => JSON.parse(localStorage.getItem('snooki-game:w1') || 'null')?.w?.scene === 'dawn' && document.querySelector('.w-canvas') && !document.querySelector('.w-menu') && !document.querySelector('.w-device'), null, { timeout: 60000 }).then(() => true, () => false); };
   const her = async (name) => { const d = await device(name, 'about:blank'); await seed(d); await d.p.goto(link); return d; };
-  const A = await her('anji'); ok('she opens it, a week later and with his game closed: her winter begins, and she pressed nothing', await inside(A));
+  const A = await her('anji'); ok('she opens it, a week later and with his game closed: her winter begins, after the one page that asks what this device may do', await inside(A, true));
   ok('the secret has left the address bar', !A.p.url().includes('sg-')); ok('the game she had on the phone is as it was', await saved(A));
   await A.p.goto('about:blank'); await A.p.goto(link); ok('the same link again on the same phone: the garden', await inside(A));
-  const B = await her('anji, another phone'); ok('and on another phone of hers, which found the sealed copy and asks about it first', await B.p.waitForSelector('[data-a="askcopynew"]', { timeout: 60000 }).then(() => true, () => false)); await B.p.click('[data-a="askcopynew"]'); await B.p.click('[data-a="copynew"]'); ok('and then begins there too', await inside(B)); await B.ctx.close(); await A.p.goto('about:blank'); await A.p.goto(link); ok('and back on the first', await inside(A));
+  const B = await her('anji, another phone'); ok('and on another phone of hers, which found the sealed copy and asks about it first', await B.p.waitForSelector('[data-a="askcopynew"]', { timeout: 60000 }).then(() => true, () => false)); await B.p.click('[data-a="askcopynew"]'); await B.p.click('[data-a="copynew"]'); ok('and then begins there too', await inside(B, true)); await B.ctx.close(); await A.p.goto('about:blank'); await A.p.goto(link); ok('and back on the first', await inside(A));
   const V = await device('a visitor', `${page}garden.html`); await V.p.waitForSelector('[data-act="settings"]', { timeout: 60000 }); await V.p.waitForTimeout(1500); ok('the address without the secret is the public game and opens nothing', !(await V.p.$('.winter')) && !(await V.p.evaluate(async () => (await indexedDB.databases()).some((x) => x.name === 'snooki-game-duo')))); await V.ctx.close();
   // he is back
   await R.p.goto(page); await settings(R); await R.p.click('[data-panel]'); await R.p.fill('form[data-f="enter"] [name="t"]', 'ثلج وفانوس ٧', { timeout: 60000 }); await R.p.click('form[data-f="enter"] [type="submit"]'); ok('his panel has the same link, not a second one', (await copy()) === link);
@@ -64,6 +64,8 @@ try {
   const C = await device('whoever had the link', link); await C.p.waitForSelector('.is-bad:not(:empty)', { timeout: 60000 }); ok('stopped by him, the link opens nothing more, on her phone or any other', !(await C.p.$('.w-duochip:not([hidden])')) || !/مو هنا|م$/.test(await C.p.textContent('.w-duochip span'))); await C.ctx.close(); ok('and the game she had is still as it was', await saved(A));
   ok('the garden’s page works offline too', readFileSync(join(out, 'sw.js'), 'utf8').includes('garden.html'));
   await A.ctx.setOffline(true); await A.p.reload(); ok('and the game still opens with no network', Boolean(await A.p.waitForSelector('[data-act="play"]', { timeout: 20000 }).catch(() => null)));
+  // this room has nothing laid in it that waits for the two (server/pair/present.mjs), and says so with one 404 to each asking: those, and no other
+  for (let i; (i = errors.findIndex((e) => e.endsWith(': 404 /present/list'))) >= 0;) { const who = errors.splice(i, 1)[0].split(':')[0], k = errors.findIndex((e) => e.startsWith(`${who}: Failed to load resource`) && e.includes('404')); if (k >= 0) errors.splice(k, 1); }
   ok('no errors on either page', !errors.length, errors.slice(0, 4).join(' | '));
 } catch (e) { ok(`stopped: ${String(e.message).split('\n')[0]}`, false, errors.slice(0, 4).join(' | ')); } finally { await browser.close(); web.close(); await host.stop(); }
 console.log(bad.length ? `dist-check (two devices): ${bad.length} failed` : 'dist-check (two devices): all passed'); process.exit(bad.length ? 1 : 0);

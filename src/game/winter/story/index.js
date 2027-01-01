@@ -39,13 +39,15 @@ export const CLUES = {
   ledger: 'الدفتر يگول «انسلّم»، بس التوقيع مو توقيع أنجي.', lantern: 'الفانوس ١٧ بالمخزن. فتيلته ما انولعت.', card: 'كارت الفانوس: «علمود ما يفوتچ أول ضو». ما انفتح.', three: 'ثلاث حچايات انگالت، وكل وحدة يوگف گدامها شي يكذّبها.', jojo: 'جوجو، بلسانه: «ما چان دقيق».',
 };
 
+/** What a chapter writes while it goes on, and gives back when it is given up. */
+const OWN = ['clues', 'items', 'memories', 'picks', 'home', 'seen'];
 export function addStory(g) {
   const side = (v) => (v && typeof v === 'object' ? v[g.self ?? g.who] : v);
   /** The chapters as this device's person has them: the name and the play are theirs. */
   const mine = SCENES.map((s) => Object.create(s, { title: { get: () => side(s.title) }, play: { get: () => side(s.play) } }));
   const by = (id) => mine.find((s) => s.id === id);
   const next = () => mine.find((s) => !g.w.done.includes(s.id));
-  let last = null, how = null; // what runs now, and whether it is the story or a chapter played again
+  let last = null, how = null, before = null; // what runs now, and whether it is the story or a chapter played again
   /** Nobody's story opens on a device that has not said whose it is: it is asked, and without an answer nothing opens. */
   const known = async () => { if (g.self) return true; await g.first.ask(); if (g.dead) return false; if (!g.self) { g.hud.toast('اللعبة لازم تعرف منو يلعب هنا گبل ما تبدي الحچاية.', 'hint', 5200); if (!g.freeOn && !g.inMenu) g.menu.open(); } return Boolean(g.self); };
   const S = (g.story = {
@@ -53,7 +55,13 @@ export function addStory(g) {
     get chapters() { return CHAPTERS.map((c) => ({ ...c, title: side(c.title), note: side(c.note) })); },
     get finished() { return ['here', 'feast'].every((id) => g.w.done.includes(id)); },
     /** `once`: this chapter and no further, as when the two of them agreed on one. */
-    from(id, o) { return (last = from(id, o)); },
+    /** What was told to its end is not told again as if it were new: it is played again for its own sake, and leaves nothing behind. */
+    from(id, o) { return (last = g.w.done.includes(id) ? replay(id) : from(id, o)); },
+    get how() { return how; },
+    /** Left on the way: it stays what one is at, and begins again from its first picture. */
+    async leave() { const id = g.running, old = last, real = how === 'story'; g.stopStory(); await old; if (g.dead) return; if (real && by(id) && !g.w.done.includes(id)) g.w.left = id; await g.free({ from: 'exit' }); g.save(); },
+    /** Given up: what this attempt had picked up goes back, everything from before it stays. */
+    async cancel() { const id = g.running, old = last, was = before; g.stopStory(); await old; if (g.dead) return; if (how === 'story' && was?.id === id) for (const k of OWN) if (was[k] !== undefined) g.w[k] = was[k]; g.w.left = null; await g.free({ from: 'exit' }); g.save(); },
     replay(id) { return (last = replay(id)); },
     /** The same chapter from its beginning, as what it was: the story, or one played again. */
     async again(id) { const was = how, old = last; g.stopStory(); await old; if (!g.dead && !g.inMenu) return was === 'replay' ? S.replay(id) : S.from(id); return undefined; },
@@ -69,7 +77,7 @@ export function addStory(g) {
     let s = by(id); how = 'story';
     g.keepsake = true;
     while (s) {
-      g.w.scene = s.id; g.leaveFree?.(); g.save();
+      g.w.scene = s.id; g.w.left = null; before = { id: s.id, ...structuredClone(Object.fromEntries(OWN.filter((k) => g.w[k] !== undefined).map((k) => [k, g.w[k]]))) }; if (s.id === 'newyear') g.mail?.open('nye'); /* begun from wherever: its word has nothing more to say */ g.leaveFree?.(); g.save();
       const ok = await one(s);
       if (g.dead) return;
       if (!ok) return; // stopped by the player: whoever stopped it decides what comes next
@@ -86,11 +94,18 @@ export function addStory(g) {
     if (!(await known())) return;
     how = 'replay'; g.keepsake = false; g.leaveFree?.();
     const keep = structuredClone(g.w), shared = Boolean(g.duo?.on);
+    const back = () => {
+      if (shared && !g.duo.on) for (const k of g.duo.alone) delete keep[k]; // she has left the shared world meanwhile: her own is back already
+      const { notes, mail } = g.w; // what she wrote herself meanwhile stays, and what was read meanwhile stays read
+      for (const k of ['log', 'notes']) { const key = (m) => `${m.w ?? m.k}|${m.t}|${m.at}`, open = new Set((g.w.phone?.[k] ?? []).filter((m) => m.new).map(key)); for (const m of keep.phone?.[k] ?? []) if (m.new && !open.has(key(m))) delete m.new; }
+      Object.assign(g.w, keep, { notes, ...(mail ? { mail } : {}) });
+    };
+    // a page that is shut in the middle finds the save as it was, with what was read or written since
+    const over = (g.saveOver = () => { const live = { ...g.w }; back(); try { return g.duo?.shelf ? g.duo.shelf(() => g.progress.save()) : g.progress.save(); } finally { Object.assign(g.w, live); } });
     const ok = await one(by(id));
+    if (g.saveOver === over) g.saveOver = null;
     if (g.dead) return;
-    if (shared && !g.duo.on) for (const k of g.duo.alone) delete keep[k]; // she has left the shared world meanwhile: her own is back already
-    const { notes } = g.w; // what she wrote herself meanwhile stays
-    Object.assign(g.w, keep, { notes });
+    back();
     g.keepsake = !g.inMenu;
     if (ok) await g.free({ from: 'replay' });
     return ok;

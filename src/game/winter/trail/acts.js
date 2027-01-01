@@ -8,7 +8,7 @@ const pick = (g) => (g.me.real ?? g.me.v ?? 0);
 export const L = (s) => (t, m = 'calm', o = {}) => ({ s, m, t, ...o });
 
 /** Men who come for a while. All of them wear the one coat the game has, in a colour of their own. */
-const DYES = { hanna: '#7f9bb0', salam: '#6d5a43', sarkis: '#8d8a80', marius: '#3f5478', sabri: '#b0673a', jalal: '#5e4a3c' };
+const DYES = { hanna: '#7f9bb0', salam: '#6d5a43', sarkis: '#8d8a80', marius: '#3f5478', sabri: '#b0673a', jalal: '#5e4a3c', daw: '#3d5a5c', barghi: '#a5562f' };
 /** Fetches who is needed, and keeps them out of sight. Left while somebody is still on the way: nobody stands about afterwards. */
 export const bring = async (g, ...ids) => { for (const id of ids) if (!g.actors[id]) try { await g.bring(id, ...(DYES[id] ? [{ from: 'jojo', bare: true, dye: DYES[id] }] : [])); } catch (e) { if (g.actors[id]) g.actors[id].space = 'away'; throw e; } for (const id of ids) (g.actors[id].space = 'away'), (g.actors[id].follow = null); };
 /** A call: somebody who is not here speaks, and the one who holds the telephone is in the picture. */

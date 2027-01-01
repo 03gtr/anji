@@ -19,6 +19,8 @@ const inside = () => D.p.frames().find((f) => /present\.html(\?for=ryan)?$/.test
 const news = (d) => d.ev(() => new Date().getHours()).then((h) => (h >= 4 && h < 12 ? list.words.dawn : list.words.news).replaceAll('\n', ''));
 const at = () => inside()?.evaluate(() => document.getElementById('present')?.dataset.at).catch(() => null);
 const until = async (want, ms = 20000) => { const seen = new Set(), end = Date.now() + ms; while (Date.now() < end) { const s = await at(); seen.add(s); if (s === want) return seen; await D.p.waitForTimeout(40); } throw new Error(`never ${want}, only ${[...seen]}; ${await inside()?.evaluate(() => { const v = document.querySelector('video'); return `${document.querySelector('.p-say').textContent} film ${v.currentTime}/${v.duration} ${v.error?.message ?? ''}`; })}`); };
+/** From the touch to the film: the picture and his words come first, and take the time it takes to read them (18 s in Edge, 23 s in WebKit). Each has its own time to come. */
+const rolls = async () => { for (const w of ['scene', 'words', 'film']) await until(w); };
 const free = (d) => d.ev(async () => { const g = window.__w.game; g.menu.close(); await g.free({ from: 'menu' }); g.time2(12, 'clear'); });
 const bench = async (d) => d.ev(() => { const g = window.__w.game, [x, z] = g.spot('garden', -5.4 + 0.77, 9.5); g.settle(x, z); g.put(g.who, x + 0.2, z + 0.2, 0); });
 const prompt = (d) => d.ev(() => (document.querySelector('.w-prompt').hidden ? '' : document.querySelector('.w-prompt span').textContent));
@@ -83,14 +85,14 @@ describe.skipIf(!X)('her present on the bench' + noPair(), () => {
   }, 40000);
 
   it('a film that is stopped from outside goes on from where it was, and the choices still wait for its end', async () => {
-    await inside().click('[data-p="replay"]'); await until('film'); await inside().evaluate(() => new Promise((r) => { const v = document.querySelector('video'); const t = setInterval(() => { if (v.currentTime > 0.8) { clearInterval(t); v.pause(); r(); } }, 20); }));
+    await inside().click('[data-p="replay"]'); await rolls(); await inside().evaluate(() => new Promise((r) => { const v = document.querySelector('video'); const t = setInterval(() => { if (v.currentTime > 0.8) { clearInterval(t); v.pause(); r(); } }, 20); }));
     await A.ev(() => document.dispatchEvent(new Event('visibilitychange'))); await A.p.waitForTimeout(120); expect(await A.ev(() => window.__w.game.sound.on)).toBe(false); expect(await at()).toBe('film'); await until('end'); expect(await inside().evaluate(() => document.querySelector('video').ended)).toBe(true);
   }, 60000);
 
   it('a film the phone has let go of is fetched again out of what is here, also in the middle; one that refuses her touch too leaves a way out', async () => {
     const lose = () => inside().evaluate(() => { const v = document.querySelector('video'); v.src = URL.createObjectURL(new Blob(['nothing'], { type: 'video/mp4' })); v.load(); });
-    await lose(); await A.p.waitForTimeout(300); expect(await at()).toBe('end'); await inside().click('[data-p="replay"]'); await until('scene'); await until('film'); await A.p.waitForTimeout(700); await lose(); await until('end', 30000); expect(await inside().evaluate(() => document.querySelector('video').ended)).toBe(true);
-    await inside().click('[data-p="replay"]'); await until('scene'); await inside().evaluate(() => { document.querySelector('video').play = () => Promise.reject(new DOMException('no', 'NotAllowedError')); }); await until('wait'); expect(await buttons()).toEqual(['go']); await inside().click('[data-p="go"]'); await inside().waitForSelector('.p-x:visible'); expect(await buttons()).toEqual(['go', 'leave']);
+    await lose(); await A.p.waitForTimeout(300); expect(await at()).toBe('end'); await inside().click('[data-p="replay"]'); await rolls(); await A.p.waitForTimeout(700); await lose(); await until('end', 30000); expect(await inside().evaluate(() => document.querySelector('video').ended)).toBe(true);
+    await inside().click('[data-p="replay"]'); await until('scene'); await inside().evaluate(() => { document.querySelector('video').play = () => Promise.reject(new DOMException('no', 'NotAllowedError')); }); await until('words'); await until('wait'); expect(await buttons()).toEqual(['go']); await inside().click('[data-p="go"]'); await inside().waitForSelector('.p-x:visible'); expect(await buttons()).toEqual(['go', 'leave']);
     await inside().evaluate(() => { delete document.querySelector('video').play; }); await inside().click('[data-p="go"]'); await until('end');
   }, 90000);
 
@@ -106,7 +108,7 @@ describe.skipIf(!X)('her present on the bench' + noPair(), () => {
   }, 120000);
 
   it('the phone’s Back closes it, also in the middle, and the game is itself again', async () => {
-    await inside().click('.p-gift', { force: true }); await until('film'); await A.ev(() => dispatchEvent(new PopStateEvent('popstate'))); await A.until(() => { const g = window.__w.game; return !document.querySelector('.w-presentf') && g.freeOn && !g.paused && !g.covered && !g.busy; });
+    await inside().click('.p-gift', { force: true }); await rolls(); await A.ev(() => dispatchEvent(new PopStateEvent('popstate'))); await A.until(() => { const g = window.__w.game; return !document.querySelector('.w-presentf') && g.freeOn && !g.paused && !g.covered && !g.busy; });
   }, 60000);
 
   it('says so when it cannot come, and comes when it is asked again', async () => {
