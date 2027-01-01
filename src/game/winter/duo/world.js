@@ -147,17 +147,23 @@ export function addDuo(g, L) {
     if (sat && D.on) g.rise = () => D.stand(); else up();
   };
   D.stand = async () => { if (!sat || g.busy) return; g.rise = null; g.busy++; try { await standUp(g, role()); } finally { g.busy--; sat = null; } };
-  D.sat = () => sat;
+  D.sat = () => sat; D.getUp = up; // at once, for whoever is taken somewhere else
   g.thing({ id: 'duo-bench', r: 2.6, when: () => D.on && !g.me.car && !L.doc.game, at: () => { const k = sat ?? bench(); return k ? benchSpot(k, side()) : null; }, label: () => (sat ? 'گوم' : D.near() !== null && D.near() < 6 ? `اگعد يم ${name(mate())}` : 'اگعد'), act: () => (sat ? D.stand() : D.sit()) });
 
   const enter0 = g.enter, leave0 = g.leave;
   g.enter = async (id, car, seat = 'driver', o = {}) => {
     if (!D.on || !g.freeOn || id !== role() || !CARS.includes(car)) return enter0(id, car, seat, o);
+    if (!o.quick && g.sits()) return;
     const r = await act({ do: 'seat', car, seat });
     if (!no(r) || g.dead || !D.on) return;
     satAt = g.time;
     await enter0(id, car, seat, o);
     satAt = g.time;
+  };
+  /** One's own car to another place: the room has it taken and left there. Between the two words it says that they sit in it; `cars` must not put that right, or the car goes back to where it stood. */
+  D.bring = async (car, at) => {
+    satAt = Infinity;
+    try { for (const m of [{ do: 'seat', car, seat: 'driver' }, { do: 'leave', at }]) { const r = await act(m); if (!r.ok) return r; } return { ok: true }; } finally { satAt = g.time; }
   };
   g.leave = async (id = g.who, o) => {
     const c = g.actors[id]?.car, mine = D.on && id === role() && c && CARS.includes(c.id);
@@ -223,15 +229,18 @@ export function addDuo(g, L) {
   }
   function free() { for (const a of Object.values(g.actors)) a.remote = null; for (const c of Object.values(g.cars)) c.remote = null; }
 
+  let farAt = 0;
   /** Seats and cars as the room has them. */
   function cars(now = false) {
     const m = g.actors[mate()], want = D.there() ? seatOf(mate()) : null, mine = seatOf(role()), c = g.me.car;
     if (m.car && (!want || m.car.id !== want.car || m.seat !== want.seat)) { const k = m.car, s = m.seat; g.leaveNow(mate()); k.m.door(s, 1); setTimeout(() => !g.dead && k.m.door(s, 0), 500); sound.play('door'); }
-    if (want && !m.car && g.cars[want.car]) { const k = g.cars[want.car]; if (!now) { k.m.door(want.seat, 1); setTimeout(() => !g.dead && k.m.door(want.seat, 0), 550); sound.play('doorOpen'); } g.seatNow(mate(), k, want.seat); if (want.seat === 'driver' && c === k) g.chase(k); }
+    // a car that is called is taken and left again within a moment, by one who stands far from it (play/summon.js): nobody is seen to jump into it
+    const k0 = want && g.cars[want.car], far = Boolean(k0) && !m.car && !now && Math.hypot(k0.d.x - m.x, k0.d.z - m.z) > 8; if (!far) farAt = 0; else farAt ||= g.time; const soon = far && g.time - farAt < 1.2;
+    if (want && !m.car && k0 && !soon) { const k = g.cars[want.car]; if (!now) { k.m.door(want.seat, 1); setTimeout(() => !g.dead && k.m.door(want.seat, 0), 550); sound.play('doorOpen'); } g.seatNow(mate(), k, want.seat); if (want.seat === 'driver' && c === k) g.chase(k); }
     for (const k of Object.values(g.cars)) {
       if (!CARS.includes(k.id) || k.show) continue;
       const s = L.doc.seats[k.id], p = L.doc.parked[k.id];
-      k.remote = D.there() && s?.driver === mate() ? wheels : null;
+      k.remote = D.there() && s?.driver === mate() && !(soon && k === k0) ? wheels : null;
       // where it was left by whichever of them had it last
       if (!k.driver && !k.remote && p && Math.hypot(k.d.x - p[0], k.d.z - p[1]) > 0.6) g.putCar(k.id, ...p);
     }
@@ -373,7 +382,7 @@ export function addDuo(g, L) {
     const them = name(mate()), P = (k) => PLANS[k]?.title ?? '';
     const T = {
       plan: () => !me_(e.by) && [`${them} ${he('يعزمچ', 'تعزمك')}: ${P(L.doc.plan?.k)}`, 'good', 'message'], declined: () => !me_(e.by) && [`${them}: مو هسه. غير مرة.`, ''], withdrawn: () => !me_(e.by) && [`${them} ${he('سحب', 'سحبت')} الدعوة.`, ''],
-      accepted: () => [e.plan === 'story' && Object.hasOwn(BOUTS, L.doc.scene?.id ?? '') ? `${BOUTS[L.doc.scene.id].title}: ${D.on && D.there() ? 'التقوا يم العلامة.' : 'تبدي أول ما تكونون اثنينكم بحديقة أنجي.'}` : e.plan === 'story' ? (D.on && D.there() ? 'صارت. الفصل يبدي هسه.' : `صارت. الفصل يبدي أول ما تكونون اثنينكم بحديقة أنجي.`) : me_(e.by) ? 'صارت. العلامة بالخريطة.' : `${them} ${he('وافق', 'وافقت')}: ${P(e.plan)}`, 'good', 'done'], together: () => [`اثنينكم هنا: ${P(e.plan)}.`, 'good', 'done'], dropped: () => !me_(e.by) && [`${them} ${he('غيّر', 'غيّرت')} الخطة. عادي.`, ''],
+      accepted: () => [e.plan === 'story' && D.coop?.is(L.doc.scene?.id) ? `${D.coop.title(L.doc.scene.id)}: ${D.on && D.there() ? 'تبدي هسه.' : 'تبدي أول ما تكونون اثنينكم بحديقة أنجي.'}` : e.plan === 'story' && Object.hasOwn(BOUTS, L.doc.scene?.id ?? '') ? `${BOUTS[L.doc.scene.id].title}: ${D.on && D.there() ? 'التقوا يم العلامة.' : 'تبدي أول ما تكونون اثنينكم بحديقة أنجي.'}` : e.plan === 'story' ? (D.on && D.there() ? 'صارت. الفصل يبدي هسه.' : `صارت. الفصل يبدي أول ما تكونون اثنينكم بحديقة أنجي.`) : me_(e.by) ? 'صارت. العلامة بالخريطة.' : `${them} ${he('وافق', 'وافقت')}: ${P(e.plan)}`, 'good', 'done'], together: () => [`اثنينكم هنا: ${P(e.plan)}.`, 'good', 'done'], dropped: () => !me_(e.by) && [`${them} ${he('غيّر', 'غيّرت')} الخطة. عادي.`, ''],
       mission: () => [`مهمة لاثنين: ${MISSIONS[e.id].title}`, 'good', 'clue'], step: () => [me_(e.by) ? (D.found().at(-1) ? `${D.found().at(-1)}. گولها ل${them}.` : 'انحلت.') : `${them} ${he('خلّص', 'خلّصت')} خطوة.`, 'good', 'clue'], hold: () => !me_(e.by) && [`${them} ${he('ينتظرچ', 'تنتظرك')}. هسه!`, 'good', 'tick'],
       finished: () => [`خلصت سوة: ${MISSIONS[e.id].title}`, 'good', 'done'], quit: () => [me_(e.by) ? 'انتركت المهمة. تنفتح من جديد متى ما تحبون.' : `${them} ${he('ترك', 'تركت')} المهمة.`, ''],
       ask: () => !me_(e.by) && [`${them}: ${GAMES[e.game].title}؟`, 'good', 'message'], 'not-now': () => !me_(e.by) && [`${them}: مو هسه.`, ''], game: () => [e.game === 'hide' ? (me_(e.by) ? 'غمّض وعد لحد عشرين.' : 'عندك عشرين ثانية. اختل!') : GAMES[e.game].title, 'good', 'done'],
@@ -388,7 +397,7 @@ export function addDuo(g, L) {
 
   // ── the line ──
   offs.push(L.on('lost', () => { if (D.on) { toast('انقطع الخط. تگدر تكمّل وحدك، ونرجع نوصل بينكم.', 'hint', 4200); trail.clear(); } }));
-  offs.push(L.on('ready', () => { if (!D.on) return; trail.clear(); asked = false; satAt = Math.min(satAt, g.time - 1); if (L.doc.out !== g.out && g.freeOn && !g.me.car) take0(L.doc.out); }));
+  offs.push(L.on('ready', () => { if (!D.on) return; trail.clear(); asked = false; if (satAt !== Infinity /* a car is being brought: `bring` ends that itself */) satAt = Math.min(satAt, g.time - 1); if (L.doc.out !== g.out && g.freeOn && !g.me.car) take0(L.doc.out); }));
   // put out of the shared world from inside it: her own world comes back first, and then the phone says why
   offs.push(L.on('unpaired', async () => { if (!D.on) return; await D.leave(); if (!g.dead && !D.on && L.problem) D.open?.('pair'); }));
   let swapping = false;

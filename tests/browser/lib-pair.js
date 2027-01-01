@@ -35,7 +35,13 @@ export async function openPair(port) {
     X.server = await createServer({ root: ROOT, configFile: `${ROOT}vite.config.js`, mode: 'test', logLevel: 'silent', server: { port, strictPort: false, hmr: false } });
     await X.server.listen(); X.base = X.server.resolvedUrls.local[0];
   };
-  X.stop = async () => { await browser.close(); await X.server?.close(); await X.host?.stop(); };
+  /** Each step by its name: a suite that cannot be shut down says which of them it was that hung, and does not only run out of its time. */
+  X.stop = async () => {
+    for (const [what, f] of [['the browser', () => browser.close()], ['the page server', () => X.server?.close()], ['the room', () => X.host?.stop()]]) {
+      const t = Date.now(); let bell; const late = new Promise((_, no) => { bell = setTimeout(() => no(new Error(`${what} did not shut down in 45 s; pages left: ${browser.contexts().flatMap((c) => c.pages()).length}`)), 45000); });
+      try { await Promise.race([f(), late]); } finally { clearTimeout(bell); } if (Date.now() - t > 8000) console.warn(`[pair] ${what} took ${Date.now() - t} ms to shut down`);
+    }
+  };
   X.device = async (name, { hash = '', w = 760, h = 460, tier = 'low', keep = false, ctx: old = null, server = X.host.url, q = '', ...ctxo } = {}) => {
     const ctx = old ?? await browser.newContext({ viewport: { width: w, height: h }, ...ctxo }), p = await ctx.newPage();
     // Playwright's WebKit says «offline» and lets every WebSocket through: there the room refuses new lines for as long

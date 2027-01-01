@@ -12,7 +12,8 @@ let D, hand;
 const free = async (d) => { await d.ev(async () => { const g = window.__w.game; g.w.done = ['dawn']; g.menu.close(); await g.free({ from: 'menu' }); }); await d.until(() => window.__w.game.freeOn && !window.__w.game.busy && !document.querySelector('.w-fade.is-on')); };
 /** An open place with nothing in the way, so that how far she gets says how fast she is. */
 const open = async (d) => { const s = (await import('../../src/game/winter/world/map.js')).nearestStreet(-99, 3000); await d.ev(({ x, z, yaw }) => { const g = window.__w.game; g.settle(x, z); g.put(g.w.who, x, z, yaw); g.stage.cam && 0; }, { x: s.x, z: s.z, yaw: Math.atan2(s.ux, s.uz) }); };
-const pace = (d, ms = 900) => d.ev((ms) => new Promise((ok) => { const g = window.__w.game, me = g.me; let far = 0, was = [me.x, me.z], t0 = performance.now(); const f = (t) => { far += Math.hypot(me.x - was[0], me.z - was[1]); was = [me.x, me.z]; if (t - t0 < ms) requestAnimationFrame(f); else ok(me.v ?? far / ((t - t0) / 1000)); }; requestAnimationFrame(f); }), ms);
+/** How fast she goes after so long by the game's own clock. A walk straight on becomes a brisk walk after 1.7 s of it (actors/motion.js), so what is asked about the walk is asked well before that, and is not moved into it by a machine that is busy. */
+const pace = (d, s = 0.9) => d.ev((s) => new Promise((ok) => { const g = window.__w.game, t = g.time, off = g.each(() => { if (g.time - t >= s) { off(); ok(g.me.v); } }); }), s);
 const held = (d) => d.ev(() => document.querySelector('.w-run').classList.contains('is-down'));
 
 describe.skipIf(!X)('two thumbs in the winter' + noPair(), () => {
@@ -30,10 +31,10 @@ describe.skipIf(!X)('two thumbs in the winter' + noPair(), () => {
 
   it('held with the stick she runs; let go she walks again at once, and the stick was never lost', async () => {
     const [sx, sy] = await centre(D.p, '.w-stick'), [rx, ry] = await centre(D.p, '.w-run');
-    await hand.down(1, sx, sy); await hand.move(1, sx, sy - 50); await D.p.waitForTimeout(700); const walk = await pace(D);
-    await hand.down(2, rx, ry); expect(await held(D)).toBe(true); await D.p.waitForTimeout(700); const run = await pace(D);
-    await hand.up(2); expect(await held(D)).toBe(false); await D.p.waitForTimeout(700); const again = await pace(D);
-    await hand.up(1); await D.p.waitForTimeout(600); const still = await pace(D, 400);
+    await hand.down(1, sx, sy); await hand.move(1, sx, sy - 50); const walk = await pace(D);
+    await hand.down(2, rx, ry); expect(await held(D)).toBe(true); const run = await pace(D);
+    await hand.up(2); expect(await held(D)).toBe(false); const again = await pace(D);
+    await hand.up(1); const still = await pace(D);
     expect(walk).toBeGreaterThan(0.8); expect(run, JSON.stringify([walk, run, again, still])).toBeGreaterThan(walk * 1.6); expect(again).toBeLessThan(walk * 1.15); expect(again).toBeGreaterThan(walk * 0.85); expect(still).toBeLessThan(0.1);
   }, 60000);
 
@@ -42,7 +43,7 @@ describe.skipIf(!X)('two thumbs in the winter' + noPair(), () => {
     await hand.down(1, sx, sy); await hand.move(1, sx, sy - 50); await hand.down(2, rx, ry); await D.p.waitForTimeout(500);
     const a = await yaw(); for (let i = 1; i <= 8; i++) await hand.move(2, rx - i * 12, ry); await D.p.waitForTimeout(500); const b = await yaw(); expect(turned(a, b)).toBeGreaterThan(0.15); expect(await held(D)).toBe(true);
     await D.ev(() => { window.called = 0; window.__w.game.controls.on('dog', () => window.called++); }); const [dx, dy] = await centre(D.p, '.w-walkpads [data-w="dog"]'); await hand.down(3, dx, dy); await hand.up(3); await D.until(() => window.called === 1);
-    await D.p.waitForTimeout(400); expect(await D.ev(() => window.called)).toBe(1); expect(await held(D)).toBe(true); expect(await pace(D, 500)).toBeGreaterThan(2.2);
+    await D.p.waitForTimeout(400); expect(await D.ev(() => window.called)).toBe(1); expect(await held(D)).toBe(true); expect(await pace(D, 0.5)).toBeGreaterThan(2.2);
     await hand.up(2); await hand.up(1);
   }, 60000);
 
@@ -68,7 +69,7 @@ describe.skipIf(!X)('two thumbs in the winter' + noPair(), () => {
 
   it('on a computer Shift still runs, the arrows still walk, and no button is drawn', async () => {
     const C = await X.device('computer', { w: 1000, h: 600 }); await free(C); await open(C); expect(await C.p.isVisible('.w-run')).toBe(false);
-    await C.p.keyboard.down('KeyW'); await C.p.waitForTimeout(700); const walk = await pace(C, 700); await C.p.keyboard.down('ShiftLeft'); await C.p.waitForTimeout(700); const run = await pace(C, 700); await C.p.keyboard.up('ShiftLeft'); await C.p.keyboard.up('KeyW'); expect(run, JSON.stringify([walk, run])).toBeGreaterThan(walk * 1.6);
+    await C.p.keyboard.down('KeyW'); const walk = await pace(C); await C.p.keyboard.down('ShiftLeft'); const run = await pace(C); await C.p.keyboard.up('ShiftLeft'); await C.p.keyboard.up('KeyW'); expect(run, JSON.stringify([walk, run])).toBeGreaterThan(walk * 1.6);
     await C.ctx.close(); expect(X.errors).toEqual([]);
   }, 90000);
 });

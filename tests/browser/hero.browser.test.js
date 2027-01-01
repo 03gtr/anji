@@ -15,7 +15,7 @@ const hero = (d) => d.ev(() => { const g = window.__w.game; return { who: g.who,
 const scene = (d, id) => d.ev((id) => { const g = window.__w.game; g.stopStory(); g.menu.close(); g.story.from(id); }, id);
 /** Presses through what is said until hands are free with something to do. */
 const hands = (d, ms = 60000) => d.until(() => { const g = window.__w.game, q = (s) => g.hud.el.querySelector(s); const c = q('.w-card'); if (!c.hidden && c.classList.contains('is-on')) c.click(); const l = q('.w-talk:not([hidden]):not(.is-choice) .w-line:not([hidden])'); if (l) l.click(); return g.running && !g.busy && g.hud.goal; }, null, ms);
-const moved = async (d) => { const at = () => d.ev(() => window.__w.game.pos(window.__w.game.who)), a = await at(); await d.p.keyboard.down('KeyW'); await d.p.waitForTimeout(1500); await d.p.keyboard.up('KeyW'); const b = await at(); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+const moved = async (d) => { const at = () => d.ev(() => window.__w.game.pos(window.__w.game.who)), a = await at(); /* a second and a half of the game's own time: a picture that takes long, as when the other one appears, counts in it as one short step */ const t = await d.ev(() => window.__w.game.time); await d.p.keyboard.down('KeyW'); await d.until((t) => window.__w.game.time - t >= 1.5, t); await d.p.keyboard.up('KeyW'); const b = await at(); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
 
 describe.skipIf(!X)('each device plays its own person' + noPair(), () => {
   it('the dawn on her device is hers from the first picture: her garden, her lantern, her words, and Ryan nowhere', async () => {

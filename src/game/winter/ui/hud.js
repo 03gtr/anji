@@ -17,6 +17,8 @@ const MASK = S24('M4 6c5 1.6 11 1.6 16 0v6c0 4.5-3.5 7.5-8 7.5S4 16.5 4 12zM8 11
 const ICONS_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V5M7.5 9.2L12 4.8l4.5 4.4M6 19.5c1.8-1.6 3.8-2.3 6-2.3s4.2.7 6 2.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const LAMP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6a6 6 0 1 0 0 12z" fill="currentColor"/><path d="M14 8h7M14 12h7M14 16h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
+const CAR = S24('M4 16.5v-4.2l2.200-5h11.600l2.200 5v4.200zM4 12.300h16M7 16.500v2M17 16.500v2M7.500 14.400h.01M16.500 14.400h.01');
+
 export function createHud(root, { controls, settings, reduced = () => false }) {
   const el = h(`<div class="w-ui">
     <div class="w-bars" aria-hidden="true"><i></i><i></i></div>
@@ -27,7 +29,7 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
         <button type="button" class="w-ib w-hintb" data-w="hint" aria-label="تلميح" hidden>${ICONS.hint}</button>
       </div>
       <button type="button" class="w-map" data-w="map" aria-label="الخريطة"><canvas width="264" height="264"></canvas><span class="w-clock"></span></button>
-      <div class="w-side"><button type="button" class="w-needb" data-w="phone" hidden></button><button type="button" class="w-ib w-phb" data-w="phone" aria-label="تلفون أنجي" hidden>${PHONE_ICON}<em class="w-n" hidden></em></button></div>
+      <div class="w-side"><button type="button" class="w-needb" data-w="phone" hidden></button><button type="button" class="w-ib w-phb" data-w="phone" aria-label="التلفون" hidden>${PHONE_ICON}<em class="w-n" hidden></em></button><button type="button" class="w-ib w-carb" data-w="summon" aria-label="استدعاء سيارتي" hidden>${CAR}</button><p class="w-tell" role="status" aria-live="polite" hidden></p></div>
       <div class="w-teach" role="status" aria-live="polite" hidden><span></span></div>
       <div class="w-mark" hidden aria-hidden="true"><i></i><span></span></div>
       <div class="w-meter" hidden><b></b><i><u></u></i></div>
@@ -61,7 +63,7 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
   const onFirstTouch = (e) => { if (e.pointerType === 'touch') el.classList.add('is-touch'); };
   globalThis.addEventListener('pointerdown', onFirstTouch);
 
-  let goal = null, path = null, pathT = 0, subT = 0, driving = false, quiet = 0, placeT = 0;
+  let goal = null, path = null, pathT = 0, subT = 0, driving = false, quiet = 0, placeT = 0, ringT = 0;
   const aloud = (t) => { $('.w-aloud').textContent = t; };
   const px = (v) => `${v.toFixed(0)}px`;
   const resolveAt = () => { if (!goal?.at) return null; const a = typeof goal.at === 'function' ? goal.at() : goal.at; if (!a) return null; if (typeof a === 'string') return SITES[a].gate; return a; };
@@ -70,13 +72,17 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
     visible(on) { hud.hidden = !on; },
     get goal() { return goal; },
     /** { text, at: siteId | [x, z] | () => …, hint: string | [strings] } or null */
-    setGoal(g) { goal = g ? { hinted: 0, ...g } : null; path = null; pathT = 0; goalEl.hidden = !goal; $('.w-hintb').hidden = !goal?.hint; if (goal) { goalEl.querySelector('b').textContent = goal.text; goalEl.classList.remove('is-new'); void goalEl.offsetWidth; goalEl.classList.add('is-new'); } },
+    setGoal(g) { goal = g ? { hinted: 0, ...g } : null; path = null; pathT = 0; goalEl.hidden = !goal; $('.w-hintb').hidden = !goal?.hint; if (goal && goalEl.querySelector('b').textContent !== goal.text) { /* news is what was not there a moment ago */ goalEl.querySelector('b').textContent = goal.text; goalEl.classList.remove('is-new'); void goalEl.offsetWidth; goalEl.classList.add('is-new'); } },
     /** How something is done, while it is being learnt: stays until it was done once. */
     teach(t) { const e = $('.w-teach'); if (t) e.querySelector('span').textContent = t; e.hidden = !t; hud.parentElement.classList.toggle('is-taught', Boolean(t)); },
     /** Hints come one at a time, from vague to plain. */
     hint() { if (!goal?.hint) return; const l = [goal.hint].flat(); const t = l[Math.min(goal.hinted, l.length - 1)]; goal.hinted++; api.toast(t, 'hint', 6500); },
     /** What waits on the phone, and the one thing her body asks for. */
-    badge(n) { const e = $('.w-phb em'); e.hidden = !n; e.textContent = num(n); $('.w-phb').setAttribute('aria-label', n ? `تلفون أنجي، ${num(n)} جديد` : 'تلفون أنجي'); },
+    badge(n, whose = '') { const e = $('.w-phb em'), t = `تلفون ${whose}`.trim(); e.hidden = !n; e.textContent = num(n); $('.w-phb').setAttribute('aria-label', n ? `${t}، ${num(n)} جديد` : t); },
+    /** Something came: the telephone shakes, and says the first words of it beside itself. */
+    ring(t) { const b = $('.w-phb'), p = $('.w-tell'); if (t === null) { p.hidden = true; return; } /* it was opened: nothing more to say */ b.classList.remove('is-ring'); void b.offsetWidth; b.classList.add('is-ring'); clearTimeout(ringT); p.hidden = !t || b.hidden; p.textContent = t; ringT = setTimeout(() => { p.hidden = true; b.classList.remove('is-ring'); }, 4600); },
+    /** One's own car: called when it is far, entered when it stands here. */
+    car(show, near) { const b = $('.w-carb'), t = near ? 'اركب سيارتي' : 'استدعاء سيارتي'; if (b.hidden === show) b.hidden = !show; if (b.getAttribute('aria-label') !== t) b.setAttribute('aria-label', t); b.classList.toggle('is-near', near); },
     need(c) { const b = $('.w-needb'); b.hidden = !c; if (c) b.textContent = WORDS[c.k][c.level]; },
     prompt(t) { if (t && t !== prompt.querySelector('span').textContent) aloud(t); prompt.hidden = !t; el.classList.toggle('can-act', Boolean(t)); if (t) prompt.querySelector('span').textContent = t; },
     /** A story that slows the walk (g.pace) takes running away for a while: the button says so. */
@@ -139,7 +145,7 @@ export function createHud(root, { controls, settings, reduced = () => false }) {
       if (sub.hidden === false && performance.now() > subT) sub.hidden = true;
       if (hud.hidden) return;
       api.slow(g.pace < 1);
-      const ph = $('.w-phb'), has = Boolean((g.freeOn || (g.running && !g.busy)) && g.who === 'anji' && !g.asleep && !g.dreams.on); if (ph.hidden === has) ph.hidden = !has;
+      const ph = $('.w-phb'), has = Boolean((g.freeOn || (g.running && !g.busy)) && !g.asleep && !g.dreams.on); if (ph.hidden === has) ph.hidden = !has;
       const me = g.me;
       if (!me) return;
       const [x, z] = g.pos(g.who);

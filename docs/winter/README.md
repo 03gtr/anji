@@ -11,6 +11,8 @@ A 3D story inside Secret Garden, and what the first button of the title screen o
 | Cars | Zefiro (V8), a GT-R, a mid-engined Lamborghini, a RAV4, a Hilux and a Navara in a garage to walk through, plus Anji's own car. Each has its own handling, sound, colours and driver's seat |
 | Story | Seventeen scenes: a prologue, four chapters of the Jojo mystery, the feast and New Year on the lookout, then three January scenes in which Anji finds out how the stories travelled |
 | After it | «ساعة المي»: three stories, twelve missions with a side for each of the two, a race and eight things to find ([SECOND-WINTER.md](SECOND-WINTER.md)) |
+| Together, two devices | «سوة»: sixteen missions in four arcs that take both of them at once, a drift track in three ways, four booths ([CO-OP.md](CO-OP.md)) |
+| Where one is | One list of every mission with its state, step, place and reason when shut; a log of what is over; a telephone in the corner; leaving, giving up, playing again; one's own car called ([MISSIONS.md](MISSIONS.md)) |
 | Every day | A calendar, hours for work, food, rest and sleep, together or apart. Needs never punish and can be switched off |
 | Phone | The whole screen: the story's letters and calls, notes, memories, places, one optional browser reminder. Nobody answers in Ryan's or Anji's name: real words travel only between the two devices, once they are paired ([TOGETHER.md](TOGETHER.md)) |
 | Ryan's help | Three steps, from a nudge to doing it together. Nothing is solved without her saying so |

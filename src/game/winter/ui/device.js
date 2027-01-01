@@ -73,13 +73,13 @@ export function addDevice(g) {
       };
       // first it is seen in the hand, then it comes up; the world is drawn until it has come all the way, and not after
       const inHand = back && slow ? REACH + LOOK : 0; el.style.setProperty('--hand', `${inHand}s`); sheet.el.classList.toggle('is-held', inHand > 0);
-      let shown = !inHand; const show = () => { if (shown) return; shown = true; sheet.el.classList.remove('is-held'); if (!sheet.el.contains(document.activeElement)) sheet.el.querySelector('button')?.focus({ preventScroll: true }); }, lit = setTimeout(show, inHand * 1000);
+      let shown = !inHand; const show = () => { if (shown) return; shown = true; sheet.el.classList.remove('is-held'); if (!sheet.el.contains(document.activeElement)) (sheet.el.querySelector('.w-ph-body button:not([disabled])') ?? sheet.el.querySelector('[data-x]'))?.focus({ preventScroll: true }); /* not the way back, which the first page hides */ }, lit = setTimeout(show, inHand * 1000);
       const risen = () => { clearTimeout(up); clearTimeout(lit); show(); sheet.el.classList.remove('is-rising'); g.covered = true; }, up = setTimeout(risen, slow ? (inHand + RISE) * 1000 : 0), tick = setInterval(bar, 5000);
       let held = false, owed = null, lifted = 0;
       const free = () => { clearTimeout(lifted); held = false; const f = owed; owed = null; if (open === me) f?.(); }, soon = (ms) => { clearTimeout(lifted); lifted = setTimeout(free, ms); };
       const me = { el: sheet.el, close: () => sheet.close(), bar, settle: (f) => { if (held) owed = f; else f(); } };
       sheet.el.addEventListener('pointerdown', () => { held = true; soon(1500); }, true); sheet.el.addEventListener('pointerup', () => { if (held) soon(80); }, true); sheet.el.addEventListener('pointercancel', free, true); sheet.el.addEventListener('click', () => { if (held) soon(0); }, true);
-      sheet.el.addEventListener('click', (e) => { if (!shown) { if (!e.target.closest('.w-ph')) e.stopPropagation(); risen(); } }, true); // no wish to wait while it is only in the hand. Its own buttons cannot be seen or touched then: only a reader of the screen reaches one, and that is a press
+      sheet.el.addEventListener('click', (e) => { if (sheet.el.classList.contains('is-rising')) { if (!e.target.closest('.w-ph')) e.stopPropagation(); risen(); } }, true); // no wish to wait while it is only in the hand. Its own buttons cannot be seen or touched then: only a reader of the screen reaches one, and that is a press
       open = me; off = g.onHalt(() => sheet.close()); bar();
       return me;
     },

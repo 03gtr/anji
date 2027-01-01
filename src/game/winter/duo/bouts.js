@@ -20,8 +20,8 @@ export const BOUTS = {
   treasure: { title: 'كنز بنصّين', text: 'واحد يعرف وين، والثاني يعرف شلون ينفتح. لازم تحچون.', where: ['garden', 0, 14], near: 9, s: 420 },
 };
 /** What the game says of itself to the room: `p1` as always, and that it knows these. */
-export const SPEAKS = 2;
-export const speaks = (build) => Number(/^p\d+\.(\d+)$/.exec(build ?? '')?.[1] ?? 0) >= SPEAKS;
+export const SPEAKS = 3;
+export const speaks = (build, n = 2) => Number(/^p\d+\.(\d+)$/.exec(build ?? '')?.[1] ?? 0) >= n;
 
 /** The same numbers on both devices from the same beginning. */
 export const seeded = (seed) => { let n = (Math.floor(Math.abs(seed)) % 2147483646) + 1; return () => { n = (n * 16807) % 2147483647; return n / 2147483647; }; };

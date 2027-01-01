@@ -63,7 +63,9 @@ export function addTrail(g) {
   let keep = [];
   const sweep = () => { for (const p of keep.splice(0)) try { p.remove(); } catch { /* already gone */ } };
   const T = (g.trail = {
-    ARCS, MISSIONS, EXTRA, book, WHO,
+    ARCS, MISSIONS, EXTRA, book, WHO, open: (id, who = me()) => isOpenTo(book(who), id),
+    /** Given up: the next time it begins from its first part. What was ended before, and what was ever given, stays. */
+    cancel(id) { const b = book(); if (b.at?.id === id) { b.at = null; g.save(); } },
     has: (id) => book().done.includes(id), picks: () => book().picks,
     /** The places stand once the thaw has begun for whoever plays. */
     known: () => { const b = book(); return Boolean(b.done.length || b.at || String(g.running ?? '').startsWith('trail')); },
@@ -77,7 +79,7 @@ export function addTrail(g) {
   function hands(m, part, from) {
     const b = book(), t = {
       S, part, resumed: part === from && part > 0, picks: b.picks,
-      got: (id) => b.got[id], pick: (k, v) => { b.picks[k] = v; }, best: (k, v) => { b.best[k] = Math.min(b.best[k] ?? Infinity, v); },
+      got: (id) => b.got[id], pick: (k, v) => { if (!b.done.includes(m.id)) b.picks[k] = v; /* what was chosen the first time is what happened */ }, best: (k, v) => { b.best[k] = Math.min(b.best[k] ?? Infinity, v); },
       keep: (p) => { keep.push(p); return p; },
       /** The hour is written down: coming back begins here. */
       save: () => { if (!b.done.includes(m.id)) b.at = { id: m.id, part }; g.save(); },
@@ -101,7 +103,7 @@ export function addTrail(g) {
     const m = [...MISSIONS, ...EXTRA].find((x) => x.id === id), who = g.self ?? g.who; if (!m || !isOpenTo(book(who), id)) return undefined;
     if (g.who !== who) g.setWho(who);
     const b = book(who), parts = m[who], from = !fresh && b.at?.id === id && b.at.part < parts.length ? b.at.part : 0; let ended = false, gave = null;
-    g.keepsake = true;
+    g.keepsake = true; g.mail.open(`trail-${id}`); // begun: its letter has said what it had to say
     await g.play(async () => {
       try {
         for (let p = from; p < parts.length; p++) { const t = hands(m, p, from); if (!m.small && !b.done.includes(id)) { b.at = { id, part: p }; g.save(); } await parts[p](g, t); }
@@ -118,6 +120,7 @@ export function addTrail(g) {
     await g.card({ kicker: last ? `خلص «${arc.title}»` : 'خلصت المهمة', title: told(m, g.who), text: own(m.memory[side(g.who)]), ms: 5600 });
   }
   function after(m) {
+    const nx = T.next(); if (nx && !m.small) g.mail.send({ id: `trail-${nx.id}`, h: told(nx, me()), t: own(nx.line[side(me())]), go: `trail:${nx.id}` }, { quiet: true });
     if (SIGNED[m.id]) { const era = g.era; setTimeout(() => { if (!g.dead && g.era === era && g.freeOn && !hud.sheets.childElementCount) T.sign(m.id); }, 4600); return undefined; } // after what the village has to say has faded
     const n = T.next(); if (n && !m.small) hud.toast(`بعدها: ${told(n, g.who)}. من الدفتر، صفحة «الدرب».`, '', 5200); return undefined;
   }

@@ -82,6 +82,7 @@ export function addPhoto(g) {
     for (const x of got) if (!g.w.shots.includes(x.id)) { g.w.shots.push(x.id); g.hud.toast(`صورة جديدة للألبوم: ${x.title}`, 'good'); }
     if (!ok) g.hud.toast(g.her(full ? `الألبوم مليان: ${MAX_SHOTS.toLocaleString('ar-IQ')} صورة. احذف وحدة منه حتى تنحفظ الجديدة.` : 'ماكو مكان لصورة جديدة. احذف وحدة من الألبوم حتى ينفتح مكان.'), 'hint', 5200);
     g.save();
+    g.onSnap?.(cam); // last, because it may put the camera away: a riddle may be waiting for this picture (drift/booths.js)
   }
   g.controls.on('photo', () => { if (g.free && (ui || !g.busy)) g.photo(); });
   void esc;

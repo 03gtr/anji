@@ -20,24 +20,27 @@ export function gripOf({ road = true, wet = 0, snow = 0, trail = 0 } = {}) {
   return (road ? 1 : 0.72 + 0.2 * trail) * (1 - 0.2 * wet) * (1 - (road ? 0.3 : 0.42) * snow * (1 - 0.45 * trail));
 }
 
+/** What every car is given on the track, so that two people in two cars are measured by what they do. Weight, springs, gears and voice stay its own. */
+const TRACK_SET = { wheelbase: 2.7, power: 9, top: 54, brake: 10.3, grip: 9.3, tail: 0.4, steer: 0.6, quick: 3.7 };
 export function createDrive(id, { x = 0, z = 0, yaw = 0 } = {}) {
-  const C = CARS[id];
+  const C = CARS[id], T = { ...C, ...TRACK_SET };
   const s = {
     id, spec: C, x, z, y: 0, yaw, v: 0, side: 0, rate: 0, steer: 0, gear: 1, rpm: C.idle, shift: 0, throttle: 0, brake: 0, reverse: false, slip: 0, spin: 0,
-    pitch: 0, roll: 0, heave: 0, vp: 0, vr: 0, vh: 0, groundPitch: 0, groundRoll: 0, bump: 0, km: 0, on: false,
+    pitch: 0, roll: 0, heave: 0, vp: 0, vr: 0, vh: 0, groundPitch: 0, groundRoll: 0, bump: 0, km: 0, on: false, slide: 0,
   };
   const ratio = (g) => C.gears[g - 1];
-  s.place = (nx, nz, nyaw) => Object.assign(s, { x: nx, z: nz, yaw: nyaw, v: 0, side: 0, rate: 0, steer: 0, slip: 0, gear: 1, rpm: C.idle, reverse: false });
+  s.place = (nx, nz, nyaw) => Object.assign(s, { slide: 0, x: nx, z: nz, yaw: nyaw, v: 0, side: 0, rate: 0, steer: 0, slip: 0, gear: 1, rpm: C.idle, reverse: false });
   /**
    * One step. input: { gas 0…1, brake 0…1, steer −1 (right) … 1 (left), hand, park } ; ground: height(x, z);
    * park: held still (nobody drives it, or the game is paused). It stops and stands: unlike the brake pedal, it never becomes reverse;
-   * grip 0…1; push(p, r): moves p out of solids, answering the normal it was pushed along.
+   * grip 0…1; push(p, r): moves p out of solids, answering the normal it was pushed along;
+   * drift 0…1: on a track made for it the back may be held out (0, everywhere else, is the car as it always was).
    */
-  s.step = (dt, input, { height = () => 0, grip = 1, rough = 0, push = null } = {}) => {
+  s.step = (dt, input, { height = () => 0, grip = 1, rough = 0, push = null, drift = 0 } = {}) => {
     const n = Math.max(1, Math.ceil(dt / 0.012));
     const h = dt / n;
     s.bump = 0;
-    for (let i = 0; i < n; i++) one(h, input, height, grip, rough, push);
+    for (let i = 0; i < n; i++) one(h, input, height, grip, rough, push, drift);
     return s;
   };
   /** Standing on show: the engine answers the pedal and the wheels the hands, and nothing moves. */
@@ -51,7 +54,22 @@ export function createDrive(id, { x = 0, z = 0, yaw = 0 } = {}) {
     s.pitch = damp(s.pitch, 0, 6, dt); s.heave = damp(s.heave, 0, 6, dt);
     return s;
   };
-  function one(dt, input, height, grip, rough, push) {
+  /**
+   * The back held out. The hand brake (or, less, power) lets it go; power keeps it out; the wheel says
+   * how far: the angle settles where the hands hold it, comes home when they let go, and never turns the car round.
+   */
+  function held_out(dt, input, g, rate, drift) {
+    const turn = clamp(input.steer || 0, -1, 1), sp = Math.hypot(s.v, s.side), beta = Math.atan2(s.side, s.v), out = Math.abs(beta) > 0.1;
+    const want = sp < 4 ? 0 : input.hand ? 1 : s.throttle * (out ? 1 : T.tail * Math.abs(turn)) * (s.brake > 0.5 ? 0.6 : 1);
+    s.slide = damp(s.slide, clamp(want * drift, 0, 1), want > s.slide ? 7 : 1.7, dt);
+    const hold = 8 - 6.4 * s.slide, most = g * (1.04 - 0.2 * s.slide), force = clamp(-s.side * hold, -most, most), path = force / Math.max(4, sp);
+    const aim = rate * (1 - s.slide) + s.slide * (path + 2.7 * beta + 2 * turn);
+    s.rate = damp(s.rate, clamp(aim, -2.4, 2.4), 9, dt); s.yaw += s.rate * dt;
+    // the way it goes is not turned by the nose alone: what the car had stays, and the tyres bend it
+    const v = s.v + s.rate * s.side * dt, side = s.side + (force - s.rate * s.v) * dt; s.v = v + s.slide * s.throttle * Math.abs(Math.sin(beta)) * 5.5 * dt; s.side = clamp(side, -14, 14);
+  }
+  function one(dt, input, height, grip, rough, push, drift) {
+    const C = drift ? T : CARS[id];
     const held = Boolean(input.park), driven = s.on && !held;
     let gas = driven ? clamp(input.gas || 0, 0, 1) : 0, brake = held ? 1 : clamp(input.brake || 0, 0, 1);
     // the brake pedal at a standstill becomes reverse, and gas brings the car forward again; only while somebody drives it
@@ -92,7 +110,7 @@ export function createDrive(id, { x = 0, z = 0, yaw = 0 } = {}) {
     let a = (s.reverse ? -1 : 1) * drive;
     const slopeForce = -9.81 * Math.sin(-s.groundPitch);
     a += slopeForce * (sp > 0.25 || drive > 1 ? 1 : 0);
-    const stop = Math.min(C.brake * s.brake + (input.hand ? 5 : 0), g) + 0.12 + 0.0032 * s.v * s.v + rough * (0.9 + sp * 0.09) * (1.95 - 1.6 * C.trail) + (s.throttle < 0.05 ? 0.55 + sp * 0.022 : 0);
+    const stop = Math.min(C.brake * s.brake + (input.hand ? (drift ? 2.2 : 5) : 0), g) + 0.12 + 0.0032 * s.v * s.v + rough * (0.9 + sp * 0.09) * (1.95 - 1.6 * C.trail) + (s.throttle < 0.05 ? 0.55 + sp * 0.022 : 0);
     s.v += a * dt;
     s.v = Math.abs(s.v) <= stop * dt ? 0 : s.v - Math.sign(s.v) * stop * dt;
 
@@ -101,12 +119,15 @@ export function createDrive(id, { x = 0, z = 0, yaw = 0 } = {}) {
     const cap = g / Math.max(2.5, sp);
     const over = Math.abs(rate) / cap;
     rate = clamp(rate, -cap, cap);
-    const loose = clamp((C.tail * s.throttle * (sp > 3 ? 1 : 0) * (1.25 - grip * 0.55) + (input.hand ? 0.85 : 0)) * clamp(Math.abs(s.steer) * 6, 0, 1), 0, 1);
-    s.rate = damp(s.rate, rate * (1 + loose * 0.5), 9 - 4 * loose, dt);
-    s.yaw += s.rate * dt;
-    // the back steps out and comes home
-    const push2 = -s.rate * s.v * (0.05 + 0.32 * loose + 0.1 * clamp(over - 1, 0, 1));
-    s.side = damp(s.side, clamp(push2 * 0.9, -7, 7), 2.2 + 5 * grip * (1 - loose), dt);
+    if (drift && s.v > 1) held_out(dt, input, g, rate, drift);
+    else {
+      const loose = clamp((C.tail * s.throttle * (sp > 3 ? 1 : 0) * (1.25 - grip * 0.55) + (input.hand ? 0.85 : 0)) * clamp(Math.abs(s.steer) * 6, 0, 1), 0, 1);
+      s.rate = damp(s.rate, rate * (1 + loose * 0.5), 9 - 4 * loose, dt);
+      s.yaw += s.rate * dt;
+      // the back steps out and comes home
+      const push2 = -s.rate * s.v * (0.05 + 0.32 * loose + 0.1 * clamp(over - 1, 0, 1));
+      s.side = damp(s.side, clamp(push2 * 0.9, -7, 7), 2.2 + 5 * grip * (1 - loose), dt);
+    }
     s.slip = damp(s.slip, clamp(Math.abs(s.side) / 3 + s.spin * 0.8 + (s.brake > 0.8 && sp > 9 ? 0.45 : 0), 0, 1), 10, dt);
 
     const lx = Math.cos(s.yaw), lz = -Math.sin(s.yaw); // the car's left
